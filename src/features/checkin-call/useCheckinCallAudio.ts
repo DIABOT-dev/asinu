@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as Speech from 'expo-speech';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { Audio } from '../../lib/audio';
@@ -9,6 +8,7 @@ import { setVoipCallUIActive } from '../../lib/voip';
 import { CheckinCallAudio, isFamilyNoticePrompt, type CallAudioPrompt, type CallAudioState } from './checkin-call.audio';
 import { checkinCallApi, type CheckinCallAttempt } from './checkin-call.api';
 import { CheckinCallAutoplay } from './checkin-call.autoplay';
+import { readNarratorPreference, type NarratorId } from './narrator-preference';
 
 const autoplay = new CheckinCallAutoplay(AsyncStorage);
 
@@ -56,10 +56,11 @@ export function useCheckinCallAudio(
     const loaded = new Set<string>();
     const invalidations = new Map<string, Promise<void>>();
     let ownsNativeAudioSession = false;
-    const currentVersion = async (locale: 'vi' | 'en') => {
-      let pending = versions.get(locale);
+    const currentVersion = async (locale: 'vi' | 'en', narrator: NarratorId) => {
+      const key = `${locale}:${narrator}`;
+      let pending = versions.get(key);
       if (!pending) {
-        pending = checkinCallApi.audioConfig(locale)
+        pending = checkinCallApi.audioConfig(locale, narrator)
           .then(result => ({
             version: typeof result.version === 'string' && result.version ? result.version : undefined,
             mimeType: result.mimeType,
@@ -67,10 +68,10 @@ export function useCheckinCallAudio(
           // Older backends still work, but their unversioned recordings are
           // downloaded afresh instead of trusting a potentially stale cache.
           .catch(() => ({}));
-        versions.set(locale, pending);
+        versions.set(key, pending);
       }
       try { return await pending; } finally {
-        if (versions.get(locale) === pending) versions.delete(locale);
+        if (versions.get(key) === pending) versions.delete(key);
       }
     };
     const identity = (prompt: CallAudioPrompt) => {
@@ -87,7 +88,10 @@ export function useCheckinCallAudio(
       claimAutoplay: (scope, key) => autoplay.claim(scope, key),
       load: async (prompt) => {
         // Revalidate on each playback, including replay in an already open call.
-        const config = await currentVersion(prompt.language);
+        const { accountId } = context.current;
+        const narrator = await readNarratorPreference(accountId);
+        if (context.current.accountId !== accountId) throw new Error('Account changed');
+        const config = await currentVersion(prompt.language, narrator);
         prompt.audioVersion = config.version;
         prompt.mimeType = config.mimeType;
         const { key: localizedKey, uri, personalizedFamily, personalizedUser } = identity(prompt);
@@ -104,12 +108,12 @@ export function useCheckinCallAudio(
               }
             }
             const result = personalizedUser
-              ? await checkinCallApi.userAudio(prompt.attemptId!, prompt.key, prompt.noticeVersion, prompt.language)
+              ? await checkinCallApi.userAudio(prompt.attemptId!, prompt.key, prompt.noticeVersion, prompt.language, narrator)
               : personalizedFamily
-                ? await checkinCallApi.familyAudio(prompt.attemptId!, prompt.language)
+                ? await checkinCallApi.familyAudio(prompt.attemptId!, prompt.language, narrator)
                 : CALL_AUDIO_TRANSLATIONS[prompt.key]
-                  ? await checkinCallApi.audio(prompt.key, prompt.language)
-                  : await checkinCallApi.conclusionAudio(prompt.text, prompt.language);
+                  ? await checkinCallApi.audio(prompt.key, prompt.language, narrator)
+                  : await checkinCallApi.conclusionAudio(prompt.text, prompt.language, narrator);
             // The voice can change between metadata and synthesis. Store under
             // the actual response version so the old version cannot be poisoned.
             const saved = identity({ ...prompt, audioVersion: result.audioVersion, mimeType: result.mimeType });
@@ -147,9 +151,7 @@ export function useCheckinCallAudio(
       create: async uri => ownsNativeAudioSession && Platform.OS === 'android' && context.current.attempt
         ? createAndroidCallSound(context.current.attempt.id, uri)
         : (await Audio.Sound.createAsync({ uri }, { shouldPlay: false, keepAudioSessionActive: ownsNativeAudioSession })).sound,
-      stopSpeech: () => Speech.stop(),
-      // All locales keep the configured Asinu Tuấn Anh narrator. Text/buttons
-      // remain usable on failure; never replace him with a device voice.
+      stopSpeech: async () => {},
       allowDeviceSpeech: () => false,
       speak: (_prompt, callbacks) => callbacks.onError(),
       onState: setAudio,

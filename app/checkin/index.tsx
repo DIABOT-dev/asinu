@@ -1476,8 +1476,9 @@ function DoneScreen({
   const [audioTimeoutIdentity, setAudioTimeoutIdentity] = useState<string | null>(null);
   const activeConclusionIdentityRef = useRef<string | null>(null);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'vi';
+  const accountId = useAuthStore((state) => state.profile?.id);
   const { audio: conclusionAudio, play: playConclusionAudio, stopAudio: stopConclusionAudio } =
-    useCheckinCallAudio(null, language, t, undefined, !readOnly);
+    useCheckinCallAudio(null, language, t, accountId, !readOnly);
   const audioStateRef = useRef(conclusionAudio);
   audioStateRef.current = conclusionAudio;
   const audioBeforeSpeechRef = useRef<typeof conclusionAudio | null>(null);

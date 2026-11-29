@@ -12,7 +12,11 @@
     "settingsFailed": "Could not open call permissions. Please try again."
   },
   "personalization": {
-    "screenTitle": "Personalize check-in calls",
+    "screenTitle": "Voice settings",
+    "narrator": "Reading voice",
+    "narratorDefault": "Default",
+    "narratorSaved": "Reading voice saved.",
+    "narratorSaveError": "Could not save the reading voice. Please try again.",
     "sections": {
       "permissions": "Permissions",
       "address": "How to address you",

@@ -1,4 +1,5 @@
 import { apiClient } from '../../lib/apiClient';
+import type { NarratorId } from './narrator-preference';
 
 export type CheckinCallSettings = {
   enabled: boolean;
@@ -143,20 +144,22 @@ export type CheckinCallAudioResponse = {
   audioVersion?: string;
 };
 
-const audioHeaders = (language?: 'vi' | 'en') =>
-  language ? { 'Accept-Language': language } : undefined;
+const audioHeaders = (language?: 'vi' | 'en', narrator?: NarratorId) => ({
+  ...(language ? { 'Accept-Language': language } : {}),
+  ...(narrator ? { 'X-Asinu-Narrator': narrator } : {}),
+});
 
 export const checkinCallApi = {
-  audioConfig: (language: 'vi' | 'en') =>
+  audioConfig: (language: 'vi' | 'en', narrator?: NarratorId) =>
     apiClient<{ ok: boolean; version: string; language: 'vi' | 'en'; mimeType?: string }>(BASE + '/audio-config', {
-      headers: { ...audioHeaders(language), 'Cache-Control': 'no-cache' }, timeoutMs: 4000, retry: { attempts: 1 },
+      headers: { ...audioHeaders(language, narrator), 'Cache-Control': 'no-cache' }, timeoutMs: 4000, retry: { attempts: 1 },
     }),
   voicePreferences: () => apiClient<{ ok: boolean; preferences: CheckinVoicePreferences }>(BASE + '/voice-preferences'),
   saveVoicePreferences: (preferences: CheckinVoicePreferences) =>
     apiClient<{ ok: boolean; preferences: CheckinVoicePreferences }>(BASE + '/voice-preferences', { method: 'PUT', body: preferences }),
   userNotice: (attemptId: string) => apiClient<{ ok: boolean; notice: CheckinUserNotice }>(BASE + '/attempts/' + attemptId + '/user-notice', { timeoutMs: 4000 }),
-  userAudio: (attemptId: string, key: string, version?: string, language?: 'vi' | 'en') => apiClient<CheckinCallAudioResponse>(BASE + '/attempts/' + attemptId + '/user-audio/' + key, {
-    timeoutMs: 30000, headers: { ...audioHeaders(language), ...(version ? { 'X-Checkin-Notice-Version': version } : {}) },
+  userAudio: (attemptId: string, key: string, version?: string, language?: 'vi' | 'en', narrator?: NarratorId) => apiClient<CheckinCallAudioResponse>(BASE + '/attempts/' + attemptId + '/user-audio/' + key, {
+    timeoutMs: 30000, headers: { ...audioHeaders(language, narrator), ...(version ? { 'X-Checkin-Notice-Version': version } : {}) },
   }),
   settings: () => apiClient<{ ok: boolean; settings: CheckinCallSettings; contacts?: Array<{ id: number; name: string | null }> }>(BASE + '/settings'),
   saveSettings: (settings: CheckinCallSettings) =>
@@ -207,17 +210,17 @@ export const checkinCallApi = {
     }),
   token: (attemptId: string) =>
     apiClient<{ ok: boolean; token: string; url: string; room: string }>(BASE + '/attempts/' + attemptId + '/token'),
-  audio: (key: string, language?: 'vi' | 'en') =>
-    apiClient<CheckinCallAudioResponse>(BASE + '/audio/' + key, { timeoutMs: 30000, headers: audioHeaders(language) }),
-  familyAudio: (attemptId: string, language?: 'vi' | 'en') =>
+  audio: (key: string, language?: 'vi' | 'en', narrator?: NarratorId) =>
+    apiClient<CheckinCallAudioResponse>(BASE + '/audio/' + key, { timeoutMs: 30000, headers: audioHeaders(language, narrator) }),
+  familyAudio: (attemptId: string, language?: 'vi' | 'en', narrator?: NarratorId) =>
     apiClient<CheckinCallAudioResponse>(
-      BASE + '/attempts/' + attemptId + '/family-audio', { timeoutMs: 30000, headers: audioHeaders(language) },
+      BASE + '/attempts/' + attemptId + '/family-audio', { timeoutMs: 30000, headers: audioHeaders(language, narrator) },
     ),
-  conclusionAudio: (text: string, language?: 'vi' | 'en') =>
+  conclusionAudio: (text: string, language?: 'vi' | 'en', narrator?: NarratorId) =>
     apiClient<CheckinCallAudioResponse>(BASE + '/audio/conclusion', {
       method: 'POST',
       body: { text },
-      headers: audioHeaders(language),
+      headers: audioHeaders(language, narrator),
       timeoutMs: 150000,
     }),
 };

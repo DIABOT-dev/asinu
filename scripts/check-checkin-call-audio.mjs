@@ -1058,6 +1058,7 @@ function hookHarness(initialAttempt, initialFile = { exists: false }, nativeOwne
   const configCalls = [], audioLocales = [];
   let voiceVersion = 'voice-v1';
   let audioModeChanges = 0;
+  let narrator = 'tuan-anh';
   let fileInfo = initialFile;
   let refIndex = 0, installed = false;
   const h = harness();
@@ -1092,7 +1093,7 @@ function hookHarness(initialAttempt, initialFile = { exists: false }, nativeOwne
       writeAsStringAsync: async (uri, base64) => { files.set(uri, base64); },
       deleteAsync: async uri => { calls.push('deleteInvalidAudio'); files.delete(uri); fileInfo = { exists: false }; },
     };
-    if (id === 'expo-speech') return { stop: h.dependencies.stopSpeech, speak: (text) => { calls.push(`deviceSpeech:${text}`); } };
+    if (id === './narrator-preference') return { readNarratorPreference: async () => narrator };
     if (id === '../../lib/audio') return { Audio: {
       setAudioModeAsync: async () => { audioModeChanges++; await h.dependencies.prepare(); },
       Sound: { createAsync: async (source, initial) => {
@@ -1116,9 +1117,27 @@ function hookHarness(initialAttempt, initialFile = { exists: false }, nativeOwne
   const cleanup = effects[0]();
   installed = true;
   return { controls, render: renderHook, cleanup, calls, api, h, states, files, receipts, storage, configCalls, audioLocales,
+    set narrator(value) { narrator = value; },
     set voiceVersion(value) { voiceVersion = value; },
     get audioModeChanges() { return audioModeChanges; } };
 }
+await test('metadata and playback requests use the same selected narrator', async () => {
+  const h = hookHarness(null);
+  const selected = [];
+  h.api.audioConfig = async (language, narrator) => {
+    selected.push(narrator);
+    return { version: narrator, language };
+  };
+  h.api.conclusionAudio = async (_text, _language, narrator) => {
+    selected.push(narrator);
+    return { base64: 'audio', audioVersion: narrator };
+  };
+  await h.controls.play('conclusion', 'Example.');
+  h.narrator = 'anh-khoi';
+  await h.controls.play('conclusion', 'Example.');
+  assert.deepEqual(selected, ['tuan-anh', 'tuan-anh', 'anh-khoi', 'anh-khoi']);
+  h.cleanup();
+});
 await test('a read-only preview never acquires audio, downloads a voice or stops another player', async () => {
   const h = hookHarness(null, { exists: false }, false, new Map(), new Map(), false);
   await h.controls.play('conclusion', 'Preview only');

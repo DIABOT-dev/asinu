@@ -2,6 +2,7 @@ import { File as NativeFile } from "expo-file-system";
 import { Platform } from "react-native";
 import { apiClient } from "../../lib/apiClient";
 import { tokenStore } from "../../lib/tokenStore";
+import type { NarratorId } from "../checkin-call/narrator-preference";
 export const answerAudioKey = (questionId: string, optionId: string) =>
   `selected:${questionId}:${optionId}`;
 export type IvrOption = {
@@ -43,13 +44,13 @@ export type IvrSession = {
 };
 export const hasDoctorIvrReply = (session: IvrSession) =>
   Boolean(session.doctor_reply || session.doctor_reply_video);
-async function request<T>(path: string, body?: unknown, timeoutMs?: number) {
+async function request<T>(path: string, body?: unknown, timeoutMs?: number, narrator?: NarratorId) {
   const token = tokenStore.getToken() || (await tokenStore.loadToken());
   if (!token) throw new Error("Authentication required");
   const response = await apiClient<{ ok: boolean; data: T }>(
     `/api/doctor/ivr/${path}`,
     {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${token}`, ...(narrator ? { "X-Asinu-Narrator": narrator } : {}) },
       ...(body ? { method: "POST" as const, body } : {}),
       ...(timeoutMs ? { timeoutMs } : {}),
     }
@@ -74,21 +75,21 @@ export const ivrApi = {
     request<IvrSession>(`sessions/${encodeURIComponent(id)}`),
   act: (id: string, body: Record<string, unknown>) =>
     request<IvrSession>(`sessions/${encodeURIComponent(id)}/action`, body),
-  audio: (id: string, question: string) =>
+  audio: (id: string, question: string, narrator?: NarratorId) =>
     request<{ base64: string; mimeType: string }>(
-      `sessions/${encodeURIComponent(id)}/audio/${encodeURIComponent(question)}`
+      `sessions/${encodeURIComponent(id)}/audio/${encodeURIComponent(question)}`, undefined, 30000, narrator
     ),
-  answerAudio: (id: string, question: string, option: string) =>
+  answerAudio: (id: string, question: string, option: string, narrator?: NarratorId) =>
     request<{ base64: string; mimeType: string }>(
-      `sessions/${encodeURIComponent(id)}/audio/${encodeURIComponent(question)}/answers/${encodeURIComponent(option)}`
+      `sessions/${encodeURIComponent(id)}/audio/${encodeURIComponent(question)}/answers/${encodeURIComponent(option)}`, undefined, 30000, narrator
     ),
-  closingAudio: (id: string) =>
+  closingAudio: (id: string, narrator?: NarratorId) =>
     request<{ base64: string; mimeType: string }>(
-      `sessions/${encodeURIComponent(id)}/closing-audio`
+      `sessions/${encodeURIComponent(id)}/closing-audio`, undefined, 30000, narrator
     ),
-  replyAudio: (id: string) =>
+  replyAudio: (id: string, narrator?: NarratorId) =>
     request<{ base64: string; mimeType: string }>(
-      `sessions/${encodeURIComponent(id)}/reply-audio`, undefined, 150000
+      `sessions/${encodeURIComponent(id)}/reply-audio`, undefined, 150000, narrator
     ),
   voice: async (id: string, fields: Record<string, string>, uri: string) => {
     const form = new FormData();

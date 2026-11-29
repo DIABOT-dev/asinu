@@ -12,7 +12,11 @@
     "settingsFailed": "Chưa mở được quyền cuộc gọi. Vui lòng thử lại."
   },
   "personalization": {
-    "screenTitle": "Cá nhân hoá tổng đài",
+    "screenTitle": "Cài đặt giọng",
+    "narrator": "Giọng đọc",
+    "narratorDefault": "Mặc định",
+    "narratorSaved": "Đã lưu giọng đọc.",
+    "narratorSaveError": "Chưa lưu được giọng đọc. Bạn thử lại nhé.",
     "sections": {
       "permissions": "Cấp quyền",
       "address": "Xưng hô",

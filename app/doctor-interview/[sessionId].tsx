@@ -58,6 +58,7 @@ import {
   CheckinCallAudio,
   type CallAudioState,
 } from "../../src/features/checkin-call/checkin-call.audio";
+import { DEFAULT_NARRATOR, readNarratorPreference, type NarratorId } from "../../src/features/checkin-call/narrator-preference";
 import { canAcceptIvrSnapshot } from "../../src/features/doctor-ivr/ivr-state";
 import { Audio } from "../../src/lib/audio";
 import { readAiDataConsent } from "../../src/lib/aiDataConsent";
@@ -259,16 +260,18 @@ function AuthenticatedDoctorInterview() {
   }, [id, t, validId, accept]);
   const promptLanguage = i18n.resolvedLanguage?.startsWith("en") ? "en" : "vi";
   useEffect(() => {
-    const cache = new Map<string, Promise<string>>();
+    const cache = new Map<string, { narrator: NarratorId; pending: Promise<string> }>();
     let disposed = false;
-    const loadPromptAudio = (key: string) => {
+    const loadPromptAudio = async (key: string) => {
+      const narrator = await readNarratorPreference(owner);
+      if (disposed) throw new Error("Playback ended");
       const cached = cache.get(key);
-      if (cached) return cached;
+      if (cached?.narrator === narrator) return cached.pending;
       const pending = (async () => {
         const [kind, question, option] = key.split(":");
         if (kind === "instruction" || kind === "skipped")
           return loadIvrAnswerAudio(ivrPromptAudio[promptLanguage][kind]);
-        if (kind === "selected") {
+        if (kind === "selected" && narrator === DEFAULT_NARRATOR) {
           const label = state.current?.content.questions
             .find((item) => item.id === question)?.options.find((item) => item.id === option)?.label.trim();
           const common = viHome.ivr.preview;
@@ -282,17 +285,17 @@ function AuthenticatedDoctorInterview() {
         let value: { base64: string; mimeType: string };
         if (kind === "closing") {
           try {
-            value = await ivrApi.closingAudio(id);
+            value = await ivrApi.closingAudio(id, narrator);
           } catch (error) {
             if (state.current?.safety_notice) throw error;
             return loadIvrAnswerAudio(ivrPromptAudio[promptLanguage].closing);
           }
         } else if (kind === "reply") {
-          value = await ivrApi.replyAudio(id);
+          value = await ivrApi.replyAudio(id, narrator);
         } else {
           value = kind === "selected"
-            ? await ivrApi.answerAudio(id, question, option)
-            : await ivrApi.audio(id, question);
+            ? await ivrApi.answerAudio(id, question, option, narrator)
+            : await ivrApi.audio(id, question, narrator);
         }
         if (disposed) throw new Error("Playback ended");
         const extension = value.mimeType.includes("wav")
@@ -314,9 +317,9 @@ function AuthenticatedDoctorInterview() {
           throw error;
         }
       })();
-      cache.set(key, pending);
+      cache.set(key, { narrator, pending });
       void pending.catch(() => {
-        if (cache.get(key) === pending) cache.delete(key);
+        if (cache.get(key)?.pending === pending) cache.delete(key);
       });
       return pending;
     };
@@ -324,7 +327,7 @@ function AuthenticatedDoctorInterview() {
     const player = new CheckinCallAudio({
       load: (prompt) => loadPromptAudio(prompt.key),
       invalidate: async (prompt) => {
-        const pending = cache.get(prompt.key);
+        const pending = cache.get(prompt.key)?.pending;
         cache.delete(prompt.key);
         const uri = await pending?.catch(() => undefined);
         if (uri && files.current.delete(uri)) {

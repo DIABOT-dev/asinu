@@ -151,9 +151,10 @@ await api.answerAudio("session-a", "q1", "q1_a");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/audio/q1/answers/q1_a");
 await api.closingAudio("session-a");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/closing-audio");
-await api.replyAudio("session-a");
+await api.replyAudio("session-a", "anh-khoi");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/reply-audio");
 assert.equal(calls.at(-1).options.headers.Authorization, "Bearer token-a");
+assert.equal(calls.at(-1).options.headers["X-Asinu-Narrator"], "anh-khoi");
 assert.equal(calls.at(-1).options.timeoutMs, 150000);
 assert.equal(calls.at(-1).options.body, undefined);
 await api.voice("session-a", { question_id: "q_final" }, "file:///queued.m4a");
@@ -504,17 +505,23 @@ const clips = Object.fromEntries(["vi", "en"].map((language) => [language,
     return [key, file];
   }))
 ]));
+const previewClips = Object.fromEntries(["vi", "en"].map((language) => [language,
+  Object.fromEntries(["q1", "q2", "q3", "q_final", "reply"].map((key) => {
+    const file = `assets/sounds/ivr-confirmation/${language}-preview-${key}.mp3`;
+    assert.ok(fs.statSync(file).size > 1000);
+    return [key, file];
+  }))
+]));
 for (const { language, fail } of [{ language: "vi", fail: false }, { language: "en", fail: true }]) {
   const code = ts.transpileModule(`
-    const {language, ivrAnswerAudio, loaded, device, status, Audio} = input;
+    const {language, ivrAnswerAudio, ivrPreviewAudio, loaded, status, Audio} = input;
     const active={current:true},promptWaiter={current:null},currentState={current:{speechRate:0.9}};
     const setState=fn=>status.push(fn({}).audioState);
     const loadIvrAnswerAudio=async (file)=>{loaded.push(file);return file;};
-    const Speech={stop:async()=>{},speak:(text)=>device.push(text)};
     const previewAnswers=${previewAudio.answers};
     return ${previewAudio.dependencies};
   `, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
-  const loaded = [], device = [], status = [], played = [];
+  const loaded = [], status = [], played = [];
   const Audio = {
     setAudioModeAsync: async () => {},
     Sound: { createAsync: async ({ uri }) => {
@@ -529,14 +536,17 @@ for (const { language, fail } of [{ language: "vi", fail: false }, { language: "
       } };
     } },
   };
-  const deps = new Function("input", code)({ language, ivrAnswerAudio: clips, loaded, device, status, Audio });
+  const deps = new Function("input", code)({ language, ivrAnswerAudio: clips, ivrPreviewAudio: previewClips, loaded, status, Audio });
   const prompt = { key: answerAudioKey("q3", "q3_a"), text: "Yes", language };
   const player = new ReadbackAudio(deps);
   await player.play(prompt);
   assert.deepEqual(loaded, [clips[language].yes]);
-  assert.deepEqual(device, []);
   assert.deepEqual(played, fail ? [] : [clips[language].yes]);
   assert.equal(status.at(-1).phase, fail ? "error" : "finished");
+  await player.play({ key: "reply", text: "Preview result", language });
+  assert.equal(loaded.at(-1), previewClips[language].reply);
+  assert.equal(status.at(-1).phase, fail ? "error" : "finished");
+  assert.equal(deps.allowDeviceSpeech({ key: "reply" }), false);
   await player.stop(true);
   player.dispose();
 }

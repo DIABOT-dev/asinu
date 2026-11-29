@@ -7,6 +7,8 @@ import { createAndroidCallSound } from "../../lib/android-call-audio";
 import { setVoipCallUIActive } from "../../lib/voip";
 import { env } from "../../lib/env";
 import { tokenStore } from "../../lib/tokenStore";
+import { useAuthStore } from "../auth/auth.store";
+import { readNarratorPreference } from "../checkin-call/narrator-preference";
 import {
   CheckinCallAudio,
   CallAudioState,
@@ -55,16 +57,20 @@ export function useMedicationAudio(
         try {
           const token = tokenStore.getToken();
           if (!token) throw new Error("No session");
+          const narrator = await readNarratorPreference(useAuthStore.getState().profile?.id);
+          if (tokenStore.getToken() !== token) throw new Error("Session changed");
+          const headers = {
+            Authorization: `Bearer ${token}`,
+            "Accept-Language": lang,
+            "X-Asinu-Narrator": narrator,
+          };
           const url = `${env.apiBaseUrl}/api/mobile/${ctx.consent ? "med-schedules" : "med-doses"}/${encodeURIComponent(ctx.id)}/audio?phase=${phase}`;
           if (Platform.OS === "web") {
             const controller = new AbortController(),
               timer = setTimeout(() => controller.abort(), 12000);
             try {
               const response = await fetch(url, {
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                  "Accept-Language": lang,
-                },
+                headers,
                 signal: controller.signal,
               });
               if (!response.ok) throw new Error("Audio unavailable");
@@ -73,13 +79,8 @@ export function useMedicationAudio(
               clearTimeout(timer);
             }
           }
-          const path = `${FileSystem.cacheDirectory}medication-${lang}-${phase}.wav`;
-          const job = FileSystem.createDownloadResumable(url, path, {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Accept-Language": lang,
-            },
-          });
+          const path = `${FileSystem.cacheDirectory}medication-${lang}-${phase}-${narrator}`;
+          const job = FileSystem.createDownloadResumable(url, path, { headers });
           let timer: ReturnType<typeof setTimeout> | undefined;
           try {
             const result = await Promise.race([
@@ -93,7 +94,11 @@ export function useMedicationAudio(
             ]);
             if (!result || result.status !== 200)
               throw new Error("Audio unavailable");
-            return result.uri;
+            const mime = Object.entries(result.headers).find(([key]) => key.toLowerCase() === "content-type")?.[1];
+            const playable = path + (mime?.includes("wav") ? ".wav" : ".mp3");
+            await FileSystem.deleteAsync(playable, { idempotent: true });
+            await FileSystem.moveAsync({ from: result.uri, to: playable });
+            return playable;
           } finally {
             if (timer) clearTimeout(timer);
           }

@@ -9,7 +9,6 @@ import {
 } from "react-native";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import * as Speech from "expo-speech";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import {
@@ -28,7 +27,7 @@ import {
   type CallAudioPrompt,
 } from "../checkin-call/checkin-call.audio";
 import { answerAudioKey, type IvrSession, type IvrOption } from "./ivr.api";
-import { ivrAnswerAudio, loadIvrAnswerAudio } from "./ivr-answer-audio";
+import { ivrAnswerAudio, ivrPreviewAudio, loadIvrAnswerAudio } from "./ivr-answer-audio";
 import { DoctorIvrBackdrop } from "./DoctorIvrBackdrop";
 
 export const DOCTOR_IVR_PREVIEW_SCENARIOS = [
@@ -273,8 +272,12 @@ function PreviewSession({
       load: async (prompt) => {
         const [, , optionId] = prompt.key.split(":");
         const clip = previewAnswers[optionId as keyof typeof previewAnswers];
-        if (!clip) throw new Error("No preview recording");
-        return loadIvrAnswerAudio(ivrAnswerAudio[language][clip]);
+        const recordings = ivrPreviewAudio[language];
+        const source = clip
+          ? ivrAnswerAudio[language][clip]
+          : recordings[prompt.key as keyof typeof recordings];
+        if (source == null) throw new Error("No preview recording");
+        return loadIvrAnswerAudio(source);
       },
       prepare: () => Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
@@ -286,16 +289,9 @@ function PreviewSession({
         await sound.setRateAsync(currentState.current.speechRate || 0.9);
         return sound;
       },
-      stopSpeech: () => Speech.stop(),
-      allowDeviceSpeech: (prompt) => !prompt.key.startsWith("selected:"),
-      speak: (prompt, callbacks) => Speech.speak(prompt.text, {
-        language: language === "en" ? "en-US" : "vi-VN",
-        rate: currentState.current.speechRate || 0.9,
-        onStart: callbacks.onStart,
-        onDone: callbacks.onDone,
-        onError: callbacks.onError,
-        onStopped: callbacks.onDone,
-      }),
+      stopSpeech: async () => {},
+      allowDeviceSpeech: () => false,
+      speak: (_prompt, callbacks) => callbacks.onError(),
       onState: (audioState) => {
         if (active.current) setState((s) => ({ ...s, audioState }));
         const waiter = promptWaiter.current;

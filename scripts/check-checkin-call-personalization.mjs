@@ -61,6 +61,7 @@ function harness({
   width = 393,
   fontScale = 1,
   multiplier = 1,
+  localNarrators = new Map(),
 } = {}) {
   const slots = [];
   let cursor = 0,
@@ -199,6 +200,16 @@ function harness({
     '../../src/stores/toast.store': { showToast: (...args) => calls.toasts.push(args) },
     '../../src/features/auth/auth.store': { useAuthStore },
     '../../src/features/checkin-call/voice-preferences': preferences,
+    '../../src/features/checkin-call/narrator-preference': evaluate(
+      fs.readFileSync('src/features/checkin-call/narrator-preference.ts', 'utf8'),
+      { '@react-native-async-storage/async-storage': {
+        default: {
+          getItem: async (key) => localNarrators.get(key) ?? null,
+          setItem: async (key, voice) => { localNarrators.set(key, voice); },
+        },
+        __esModule: true,
+      } },
+    ),
     '../../src/features/checkin-call/weather-area': { resolveWeatherArea: async (point, accountId) => {
       calls.areas.push({ point, accountId });
       const result = resolveArea ? await resolveArea(point, accountId) : 'Bình Thạnh, Thành phố Hồ Chí Minh';
@@ -303,6 +314,25 @@ function harness({
   };
   return h;
 }
+
+await test('narrator starts at Tuấn Anh and saves the selected voice for the current account', async () => {
+  const saved = new Map();
+  const settings = harness({ localNarrators: saved });
+  await settings.settle();
+  settings.render().find(node => node.props?.testID === 'voice-narrator-list').props.onPress();
+  const radio = (label) => settings.render().find(node => node.props?.accessibilityRole === 'radio' && node.props.accessibilityLabel === label);
+  assert.equal(radio('Tuấn Anh').props.accessibilityState.checked, true);
+  radio('Anh Khôi').props.onPress();
+  await flush();
+  assert.equal(radio('Anh Khôi').props.accessibilityState.checked, true);
+  assert.deepEqual([...saved.entries()], [['@asinu/narrator.7', 'anh-khoi']]);
+  assert.deepEqual(settings.calls.saves, []);
+  settings.unmount();
+  const reopened = harness({ localNarrators: saved });
+  await reopened.settle();
+  assert.ok(reopened.text().includes('Anh Khôi'));
+  reopened.unmount();
+});
 
 for (const language of ['vi', 'en']) {
   await test(`${language}: action groups start collapsed without writes, permission prompts or a Save button`, async () => {

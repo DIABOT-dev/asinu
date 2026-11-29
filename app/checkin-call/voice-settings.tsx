@@ -34,6 +34,13 @@ import {
   weatherRegionReady,
 } from '../../src/features/checkin-call/voice-preferences';
 import { getApiErrorMessage } from '../../src/lib/apiClient';
+import {
+  DEFAULT_NARRATOR,
+  NARRATOR_OPTIONS,
+  readNarratorPreference,
+  saveNarratorPreference,
+  type NarratorId,
+} from '../../src/features/checkin-call/narrator-preference';
 import { colors } from '../../src/styles';
 import { useThemeColors } from '../../src/hooks/useThemeColors';
 import {
@@ -41,7 +48,7 @@ import {
   type WeatherAreaIssue,
 } from '../../src/features/checkin-call/weather-area';
 
-type PersonalizationSection = 'permissions' | 'address' | 'weather';
+type PersonalizationSection = 'narrator' | 'permissions' | 'address' | 'weather';
 type ConsentChoice = {
   field: 'use_name' | 'use_health' | 'weather_enabled';
   region?: CheckinVoicePreferences['region'];
@@ -74,6 +81,9 @@ export function VoiceSettings({ userId }: { userId: string }) {
   const actionColumns = width < 360 || fontScale * multiplier >= 1.2 ? 2 : 3;
   const actionWidth = (width - 40 - 12 * (actionColumns - 1)) / actionColumns;
   const [section, setSection] = useState<PersonalizationSection | null>(null);
+  const [narrator, setNarrator] = useState<NarratorId | null>(null);
+  const [savingNarrator, setSavingNarrator] = useState(false);
+  const narratorWrite = useRef(false);
   const [value, setValue] = useState<CheckinVoicePreferences | null>(null);
   const [failedChoice, setFailedChoice] =
     useState<CheckinVoicePreferences | null>(null);
@@ -105,6 +115,30 @@ export function VoiceSettings({ userId }: { userId: string }) {
       mounted.current = false;
     };
   }, []);
+  useEffect(() => {
+    let active = true;
+    void readNarratorPreference(userId).then((voice) => {
+      if (active && current()) setNarrator(voice);
+    });
+    return () => { active = false; };
+  }, [current, userId]);
+  const selectNarrator = async (voice: NarratorId) => {
+    if (!narrator || narrator === voice || narratorWrite.current || !current()) return;
+    narratorWrite.current = true;
+    setSavingNarrator(true);
+    try {
+      await saveNarratorPreference(userId, voice);
+      if (current()) {
+        setNarrator(voice);
+        showToast(t('personalization.narratorSaved'), 'success');
+      }
+    } catch {
+      if (current()) showToast(t('personalization.narratorSaveError'), 'error');
+    } finally {
+      narratorWrite.current = false;
+      if (current()) setSavingNarrator(false);
+    }
+  };
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -358,6 +392,53 @@ export function VoiceSettings({ userId }: { userId: string }) {
           { paddingBottom: insets.bottom + 24 },
         ]}
       >
+        <Pressable
+          accessibilityRole="button"
+          testID="voice-narrator-list"
+          accessibilityState={{ expanded: section === 'narrator' }}
+          onPress={() => setSection(section === 'narrator' ? null : 'narrator')}
+          style={({ pressed }) => [styles.narratorEntry, pressed && { opacity: 0.78 }]}
+        >
+          <Ionicons name="volume-medium-outline" size={24} color={colors.primaryDark} />
+          <View style={styles.areaCopy}>
+            <Text style={styles.subheading}>{t('personalization.narrator')}</Text>
+            <Text style={styles.copy}>
+              {NARRATOR_OPTIONS.find((voice) => voice.id === (narrator ?? DEFAULT_NARRATOR))?.name}
+            </Text>
+          </View>
+          <Ionicons
+            name={section === 'narrator' ? 'chevron-up' : 'chevron-down'}
+            size={20}
+            color={colors.textSecondary}
+          />
+        </Pressable>
+        {section === 'narrator' && (
+          <View style={styles.options} accessibilityRole="radiogroup">
+            {NARRATOR_OPTIONS.map((voice) => (
+              <Pressable
+                key={voice.id}
+                accessibilityRole="radio"
+                accessibilityLabel={voice.name}
+                accessibilityState={{ checked: narrator === voice.id, disabled: !narrator || savingNarrator }}
+                disabled={!narrator || savingNarrator}
+                style={[styles.option, narrator === voice.id && styles.selected]}
+                onPress={() => void selectNarrator(voice.id)}
+              >
+                <Ionicons
+                  name={narrator === voice.id ? 'radio-button-on' : 'radio-button-off'}
+                  size={22}
+                  color={colors.primaryDark}
+                />
+                <View style={styles.areaCopy}>
+                  <Text style={styles.optionText}>{voice.name}</Text>
+                  {voice.id === DEFAULT_NARRATOR && (
+                    <Text style={styles.copy}>{t('personalization.narratorDefault')}</Text>
+                  )}
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        )}
         {!value && !error && <ActivityIndicator color={colors.primaryDark} />}
         {!!value && (
           <>
@@ -715,6 +796,15 @@ function createStyles() {
       gap: 12,
     },
     options: { gap: 8 },
+    narratorEntry: {
+      minHeight: 64,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 14,
+      borderRadius: 12,
+      backgroundColor: colors.surface,
+    },
     option: {
       minHeight: 52,
       flexDirection: 'row',

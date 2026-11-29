@@ -81,6 +81,7 @@ jobs:
           npm run test:checkin-state
           npm run test:checkin-connection
           npm run test:checkin-audio
+          npm run test:checkin-personalization
 
       - name: Interaction and navigation check
         run: npm run test:interactions
