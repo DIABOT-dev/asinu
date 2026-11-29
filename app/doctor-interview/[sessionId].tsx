@@ -27,7 +27,6 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
-import * as Speech from "expo-speech";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScaledText as Text } from "../../src/components/ScaledText";
@@ -59,16 +58,16 @@ import {
   CheckinCallAudio,
   type CallAudioState,
 } from "../../src/features/checkin-call/checkin-call.audio";
-import {
-  canAcceptIvrSnapshot,
-  splitReplyForSpeech,
-} from "../../src/features/doctor-ivr/ivr-state";
+import { canAcceptIvrSnapshot } from "../../src/features/doctor-ivr/ivr-state";
 import { Audio } from "../../src/lib/audio";
+import { readAiDataConsent } from "../../src/lib/aiDataConsent";
 import { ApiError, getApiErrorMessage } from "../../src/lib/apiClient";
 import { DoctorIvrQuestion } from "../../src/features/doctor-ivr/DoctorIvrQuestion";
 import { endDoctorIvrCall } from "../../src/features/doctor-ivr/ivr-call";
 import { DoctorIvrBackdrop } from "../../src/features/doctor-ivr/DoctorIvrBackdrop";
 import { radius, spacing } from "../../src/styles/theme";
+
+type IvrAiConsent = false | "recording" | "reply";
 
 export default function DoctorInterviewScreen() {
   const params = useLocalSearchParams<{ sessionId: string }>();
@@ -124,7 +123,7 @@ function AuthenticatedDoctorInterview() {
     [pending, setPending] = useState<PendingVoice[]>([]);
   const [remindersOpen, setRemindersOpen] = useState(false);
   const [consentVisible, setConsentVisible] = useState(false),
-    [aiConsent, setAiConsent] = useState(false),
+    [aiConsent, setAiConsent] = useState<IvrAiConsent>(false),
     [audioState, setAudioState] = useState<CallAudioState>({
       phase: "idle",
       prompt: null,
@@ -132,6 +131,7 @@ function AuthenticatedDoctorInterview() {
     });
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [speechRate, setSpeechRate] = useState(0.9);
+  const checkingReplyConsent = useRef(false);
   const [foregroundRevision, setForegroundRevision] = useState(0);
   const speechRateRef = useRef(speechRate);
   speechRateRef.current = speechRate;
@@ -287,6 +287,8 @@ function AuthenticatedDoctorInterview() {
             if (state.current?.safety_notice) throw error;
             return loadIvrAnswerAudio(ivrPromptAudio[promptLanguage].closing);
           }
+        } else if (kind === "reply") {
+          value = await ivrApi.replyAudio(id);
         } else {
           value = kind === "selected"
             ? await ivrApi.answerAudio(id, question, option)
@@ -319,12 +321,8 @@ function AuthenticatedDoctorInterview() {
       return pending;
     };
     loadAudio.current = loadPromptAudio;
-    let speechVersion = 0;
     const player = new CheckinCallAudio({
-      load: (prompt) => {
-        if (prompt.key === "reply") return Promise.reject(new Error("Device speech"));
-        return loadPromptAudio(prompt.key);
-      },
+      load: (prompt) => loadPromptAudio(prompt.key),
       invalidate: async (prompt) => {
         const pending = cache.get(prompt.key);
         cache.delete(prompt.key);
@@ -347,38 +345,9 @@ function AuthenticatedDoctorInterview() {
         await sound.setRateAsync(speechRateRef.current);
         return sound;
       },
-      stopSpeech: () => {
-        speechVersion++;
-        return Speech.stop();
-      },
-      allowDeviceSpeech: (prompt) => prompt.key === "reply",
-      speak: (prompt, callbacks) => {
-        const version = ++speechVersion;
-        const sections = splitReplyForSpeech(
-          prompt.text,
-          Math.min(Speech.maxSpeechInputLength, 900)
-        );
-        const speakSection = (index: number) => {
-          if (version !== speechVersion) return;
-          if (index === sections.length) {
-            callbacks.onDone();
-            return;
-          }
-          try {
-            Speech.speak(sections[index], {
-              language: "vi-VN",
-              rate: speechRateRef.current,
-              onStart: callbacks.onStart,
-              onDone: () => speakSection(index + 1),
-              onError: callbacks.onError,
-              onStopped: callbacks.onDone,
-            });
-          } catch {
-            callbacks.onError();
-          }
-        };
-        speakSection(0);
-      },
+      stopSpeech: async () => {},
+      allowDeviceSpeech: () => false,
+      speak: (_prompt, callbacks) => callbacks.onError(),
       onState: (value) => {
         if (focused.current) setAudioState(value);
         const waiter = promptWaiter.current;
@@ -605,7 +574,7 @@ function AuthenticatedDoctorInterview() {
       try {
         const consented = await hasAiDataConsent();
         if (!focused.current || epoch !== screenEpoch.current) return;
-        if (!consented) setAiConsent(true);
+        if (!consented) setAiConsent("recording");
         else if (recordingConsented.current) await beginRecording();
         else setConsentVisible(true);
       } catch (e) {
@@ -912,6 +881,29 @@ function AuthenticatedDoctorInterview() {
       language: "vi",
     });
   }, [session?.status, session?.safety_notice]);
+
+  const listenResult = async () => {
+    const reply = state.current?.doctor_reply;
+    if (!reply || !focused.current || checkingReplyConsent.current) return;
+    const epoch = screenEpoch.current;
+    checkingReplyConsent.current = true;
+    setError(null);
+    try {
+      const consented = await readAiDataConsent();
+      if (!focused.current || screenEpoch.current !== epoch) return;
+      if (!consented) {
+        setAiConsent("reply");
+        return;
+      }
+      await audio.current?.play({ key: "reply", text: reply, language: "vi" });
+    } catch {
+      if (focused.current && screenEpoch.current === epoch)
+        setError(t("ivr.replyAudioUnavailable"));
+    } finally {
+      checkingReplyConsent.current = false;
+    }
+  };
+
   return (
     <DoctorInterviewView
       state={{
@@ -938,6 +930,7 @@ function AuthenticatedDoctorInterview() {
         act,
         select,
         replay,
+        listenResult,
         sendSkip,
         finishRecording,
         audio,
@@ -965,7 +958,7 @@ export type DoctorInterviewViewState = {
   pending: PendingVoice[];
   remindersOpen: boolean;
   consentVisible: boolean;
-  aiConsent: boolean;
+  aiConsent: IvrAiConsent;
   audioState: CallAudioState;
   selectedOption: string | null;
   speechRate?: number;
@@ -978,6 +971,7 @@ export type DoctorInterviewViewActions = {
   act: (input: Record<string, unknown>) => Promise<unknown>;
   select: (option: IvrOption) => Promise<void>;
   replay: () => void;
+  listenResult: () => Promise<void>;
   sendSkip: (
     reason: "no_speech" | "no_response" | "user_skip"
   ) => Promise<void>;
@@ -985,7 +979,7 @@ export type DoctorInterviewViewActions = {
   audio: { current: Pick<CheckinCallAudio, "play" | "stop"> | null };
   setError: Dispatch<SetStateAction<string | null>>;
   setRemindersOpen: Dispatch<SetStateAction<boolean>>;
-  setAiConsent: Dispatch<SetStateAction<boolean>>;
+  setAiConsent: Dispatch<SetStateAction<IvrAiConsent>>;
   setConsentVisible: Dispatch<SetStateAction<boolean>>;
   setVoiceOption: Dispatch<SetStateAction<IvrOption | null>>;
   beginRecording: () => Promise<void>;
@@ -1027,6 +1021,7 @@ export function DoctorInterviewView({
     act,
     select,
     replay,
+    listenResult,
     sendSkip,
     finishRecording,
     audio,
@@ -1043,6 +1038,7 @@ export function DoctorInterviewView({
     { colors, isDark } = useThemeColors();
   const [openingVideo, setOpeningVideo] = useState(false);
   const hasReply = !!session && hasDoctorIvrReply(session);
+  const replyAudioPhase = audioState.prompt?.key === "reply" ? audioState.phase : "idle";
   const openReplyVideo = async (sessionId: string) => {
     setOpeningVideo(true);
     setError(null);
@@ -1525,15 +1521,16 @@ export function DoctorInterviewView({
             )}
             {session.doctor_reply &&
               button(
-                t("ivr.listenResult"),
-                () =>
-                  void audio.current?.play({
-                    key: "reply",
-                    text: session.doctor_reply!,
-                    language: "vi",
-                  }),
-                true
+                t(replyAudioPhase === "loading" ? "ivr.preparingReplyAudio" : "ivr.listenResult"),
+                () => void listenResult(),
+                true,
+                replyAudioPhase === "loading" || replyAudioPhase === "playing"
               )}
+            {replyAudioPhase === "error" && (
+              <Text accessibilityRole="alert" style={[styles.body, { color: colors.danger }]}>
+                {t("ivr.replyAudioUnavailable")}
+              </Text>
+            )}
             {session.doctor_reply_video &&
               button(
                 t(openingVideo ? "ivr.openingReplyVideo" : "ivr.watchReplyVideo"),
@@ -1551,10 +1548,11 @@ export function DoctorInterviewView({
           button(t("ivr.stopAudio"), () => void audio.current?.stop(), true)}
       </ScrollView>
       <AiDataConsentModal
-        visible={aiConsent}
+        visible={Boolean(aiConsent)}
         onAgree={() => {
           setAiConsent(false);
-          setConsentVisible(true);
+          if (aiConsent === "reply") void listenResult();
+          else setConsentVisible(true);
         }}
         onDecline={() => {
           setAiConsent(false);

@@ -749,6 +749,8 @@
     "waitDoctor": "Bác sĩ sẽ xem câu trả lời và gửi kết quả trên Asinu.",
     "contactDoctor": "Bạn có thể quay lại hội thoại để trao đổi với bác sĩ.",
     "listenResult": "Nghe kết quả",
+    "preparingReplyAudio": "Asinu đang chuẩn bị giọng đọc…",
+    "replyAudioUnavailable": "Chưa phát được kết quả bằng giọng Asinu Tuấn Anh. Bạn có thể bấm Nghe kết quả để thử lại.",
     "watchReplyVideo": "Xem video trả lời",
     "openingReplyVideo": "Đang mở video…",
     "replyVideoUnavailable": "Chưa mở được video. Vui lòng thử lại.",

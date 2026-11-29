@@ -124,7 +124,9 @@ for (const file of appFiles) {
             unresolvedFrontendCalls.push(location);
           } else {
             frontendRequests.push({
-              method: isDoctorIvrRequest ? (node.arguments[1] ? 'POST' : 'GET') : requestMethod(node.arguments[isDownload ? 2 : 1]),
+              method: isDoctorIvrRequest
+                ? (node.arguments[1] && node.arguments[1].getText(source) !== 'undefined' ? 'POST' : 'GET')
+                : requestMethod(node.arguments[isDownload ? 2 : 1]),
               path: normalizePath(rendered),
               source: location,
             });

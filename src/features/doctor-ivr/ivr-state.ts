@@ -42,22 +42,3 @@ export function canAcceptIvrSnapshot(
       new Date(current.updated_at).getTime()
   );
 }
-
-export function splitReplyForSpeech(text: string, maxLength: number) {
-  const sections: string[] = [];
-  const limit = Math.max(2, maxLength);
-  let remaining = text.trim();
-  while (remaining.length > limit) {
-    const candidate = remaining.slice(0, limit);
-    const whitespace = Math.max(
-      candidate.lastIndexOf(" "),
-      candidate.lastIndexOf("\n")
-    );
-    const safeLimit = /^[\uDC00-\uDFFF]$/.test(remaining[limit]) ? limit - 1 : limit;
-    const end = whitespace > 0 ? whitespace : safeLimit;
-    sections.push(remaining.slice(0, end));
-    remaining = remaining.slice(end).trimStart();
-  }
-  if (remaining) sections.push(remaining);
-  return sections;
-}

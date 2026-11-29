@@ -43,7 +43,7 @@ export type IvrSession = {
 };
 export const hasDoctorIvrReply = (session: IvrSession) =>
   Boolean(session.doctor_reply || session.doctor_reply_video);
-async function request<T>(path: string, body?: unknown) {
+async function request<T>(path: string, body?: unknown, timeoutMs?: number) {
   const token = tokenStore.getToken() || (await tokenStore.loadToken());
   if (!token) throw new Error("Authentication required");
   const response = await apiClient<{ ok: boolean; data: T }>(
@@ -51,6 +51,7 @@ async function request<T>(path: string, body?: unknown) {
     {
       headers: { Authorization: `Bearer ${token}` },
       ...(body ? { method: "POST" as const, body } : {}),
+      ...(timeoutMs ? { timeoutMs } : {}),
     }
   );
   if (token !== tokenStore.getToken()) throw new Error("Session changed");
@@ -84,6 +85,10 @@ export const ivrApi = {
   closingAudio: (id: string) =>
     request<{ base64: string; mimeType: string }>(
       `sessions/${encodeURIComponent(id)}/closing-audio`
+    ),
+  replyAudio: (id: string) =>
+    request<{ base64: string; mimeType: string }>(
+      `sessions/${encodeURIComponent(id)}/reply-audio`, undefined, 150000
     ),
   voice: async (id: string, fields: Record<string, string>, uri: string) => {
     const form = new FormData();

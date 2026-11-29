@@ -446,6 +446,10 @@ function PreviewSession({
     setAiConsent: set("aiConsent"),
     setConsentVisible: set("consentVisible"),
     audio: { current: { play, stop: stopAudio } },
+    listenResult: async () => {
+      const reply = currentState.current.session?.doctor_reply;
+      if (reply) await play({ key: "reply", text: reply, language: "vi" });
+    },
     replay: () => {
       const q = state.session!.content.questions.find(
         (q) => q.id === state.session!.current_question_id

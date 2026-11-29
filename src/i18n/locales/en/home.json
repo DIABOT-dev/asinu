@@ -745,6 +745,8 @@
     "waitDoctor": "Your doctor will review your answers and reply through Asinu.",
     "contactDoctor": "Return to your conversation to contact your doctor.",
     "listenResult": "Listen to reply",
+    "preparingReplyAudio": "Asinu is preparing your audio…",
+    "replyAudioUnavailable": "The Asinu Tuấn Anh recording could not play. Tap Listen to reply to try again.",
     "watchReplyVideo": "Watch video reply",
     "openingReplyVideo": "Opening video…",
     "replyVideoUnavailable": "Could not open the video. Please try again.",

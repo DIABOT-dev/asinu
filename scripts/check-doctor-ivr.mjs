@@ -151,6 +151,11 @@ await api.answerAudio("session-a", "q1", "q1_a");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/audio/q1/answers/q1_a");
 await api.closingAudio("session-a");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/closing-audio");
+await api.replyAudio("session-a");
+assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/reply-audio");
+assert.equal(calls.at(-1).options.headers.Authorization, "Bearer token-a");
+assert.equal(calls.at(-1).options.timeoutMs, 150000);
+assert.equal(calls.at(-1).options.body, undefined);
 await api.voice("session-a", { question_id: "q_final" }, "file:///queued.m4a");
 const upload = calls.at(-1);
 assert.equal(upload.path, "/api/doctor/ivr/sessions/session-a/voice");
@@ -169,7 +174,7 @@ console.log(
   "PASS the API preserves authorization and rejects responses after the active account changes"
 );
 
-const { canAcceptIvrSnapshot, ivrInvitationUnavailable, splitReplyForSpeech } = evaluate(
+const { canAcceptIvrSnapshot, ivrInvitationUnavailable } = evaluate(
   "src/features/doctor-ivr/ivr-state.ts",
   {}
 );
@@ -180,10 +185,6 @@ assert.equal(ivrInvitationUnavailable("cancelled"), "cancelled");
 assert.equal(ivrInvitationUnavailable("expired"), "expired");
 assert.equal(ivrInvitationUnavailable("reported"), "ended");
 console.log("PASS the invitation can only start or resume a live questionnaire");
-const completeReply = "Một đoạn trong lời giải thích cho bệnh nhân. ".repeat(180).trim();
-const sections = splitReplyForSpeech(completeReply, 900);
-assert.ok(sections.every((section) => section.length <= 900));
-assert.equal(sections.join(" "), completeReply);
 const snapshot = { id: "session-a", status: "in_progress", revision: 3 };
 assert.equal(
   canAcceptIvrSnapshot(snapshot, { ...snapshot, revision: 2 }),
@@ -450,7 +451,7 @@ for (const outcome of ["done", "error", "unavailableAudio", "timeout", "cancel",
     speak: (_prompt, events) => { deviceSpoken = true; events.onDone(); },
     onState: bridge.onState,
   });
-  for (const promptKey of [key, "question:q2", "instruction", "skipped", "closing"])
+  for (const promptKey of [key, "question:q2", "instruction", "skipped", "closing", "reply"])
     assert.equal(bridge.allowDeviceSpeech({ key: promptKey }), false);
   if (outcome !== "unavailable") bridge.audio.current = player;
   const result = bridge.waitForSpeech(key, "Bạn đã chọn: Có", 10000)
