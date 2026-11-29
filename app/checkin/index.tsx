@@ -776,6 +776,7 @@ function CheckinScreen() {
           <DoneScreen
             styles={styles}
             session={session}
+            accountId={userId}
             triageSummary={triageSummary}
             isFollowUp={isFollowUp}
             answers={answers}
@@ -1446,6 +1447,7 @@ function CheckinHeroBadge({
 function DoneScreen({
   styles,
   session,
+  accountId,
   triageSummary,
   isFollowUp,
   answers,
@@ -1457,6 +1459,7 @@ function DoneScreen({
 }: {
   styles: Styles;
   session: CheckinSession | null;
+  accountId?: string;
   triageSummary: TriageSummaryView | null;
   isFollowUp: boolean;
   answers?: TriageAnswer[];
@@ -1476,7 +1479,6 @@ function DoneScreen({
   const [audioTimeoutIdentity, setAudioTimeoutIdentity] = useState<string | null>(null);
   const activeConclusionIdentityRef = useRef<string | null>(null);
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'vi';
-  const accountId = useAuthStore((state) => state.profile?.id);
   const { audio: conclusionAudio, play: playConclusionAudio, stopAudio: stopConclusionAudio } =
     useCheckinCallAudio(null, language, t, accountId, !readOnly);
   const audioStateRef = useRef(conclusionAudio);
