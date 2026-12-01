@@ -985,6 +985,11 @@ export default function DoctorConsultationThreadScreen() {
   };
 
   const visibleMessages = messages.filter((message) => !message.is_deleted_for_me);
+  const lastDoctorUpdate = visibleMessages.reduce<TaskMessage | null>((latest, message) => {
+    if (isUnsent(message)) return latest;
+    if (message.ivr_session_id || (message.sender_type === "doctor" && !isSystemMessage(message))) return message;
+    return latest;
+  }, null);
   const messagesById = new Map(visibleMessages.map((message) => [message.id, message]));
   const pinnedMessage = visibleMessages.reduce<TaskMessage | null>((latest, message) => {
     if (!isPinned(message) || isUnsent(message) || isSystemMessage(message)) return latest;
@@ -1667,6 +1672,11 @@ export default function DoctorConsultationThreadScreen() {
                     {statusLabel}
                   </Text>
                 </View>
+                {["new", "queued", "assigned", "accepted", "waiting_doctor", "waiting_approval"].includes(currentStatus ?? "") && (
+                  <Text style={[styles.statusHint, { color: colors.textSecondary }]}>
+                    {t("doctorConsultationReplyInChat")}
+                  </Text>
+                )}
                 {conversationOpen && taskStatus?.status === "completed" && (
                   <Text style={[styles.statusHint, { color: colors.textSecondary }]}>
                     {t("doctorConsultationFollowUpOpen")}
@@ -1793,6 +1803,8 @@ export default function DoctorConsultationThreadScreen() {
                   <DoctorIvrInvitation
                     sessionId={message.ivr_session_id}
                     status={message.ivr_session_status}
+                    hasReply={message.ivr_session_status === "replied" || message.ivr_session_status === "closed"}
+                    showReviewHint={!!currentStatus && !statusIsTerminal && message.id === lastDoctorUpdate?.id}
                   />
                 );
               }

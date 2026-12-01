@@ -67,10 +67,12 @@ export function DoctorIvrInvitation({
   sessionId,
   status,
   hasReply = false,
+  showReviewHint = false,
 }: {
   sessionId: string;
   status?: string | null;
   hasReply?: boolean;
+  showReviewHint?: boolean;
 }) {
   const { t } = useTranslation("home");
   const { colors } = useThemeColors();
@@ -79,6 +81,7 @@ export function DoctorIvrInvitation({
   const opening = useRef(false);
   const [checked, setChecked] = useState<{
     id: string;
+    status?: string | null;
     reason: NonNullable<ReturnType<typeof ivrInvitationUnavailable>>;
   } | null>(null);
   useEffect(() => {
@@ -90,10 +93,11 @@ export function DoctorIvrInvitation({
   if (!isExpertConsultationEnabled) return null;
   const unavailable = hasReply
     ? null
-    : (checked?.id === sessionId ? checked.reason : ivrInvitationUnavailable(status));
+    : (checked?.id === sessionId && checked.status === status ? checked.reason : ivrInvitationUnavailable(status));
   const title = unavailable
     ? t(`ivr.invitationStatus.${unavailable}`)
     : t(hasReply ? "ivr.result" : "ivr.invitation");
+  const reviewHint = unavailable === "answered" && showReviewHint ? t("ivr.waitDoctor") : undefined;
   const open = async () => {
     if (unavailable || opening.current) return;
     opening.current = true;
@@ -105,7 +109,7 @@ export function DoctorIvrInvitation({
         const reason = ivrInvitationUnavailable(session.status) || (expired ? "expired" : null);
         if (reason) {
           if (reason === "preparing") showToast(t("ivr.preparing"), "info");
-          else setChecked({ id: sessionId, reason });
+          else setChecked({ id: sessionId, status, reason });
           return;
         }
       }
@@ -122,7 +126,7 @@ export function DoctorIvrInvitation({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={reviewHint ? `${title}. ${reviewHint}` : title}
       accessibilityState={{ disabled: !!unavailable }}
       disabled={!!unavailable}
       onPress={unavailable ? undefined : () => void open()}
@@ -150,6 +154,11 @@ export function DoctorIvrInvitation({
         {!unavailable && (
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
             {t(hasReply ? "ivr.openResult" : "ivr.answerQuestions")}
+          </Text>
+        )}
+        {reviewHint && (
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>
+            {reviewHint}
           </Text>
         )}
       </View>

@@ -70,6 +70,10 @@ import { radius, spacing } from "../../src/styles/theme";
 
 type IvrAiConsent = false | "recording" | "reply";
 
+function isRecordingPending(session: IvrSession, queued: PendingVoice[]) {
+  return queued.length > 0 || session.answers.some((answer) => answer.stt_status === "awaiting_upload");
+}
+
 export default function DoctorInterviewScreen() {
   const params = useLocalSearchParams<{ sessionId: string }>();
   const hydrated = useAuthStore((s) => s.hydrated),
@@ -872,6 +876,7 @@ function AuthenticatedDoctorInterview() {
     if (
       !session ||
       !["completed", "reported"].includes(session.status) ||
+      (!session.safety_notice && isRecordingPending(session, pending)) ||
       closingPlayed.current
     )
       return;
@@ -883,7 +888,7 @@ function AuthenticatedDoctorInterview() {
         .join(" "),
       language: "vi",
     });
-  }, [session?.status, session?.safety_notice]);
+  }, [session, pending]);
 
   const listenResult = async () => {
     const reply = state.current?.doctor_reply;
@@ -1041,6 +1046,8 @@ export function DoctorInterviewView({
     { colors, isDark } = useThemeColors();
   const [openingVideo, setOpeningVideo] = useState(false);
   const hasReply = !!session && hasDoctorIvrReply(session);
+  const awaitingReview = session?.status === "completed" || session?.status === "reported";
+  const awaitingRecording = awaitingReview && isRecordingPending(session, pending);
   const replyAudioPhase = audioState.prompt?.key === "reply" ? audioState.phase : "idle";
   const openReplyVideo = async (sessionId: string) => {
     setOpeningVideo(true);
@@ -1496,12 +1503,19 @@ export function DoctorInterviewView({
               {t(
                 hasReply
                   ? "ivr.result"
-                  : ["completed", "reported"].includes(session.status)
+                  : awaitingRecording
+                  ? "ivr.waitingForRecording"
+                  : awaitingReview
                   ? "ivr.finished"
                   : "ivr.ended"
               )}
             </Text>
-            {!session.doctor_reply_video && (
+            {!!session.safety_notice && (
+              <Text accessibilityRole="alert" style={[styles.body, { color: colors.danger }]}>
+                {session.safety_notice}
+              </Text>
+            )}
+            {!session.doctor_reply_video && !awaitingRecording && (
               <Text
                 style={[
                   styles.body,
@@ -1511,15 +1525,10 @@ export function DoctorInterviewView({
               >
                 {session.doctor_reply ||
                   t(
-                    ["completed", "reported"].includes(session.status)
+                    awaitingReview
                       ? "ivr.waitDoctor"
                       : "ivr.contactDoctor"
                   )}
-              </Text>
-            )}
-            {!!session.safety_notice && (
-              <Text style={[styles.body, { color: colors.danger }]}>
-                {session.safety_notice}
               </Text>
             )}
             {session.doctor_reply &&

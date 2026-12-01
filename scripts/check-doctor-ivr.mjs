@@ -184,7 +184,9 @@ assert.equal(ivrInvitationUnavailable("in_progress"), null);
 assert.equal(ivrInvitationUnavailable("draft"), "preparing");
 assert.equal(ivrInvitationUnavailable("cancelled"), "cancelled");
 assert.equal(ivrInvitationUnavailable("expired"), "expired");
-assert.equal(ivrInvitationUnavailable("reported"), "ended");
+assert.equal(ivrInvitationUnavailable("completed"), "answered");
+assert.equal(ivrInvitationUnavailable("reported"), "answered");
+assert.equal(ivrInvitationUnavailable("closed"), "ended");
 console.log("PASS the invitation can only start or resume a live questionnaire");
 const snapshot = { id: "session-a", status: "in_progress", revision: 3 };
 assert.equal(

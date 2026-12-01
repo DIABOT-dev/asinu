@@ -770,6 +770,14 @@ await test("questionnaire invitations refresh their status in the patient thread
   assert.equal(invitationProps().sessionId, sessionId);
   assert.equal(invitationProps().status, "sent");
   assert.deepEqual(nodes(tree).find((node) => node.type === "IvrEntry").props.linkedSessionIds, [sessionId]);
+  h.messages([{ ...invitation, ivr_session_status: "reported" }]);
+  tree = await h.chatChange({ session_id: sessionId }, "chat.ivr.invitation.changed");
+  assert.equal(invitationProps().showReviewHint, true);
+  h.messages([{ ...invitation, ivr_session_status: "reported" }, {
+    id: "doctor-response", sender_type: "doctor", content: "Fixture reply", created_at: "2026-11-19T02:00:00.000Z",
+  }]);
+  tree = await h.chatChange({ message_id: "doctor-response" });
+  assert.equal(invitationProps().showReviewHint, false);
   h.messages([{ ...invitation, ivr_session_status: "cancelled" }]);
   tree = await h.chatChange({ session_id: sessionId }, "chat.ivr.invitation.changed");
   assert.equal(invitationProps().status, "cancelled");

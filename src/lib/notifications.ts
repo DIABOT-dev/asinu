@@ -142,6 +142,7 @@ export interface NotificationData {
     | "early_signal"
     | "checkin_call"
     | "doctor_message"
+    | "doctor_consultation_accepted"
     | "doctor_ivr_session"
     | "doctor_ivr_reply";
   invitationId?: string;
@@ -720,7 +721,7 @@ export function routeFromNotificationData(
       params: { relationshipId: String(data?.relationship_id || "") },
     };
   }
-  if (type === "doctor_message") {
+  if (type === "doctor_message" || type === "doctor_consultation_accepted") {
     if (!isExpertConsultationEnabled) return "/(tabs)/home";
     const taskId = data?.task_id as string;
     const tenantId = data?.tenant_id as string;

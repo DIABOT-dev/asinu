@@ -10,6 +10,7 @@ export function ivrInvitationUnavailable(status?: string | null) {
   if (status === "draft") return "preparing";
   if (status === "cancelled") return "cancelled";
   if (status === "expired") return "expired";
+  if (status === "completed" || status === "reported") return "answered";
   return "ended";
 }
 const order: Record<string, number> = {
