@@ -1567,12 +1567,18 @@ function DoneScreen({
   const cleanSummary = stripEmojis(triageSummary?.summary || '');
   const shouldReadSummary = cleanSummary && cleanSummary !== recordedSymptoms;
 
-  const aiNotice = triageSummary?.aiNotice?.trim() || t('checkinAiNotice');
-  const aiNoticeParts = aiNotice.match(/^(Asinu là ai và có thể sai|Asinu is AI and can make mistakes)[,.]?\s*([\s\S]*)$/i);
-  const aiNoticeTitle = aiNoticeParts?.[1].replace(/\bai\b/gi, 'AI');
-  const aiNoticeDetail = aiNoticeParts?.[2] || aiNotice;
+  const localizedNoticeTitle = t('checkinAiNoticeTitle');
+  const noticePrefix = `${localizedNoticeTitle}.`;
+  const savedNotice = triageSummary?.aiNotice?.trim() || '';
+  const savedPrefix = savedNotice.startsWith(noticePrefix)
+    ? noticePrefix
+    : savedNotice.match(/^(?:Asinu là ai và có thể sai|Asinu is AI and can make mistakes)(?:[,.]\s*|$)/i)?.[0];
+  const aiNoticeTitle = !savedNotice || savedPrefix ? localizedNoticeTitle : undefined;
+  const aiNoticeDetail = (savedPrefix ? savedNotice.slice(savedPrefix.length).trim() : savedNotice)
+    || t('checkinAiNoticeBody');
   const aiNoticeBody = aiNoticeDetail.charAt(0).toUpperCase() + aiNoticeDetail.slice(1);
-  const conclusionSpeechText = structuredConclusion ? checkinConclusionSpeech(structuredConclusion, aiNotice) : [
+  const aiNotice = [aiNoticeTitle, aiNoticeBody].filter(Boolean).join('. ');
+  const conclusionSpeechText = structuredConclusion ? checkinConclusionSpeech({ ...structuredConclusion, aiNotice }) : [
     t('checkinDoneNoted'),
     pillText,
     cleanSubtitle,
@@ -1991,7 +1997,7 @@ function DoneScreen({
         testID="checkin-ai-notice"
         accessible
         accessibilityRole="text"
-        accessibilityLabel={[aiNoticeTitle, aiNoticeBody].filter(Boolean).join('. ')}
+        accessibilityLabel={aiNotice}
         style={{
           backgroundColor: '#FFF8E8',
           borderColor: '#DBC48D',

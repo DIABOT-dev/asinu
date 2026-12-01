@@ -93,6 +93,7 @@ export default function MedicationCall() {
     setCheckin(false);
     setDone(false);
     setFailed(false);
+    setShowItems(false);
     void refresh();
     const timer = setInterval(() => {
       if (scope.current.active && !lock.current) void refresh(true);
@@ -242,11 +243,22 @@ export default function MedicationCall() {
               ? "out"
               : undefined
         : undefined;
+  const canRespond = data?.canAnswer && !result;
+  const isScheduled = data?.event.state === "SCHEDULED";
+  const showHome = data && (!canRespond || done) && !checkin;
+  const showStatusNote =
+    !done && !checkin && !canRespond && (!result || result.answerWindowClosed);
+  const inactiveHeading =
+    isScheduled && !result?.answerWindowClosed
+      ? "medicationScheduledTitle"
+      : "medicationReminderEnded";
+
   return (
     <MedicationCallLayout
       title={t("medicationReminderTitle")}
       time={data?.event.time_local}
-      status={data ? t(medicationDoseStatusKey(data.event)) : t("loading")}
+      status={data ? t(medicationDoseStatusKey(data.event)) : undefined}
+      doseState={data?.event.state}
       busy={busy}
       onBack={() => router.replace("/medication")}
       audioPhase={audio.state.phase}
@@ -255,6 +267,19 @@ export default function MedicationCall() {
         if (replayPhase) void audio.play(replayPhase);
       }}
       onStop={() => void audio.stop()}
+      footer={
+        showHome ? (
+          <Action
+            label={t("home")}
+            icon="home-outline"
+            disabled={busy}
+            onPress={() => {
+              void audio.stop();
+              router.replace("/(tabs)/home");
+            }}
+          />
+        ) : undefined
+      }
     >
       {!data && <Note>{t(failed ? "error" : "loading")}</Note>}
       {failed && (
@@ -264,19 +289,15 @@ export default function MedicationCall() {
         <>
           <Heading>
             {t(
-              result?.answerWindowClosed
-                ? "answerClosed"
-                : done
-                  ? "recorded"
-                  : checkin
-                    ? "checkinQuestion"
-                    : result
+              done
+                ? "recorded"
+                : checkin
+                  ? "checkinQuestion"
+                  : canRespond
+                    ? "medicationCallQuestion"
+                    : result && !result.answerWindowClosed
                       ? "recorded"
-                      : data.canAnswer
-                        ? "medicationCallQuestion"
-                        : data.event.state === "SCHEDULED"
-                          ? "medicationScheduledTitle"
-                          : "medicationReminderEnded",
+                      : inactiveHeading,
             )}
           </Heading>
           {checkin && !done ? (
@@ -291,7 +312,7 @@ export default function MedicationCall() {
                 />
               ))}
             </>
-          ) : data.canAnswer && !result ? (
+          ) : canRespond ? (
             <>
               <Action
                 label={t("TAKEN")}
@@ -314,41 +335,30 @@ export default function MedicationCall() {
                 onPress={() => void answer(3)}
               />
             </>
-          ) : (
-            !done && (
-              <Note>
-                {t(medicationDoseStatusKey(data.event))}
-                {!data.canAnswer && !result
-                  ? " · " +
-                    t(
-                      data.event.state === "SCHEDULED" &&
-                        Date.parse(data.event.scheduled_at) > Date.now()
-                        ? "notDue"
-                        : "answerClosed",
-                    )
-                  : ""}
-              </Note>
-            )
+          ) : null}
+          {showStatusNote && (
+            <Note>
+              {t(
+                isScheduled &&
+                  !result &&
+                  Date.parse(data.event.scheduled_at) > Date.now()
+                  ? "notDue"
+                  : "answerClosed",
+              )}
+            </Note>
           )}
-          <MedicationItemsToggle
-            label={t(showItems ? "medicationItemsHide" : "viewItems")}
-            expanded={showItems}
-            disabled={busy}
-            onPress={() => setShowItems((v) => !v)}
-          />
-          {showItems &&
-            data.items.map((item) => (
-              <MedicationDoseItem key={item.id} item={item} />
-            ))}
-          {(!data.canAnswer || result || done) && !checkin && (
-            <Action
-              label={t("home")}
+          {data.items.length > 0 && (
+            <MedicationItemsToggle
+              label={t("viewItems")}
+              expanded={showItems}
               disabled={busy}
-              onPress={() => {
-                void audio.stop();
-                router.replace("/(tabs)/home");
-              }}
-            />
+              onPress={() => setShowItems((v) => !v)}
+            >
+              {showItems &&
+                data.items.map((item) => (
+                  <MedicationDoseItem key={item.id} item={item} />
+                ))}
+            </MedicationItemsToggle>
           )}
         </>
       )}

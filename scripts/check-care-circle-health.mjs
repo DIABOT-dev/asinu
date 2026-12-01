@@ -156,6 +156,8 @@ for (const language of ['vi', 'en']) {
     assert.equal(calendarGrid(first).props.children.length, 42);
     assert.equal(calendarGrid(first).props.accessibilityElementsHidden, true);
     assert.equal(monthLoader(first).props.accessibilityLabel, h.t('journalLoading'));
+    assert.ok(first.some(node => node.type === 'Icon' && node.props.name === 'pulse-outline'));
+    assert.equal(first.some(node => node.type === 'ActivityIndicator'), false);
     assert.equal(text(flattenElements(first.find(node => node.props?.testID === 'journal-day-2026-10-31'))), '31');
     assert.equal(first.some(node => node.type === 'Pressable' && node.props.accessibilityLabel?.includes(h.t('journalStatusMissing'))), false);
     assert.equal(text(first).includes(h.t('journalNoCheckin')), false);
@@ -173,6 +175,8 @@ await test('background calendar refresh preserves the loaded days and the open d
   assert.ok(checkinDay(h.render(), h)); h.effects();
   let nodes = h.render();
   assert.ok(checkinDay(nodes, h));
+  assert.ok(nodes.some(node => node.type === 'Icon' && node.props.name === 'pulse-outline'));
+  assert.equal(nodes.some(node => node.type === 'ActivityIndicator'), false);
   assert.equal(nodes.find(node => node.type === 'Modal').props.visible, true);
   assert.equal(monthLoader(nodes), undefined);
   finish({ ...report, sessions: [{ ...report.sessions[0], summary: 'Fresh fixture detail' }] });

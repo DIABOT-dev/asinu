@@ -164,6 +164,7 @@ for (const lang of ['vi', 'en']) {
   const backend = JSON.parse(
     fs.readFileSync(`${process.env.ASINU_BACKEND_DIR || '../backend.asinu'}/src/i18n/locales/${lang}.json`),
   );
+  const localizedAiNotice = `${home.checkinAiNoticeTitle}. ${home.checkinAiNoticeBody}`;
   const result = {
     summary: 'LEGACY SUMMARY',
     recommendation: 'LEGACY ADVICE',
@@ -175,7 +176,7 @@ for (const lang of ['vi', 'en']) {
     todo: ['ACTIVITY ONE', 'ACTIVITY TWO'],
     seeDoctorWhen: ['WARNING ONE', 'WARNING TWO'],
     disclaimer: backend['checkin.conclusion.disclaimer'],
-    aiNotice: backend['checkin.conclusion.ai_notice'],
+    aiNotice: localizedAiNotice,
     closeMessage: 'FOLLOW UP AFTER 3 HOURS',
   };
   const { CheckinConclusion } = evaluate(
@@ -708,10 +709,21 @@ for (const lang of ['vi', 'en']) {
       assert.equal(h.calls.length, 1);
       h.phase('playing'); const tree = h.settle();
       assert.ok(!loading(tree)); assert.ok(text(tree).includes(home.checkinDoneNoted));
-      assertAiNotice(tree, home.checkinAiNotice);
+      assertAiNotice(tree, localizedAiNotice);
     } finally { h.cleanup(); assert.equal(h.timers.size, 0); }
     const pending = resultHarness(); pending.settle(); assert.equal(pending.timers.size, 1);
     pending.cleanup(); assert.equal(pending.timers.size, 0); assert.equal(pending.stopCalls, 1);
+  });
+  test(`${lang}: previously saved results display and read the current AI notice`, () => {
+    const oldTitle = lang === 'vi' ? 'Asinu là Ai và có thể sai,' : 'Asinu is AI and can make mistakes.';
+    const saved = { ...result, aiNotice: `${oldTitle} ${home.checkinAiNoticeBody}` };
+    const h = resultHarness();
+    try {
+      h.settle({ ...h.props, triageSummary: saved });
+      assert.deepEqual(h.calls, [['conclusion', helper.checkinConclusionSpeech({ ...saved, aiNotice: localizedAiNotice })]]);
+      h.phase('playing');
+      assertAiNotice(h.settle(), localizedAiNotice);
+    } finally { h.cleanup(); }
   });
   test(`${lang}: changing language waits for the matching new audio instead of exposing the previous language`, () => {
     const h = resultHarness();

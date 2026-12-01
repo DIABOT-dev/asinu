@@ -186,6 +186,7 @@ function harness({
     } else if (node && typeof node === "object") {
       result.push(node);
       nodes(node.props?.children, result);
+      nodes(node.props?.footer, result);
     }
     return result;
   }
@@ -200,6 +201,8 @@ function harness({
     auth,
     params,
     action,
+    status: () => tree.props.status,
+    doseItems: () => nodes(tree).filter((node) => node.type === "DoseItem"),
     text: () =>
       nodes(tree)
         .filter((x) => ["Heading", "Note"].includes(x.type))
@@ -311,8 +314,8 @@ await test("a poll started before an answer cannot overwrite the accepted result
   await h.click("SKIPPED");
   stale.resolve(detail());
   await h.flush();
-  assert.match(h.text(), /SKIPPED/);
-  assert.doesNotMatch(h.text(), /CALLING/);
+  assert.equal(h.status(), "SKIPPED");
+  assert.doesNotMatch(h.text(), /SKIPPED|CALLING/);
   assert.equal(h.action("TAKEN"), undefined);
   h.unmount();
 });
@@ -330,6 +333,21 @@ await test("reopening a secondary merged dose reads check-in and submits to its 
   assert.ok(h.action("home"));
   await h.poll();
   assert.equal(h.action("fine"), undefined);
+  h.unmount();
+});
+await test("a closed reminder keeps the result and lets the user view the medicines", async () => {
+  const item = { id: "item", display_name: "Vitamin D", kind: "MEDICINE" };
+  const h = harness({ dose: async () => detail("UNCONFIRMED", { items: [item] }) });
+  await h.flush();
+  assert.equal(h.status(), "UNCONFIRMED");
+  assert.equal(h.text(), "medicationReminderEnded answerClosed");
+  assert.ok(h.action("home"));
+  assert.equal(h.action("TAKEN"), undefined);
+  assert.equal(h.doseItems().length, 0);
+  await h.click("viewItems");
+  assert.deepEqual(h.doseItems().map((node) => node.props.item), [item]);
+  await h.click("viewItems");
+  assert.equal(h.doseItems().length, 0);
   h.unmount();
 });
 await test("a previous account answer arriving late cannot change the new account screen or play audio", async () => {

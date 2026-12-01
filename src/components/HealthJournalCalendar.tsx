@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -270,10 +269,7 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
         <View style={styles.monthHeader}>
           <View style={styles.monthHeading}>
             <View style={styles.monthIcon}>
-              {loading && report
-                ? <ActivityIndicator size="small" color={colors.textSecondary}
-                  accessibilityLabel={t('journalUpdating')} />
-                : <Ionicons name="pulse-outline" size={23} color={colors.textSecondary} accessible={false} />}
+              <Ionicons name="pulse-outline" size={23} color={colors.textSecondary} accessible={false} />
             </View>
             <Text allowFontScaling accessibilityRole="header" style={styles.monthTitle}>
               {t('journalMonthLabel', {
@@ -391,7 +387,6 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                 <View style={[StyleSheet.absoluteFill, styles.calendarLoading]} pointerEvents="none">
                   <View testID="journal-month-loading" style={styles.calendarLoadingIndicator}
                     accessible accessibilityRole="progressbar" accessibilityLabel={t('journalLoading')}>
-                    <ActivityIndicator size="small" color={colors.primaryText} accessible={false} />
                     <Text style={styles.calendarLoadingText}>{t('journalLoading')}</Text>
                   </View>
                 </View>
@@ -678,10 +673,9 @@ function createStyles(
       fontWeight: '700', color: palette.primaryText },
     calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
     calendarLoading: { alignItems: 'center', justifyContent: 'center' },
-    calendarLoadingIndicator: { flexDirection: 'row', alignItems: 'center', gap: 8,
-      maxWidth: '90%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12,
+    calendarLoadingIndicator: { maxWidth: '90%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12,
       backgroundColor: calendarSurface, borderColor: palette.border, borderWidth: 1 },
-    calendarLoadingText: { flexShrink: 1, color: palette.textPrimary, fontSize: 14, fontWeight: '600' },
+    calendarLoadingText: { color: palette.textPrimary, fontSize: 14, fontWeight: '600', textAlign: 'center' },
     daySlot: { width: '14.2857%', paddingHorizontal: 2 },
     dayCellBlank: { width: '100%', minHeight: 52 },
     dayCell: { width: '100%', minHeight: 52, borderRadius: 12,

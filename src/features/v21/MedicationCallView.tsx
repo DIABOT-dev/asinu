@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,15 +13,18 @@ import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import { env } from "../../lib/env";
-import { MedicationBackground } from "./MedicationBackground";
 import { MedicationPhotoPreview } from "./MedicationPhotoPreview";
-import type { MedItem } from "./v21.api";
+import type { MedDose, MedItem } from "./v21.api";
+
+type IconName = ComponentProps<typeof Ionicons>["name"];
 
 export function MedicationCallLayout({
   title,
   time,
   status,
+  doseState,
   children,
+  footer,
   busy,
   onBack,
   audioPhase,
@@ -31,8 +34,10 @@ export function MedicationCallLayout({
 }: {
   title: string;
   time?: string;
-  status: string;
+  status?: string;
+  doseState?: MedDose["state"];
   children: ReactNode;
+  footer?: ReactNode;
   busy: boolean;
   onBack: () => void;
   audioPhase: string;
@@ -40,10 +45,20 @@ export function MedicationCallLayout({
   onReplay: () => void;
   onStop: () => void;
 }) {
-  const { colors } = useThemeColors(),
+  const { colors, categoryColors } = useThemeColors(),
     insets = useSafeAreaInsets(),
     { t } = useTranslation("v21");
   const speaking = ["loading", "playing"].includes(audioPhase);
+  const statusColor =
+    doseState === "TAKEN" || doseState === "CALLING"
+      ? colors.primaryText
+      : colors.textSecondary;
+  const statusIcon =
+    doseState === "TAKEN"
+      ? "checkmark-circle-outline"
+      : doseState === "CALLING"
+        ? "notifications-outline"
+        : "time-outline";
   return (
     <View
       style={[
@@ -52,7 +67,6 @@ export function MedicationCallLayout({
       ]}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <MedicationBackground />
       <View style={s.header}>
         <Pressable
           accessibilityRole="button"
@@ -60,7 +74,14 @@ export function MedicationCallLayout({
           disabled={busy}
           accessibilityState={{ disabled: busy }}
           onPress={onBack}
-          style={s.iconButton}
+          style={({ pressed }) => [
+            s.iconButton,
+            {
+              backgroundColor: pressed ? colors.surfaceMuted : colors.surface,
+              borderColor: colors.border,
+              opacity: busy ? 0.45 : 1,
+            },
+          ]}
         >
           <Ionicons name="arrow-back" size={23} color={colors.textPrimary} />
         </Pressable>
@@ -70,43 +91,60 @@ export function MedicationCallLayout({
         >
           {title}
         </Text>
-        <View style={s.iconButton} />
       </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           s.content,
-          { paddingBottom: Math.max(insets.bottom, 24) },
+          { paddingBottom: footer ? 24 : Math.max(insets.bottom, 24) },
         ]}
       >
-        <View style={s.hero}>
-          <View style={[s.heroIcon, { backgroundColor: colors.primaryLight }]}>
-            <MaterialCommunityIcons
-              name="pill"
-              size={32}
-              color={colors.primaryText}
-            />
-          </View>
-          <View style={s.copy}>
-            {time && (
-              <Text style={[s.caption, { color: colors.textSecondary }]}>
-                {t("medicationDoseTime")}
+        {status && (
+          <View
+            style={[s.hero, { backgroundColor: categoryColors.medicationBg }]}
+          >
+            <View style={s.heroTop}>
+              <View style={s.copy}>
+                {time && (
+                  <>
+                    <Text style={[s.caption, { color: colors.textSecondary }]}>
+                      {t("medicationDoseTime")}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={[s.time, { color: colors.textPrimary }]}
+                    >
+                      {time.slice(0, 5)}
+                    </Text>
+                  </>
+                )}
+              </View>
+              <View style={[s.heroIcon, { backgroundColor: colors.surface }]}>
+                <MaterialCommunityIcons
+                  accessible={false}
+                  name="pill"
+                  size={30}
+                  color={colors.primaryText}
+                />
+              </View>
+            </View>
+            <View style={[s.statusPill, { backgroundColor: colors.surface }]}>
+              <Ionicons
+                accessible={false}
+                name={statusIcon}
+                size={16}
+                color={statusColor}
+              />
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[s.status, { color: statusColor }]}
+              >
+                {status}
               </Text>
-            )}
-            {time && (
-              <Text style={[s.time, { color: colors.textPrimary }]}>
-                {time.slice(0, 5)}
-              </Text>
-            )}
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[s.status, { color: colors.primaryText }]}
-            >
-              {status}
-            </Text>
+            </View>
           </View>
-        </View>
+        )}
         {audioEnabled && (
           <Pressable
             accessibilityRole="button"
@@ -116,7 +154,14 @@ export function MedicationCallLayout({
             disabled={busy}
             accessibilityState={{ disabled: busy }}
             onPress={speaking ? onStop : onReplay}
-            style={s.audio}
+            style={({ pressed }) => [
+              s.audio,
+              {
+                backgroundColor: pressed ? colors.surfaceMuted : colors.surface,
+                borderColor: colors.border,
+                opacity: busy ? 0.45 : 1,
+              },
+            ]}
           >
             {audioPhase === "loading" ? (
               <ActivityIndicator color={colors.primaryText} />
@@ -147,6 +192,20 @@ export function MedicationCallLayout({
         )}
         <View style={s.body}>{children}</View>
       </ScrollView>
+      {footer && (
+        <View
+          style={[
+            s.footer,
+            {
+              backgroundColor: colors.background,
+              borderColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, 16),
+            },
+          ]}
+        >
+          <View style={s.footerContent}>{footer}</View>
+        </View>
+      )}
     </View>
   );
 }
@@ -173,12 +232,14 @@ export function Action({
   disabled = false,
   secondary = false,
   number,
+  icon,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
   number?: number;
+  icon?: IconName;
 }) {
   const { colors } = useThemeColors();
   const color = secondary ? colors.primaryText : colors.surface;
@@ -204,7 +265,10 @@ export function Action({
           <Text style={[s.numberText, { color }]}>{number}</Text>
         </View>
       )}
-      <Text style={[s.actionLabel, numbered && s.numberedActionLabel, { color }]}>
+      {icon && <Ionicons name={icon} size={20} color={color} />}
+      <Text
+        style={[s.actionLabel, numbered && s.numberedActionLabel, { color }]}
+      >
         {label}
       </Text>
     </Pressable>
@@ -215,32 +279,52 @@ export function MedicationItemsToggle({
   expanded,
   onPress,
   disabled,
+  children,
 }: {
   label: string;
   expanded: boolean;
   onPress: () => void;
   disabled: boolean;
+  children?: ReactNode;
 }) {
   const { colors } = useThemeColors();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ expanded, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={s.itemsToggle}
+    <View
+      style={[
+        s.items,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
     >
-      <Ionicons name="medical-outline" size={22} color={colors.primaryText} />
-      <Text style={[s.status, s.copy, { color: colors.primaryText }]}>
-        {label}
-      </Text>
-      <Ionicons
-        name={expanded ? "chevron-up" : "chevron-down"}
-        size={20}
-        color={colors.primaryText}
-      />
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        aria-expanded={expanded}
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [
+          s.itemsToggle,
+          pressed && { backgroundColor: colors.surfaceMuted },
+          disabled && s.disabled,
+        ]}
+      >
+        <View style={[s.listIcon, { backgroundColor: colors.primaryLight }]}>
+          <Ionicons name="list-outline" size={21} color={colors.primaryText} />
+        </View>
+        <Text style={[s.itemName, s.copy, { color: colors.textPrimary }]}>
+          {label}
+        </Text>
+        <Ionicons
+          name={expanded ? "chevron-up" : "chevron-down"}
+          size={19}
+          color={colors.textSecondary}
+        />
+      </Pressable>
+      {expanded && (
+        <View style={[s.itemsList, { borderColor: colors.border }]}>
+          {children}
+        </View>
+      )}
+    </View>
   );
 }
 export function MedicationDoseItem({ item }: { item: MedItem }) {
@@ -275,17 +359,19 @@ const s = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 12,
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
     maxWidth: 600,
     width: "100%",
     alignSelf: "center",
   },
-  headerTitle: { flex: 1, fontSize: 21, lineHeight: 29, fontWeight: "700" },
+  headerTitle: { flex: 1, fontSize: 20, lineHeight: 28, fontWeight: "700" },
   iconButton: {
     width: 44,
     height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -293,57 +379,85 @@ const s = StyleSheet.create({
     maxWidth: 600,
     width: "100%",
     alignSelf: "center",
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    gap: 20,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    gap: 16,
   },
   hero: {
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    gap: 10,
+    borderRadius: 24,
+  },
+  heroTop: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 18,
-    paddingVertical: 8,
+    alignItems: "flex-start",
+    gap: 12,
   },
   heroIcon: {
-    width: 76,
-    height: 76,
-    borderRadius: 28,
+    width: 56,
+    height: 56,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
   },
-  copy: { flex: 1, minWidth: 0, gap: 4 },
+  copy: { flex: 1, minWidth: 0 },
   time: {
-    fontSize: 36,
-    lineHeight: 44,
-    fontWeight: "700",
+    fontSize: 42,
+    fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
   caption: { fontSize: 14, lineHeight: 21 },
-  status: { fontSize: 15, lineHeight: 22, fontWeight: "600" },
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  status: { flexShrink: 1, fontSize: 13, lineHeight: 19, fontWeight: "600" },
   audio: {
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
     alignItems: "center",
-    minHeight: 58,
+    minHeight: 52,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
-  body: { gap: 14 },
-  heading: { fontSize: 24, lineHeight: 34, fontWeight: "700", marginBottom: 6 },
-  note: { fontSize: 14, lineHeight: 22, marginBottom: 4 },
+  body: { gap: 10, paddingTop: 5 },
+  heading: { fontSize: 22, lineHeight: 30, fontWeight: "700" },
+  note: { fontSize: 15, lineHeight: 23 },
+  footer: {
+    borderTopWidth: 1,
+    paddingTop: 12,
+  },
+  footerContent: {
+    maxWidth: 600,
+    width: "100%",
+    alignSelf: "center",
+    paddingHorizontal: 20,
+  },
   action: {
-    minHeight: 68,
-    borderRadius: 18,
+    minHeight: 56,
+    borderRadius: 16,
     paddingHorizontal: 18,
-    paddingVertical: 16,
+    paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 14,
+    gap: 10,
   },
   numberedAction: { justifyContent: "flex-start" },
   actionLabel: {
     flexShrink: 1,
     textAlign: "center",
-    fontSize: 18,
-    lineHeight: 26,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: "700",
   },
   numberedActionLabel: { flex: 1, textAlign: "left" },
@@ -356,12 +470,36 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  numberText: { fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  numberText: {
+    fontSize: 15,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  items: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: 18,
+    overflow: "hidden",
+  },
   itemsToggle: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    minHeight: 58,
+    gap: 12,
+    minHeight: 62,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  listIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  itemsList: {
+    borderTopWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
   },
   item: {
     flexDirection: "row",
@@ -370,4 +508,5 @@ const s = StyleSheet.create({
     paddingVertical: 8,
   },
   itemName: { fontSize: 16, lineHeight: 24, fontWeight: "600" },
+  disabled: { opacity: 0.45 },
 });
