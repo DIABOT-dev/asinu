@@ -652,6 +652,39 @@ function harness(language = "vi", platform = "ios") {
   };
 }
 
+await test("a completed check-in skips screening and requires explicit record sharing before submission", async () => {
+  const h = harness();
+  h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
+  h.respond((url) => url === "/api/doctor/checkin-preview" ? { data: {
+    checkin_id: 12, phase_id: "phase-12", symptoms: ["Triệu chứng thử"], conclusion: "Kết luận thử",
+  } } : undefined);
+  let tree = await h.settle();
+  assert.equal(h.get(tree, "Intake"), undefined);
+  const stepper = nodes(tree).find(n => n.props.accessibilityRole === "progressbar");
+  assert.deepEqual(stepper.props.accessibilityValue, { min: 1, max: 2, now: 1 });
+  const specialty = nodes(tree).find(n => n.props.accessibilityRole === "radio");
+  specialty.props.onPress();
+  tree = await h.settle();
+  h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
+  tree = await h.review(await h.settle());
+  const consent = nodes(tree).filter(n => n.props.accessibilityRole === "checkbox");
+  assert.equal(consent.length, 1);
+  assert.equal(consent[0].props.accessibilityState.checked, false);
+  assert.ok(nodes(tree).some(n => n.type === "Text" && String(n.props.children).includes("Kết luận thử")));
+  const sends = () => h.calls.filter(c => c.url === "/api/doctor/tasks" && c.input?.method === "POST");
+  h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
+  await h.settle();
+  assert.equal(sends().length, 0);
+  consent[0].props.onPress();
+  tree = await h.settle();
+  h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
+  await h.settle();
+  assert.equal(sends().length, 1);
+  assert.deepEqual(sends()[0].input.body.checkin, { checkin_id: 12, phase_id: "phase-12", share_health_record: true });
+  assert.equal(sends()[0].input.body.clinical_intake, undefined);
+  assert.equal(h.calls.some(c => c.url === "/api/doctor/screening"), false);
+});
+
 await test("the consultation form opens without a credit banner or a credit lookup", async () => {
   const h = harness();
   const tree = await h.settle();

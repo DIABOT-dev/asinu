@@ -31,7 +31,7 @@ import { AppAlertModal, useAppAlert } from '../../src/components/AppAlertModal';
 import { AiDataConsentModal, hasAiDataConsent } from '../../src/components/AiDataConsentModal';
 import { ScaledText as Text } from '../../src/components/ScaledText';
 import { ScaledTextInput as TextInput } from '../../src/components/ScaledTextInput';
-import { isDoctorFeaturesEnabled, isExpertConsultationEnabled } from '../../src/lib/appEnv';
+import { isExpertConsultationEnabled } from '../../src/lib/appEnv';
 import type { CheckinUiPreviewId } from '../../src/features/checkin/checkin-ui-gallery';
 import { CheckinGiftModal } from '../../src/features/checkin-rewards/CheckinGiftModal';
 import { CheckinGiftCloseButton } from '../../src/features/checkin-rewards/CheckinGiftCloseButton';
@@ -1499,7 +1499,13 @@ function DoneScreen({
     if (readOnly) return;
     if (practice) { showToast(tg('guidance.practiceActionNotice'), 'info'); return; }
     if (!isExpertConsultationEnabled) return;
-    router.push('/doctor-consultation' as any);
+    if (isEmergency || session?.emergency_triggered) {
+      showToast(t('checkinEmergencyAdvice'), 'error');
+      return;
+    }
+    const phase = session && checkinPhaseId(session);
+    if (session && phase) router.push({ pathname: '/doctor-consultation',
+      params: { checkinId: String(session.id), checkinPhase: phase } });
   };
 
   // Severity configurations
@@ -1869,11 +1875,11 @@ function DoneScreen({
           </View>
 
           {/* Nút kết nối với chuyên gia */}
-          {isDoctorFeaturesEnabled && (!isFine || triageSummary?.needsDoctor) && (
+          {isExpertConsultationEnabled && (practice || !isEmergency) && (!isFine || triageSummary?.needsDoctor) && (
             <GuideTarget step="checkin.result_doctor" enabled={practice}>
             <Pressable
               disabled={readOnly}
-              onPress={() => readOnly ? undefined : practice ? showToast(tg('guidance.practiceActionNotice'), 'info') : router.push('/doctor-consultation' as any)}
+              onPress={connectConclusionExpert}
               style={({ pressed }) => [
                 {
                   flexDirection: 'row',

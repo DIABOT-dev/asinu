@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
+import { progressHarness } from './helpers/checkin-progress-harness.mjs';
+const { checkinPhaseId } = progressHarness().progress;
 
 const jsx = (type, props) => ({ type, props });
 const nodes = (tree) =>
@@ -532,7 +534,7 @@ for (const lang of ['vi', 'en']) {
     };
     const animation = { duration() { return this; }, delay() { return this; } };
     const globals = {
-      ...hooks, ...helper,
+      ...hooks, ...helper, checkinPhaseId,
       useTranslation: () => ({ t: key => home[key] || key, i18n: { resolvedLanguage: locale } }),
       useRouter: () => ({ push: route => navigation.push(route) }),
       useCheckinCallAudio: () => ({ audio, play, stopAudio }),
@@ -628,7 +630,7 @@ for (const lang of ['vi', 'en']) {
       assert.ok(!text(tree).includes(home.checkinSeeDoctor));
       assert.equal(h.timers.size, 0, 'Ready audio clears the watchdog');
       nodes(tree).find(n => n.type === CheckinConclusion).props.onConnectExpert();
-      assert.deepEqual(h.navigation, ['/doctor-consultation']);
+      assert.deepEqual(h.navigation, [{ pathname: '/doctor-consultation', params: { checkinId: '12', checkinPhase: 'initial:12' } }]);
       h.phase('finished'); assert.ok(hasResult(h.settle()));
       assert.equal(h.calls.length, 1);
     } finally { h.cleanup(); }

@@ -42,6 +42,8 @@ import { useThemeColors } from "../src/hooks/useThemeColors";
 import { useGuardedRouter as useRouter } from "../src/hooks/useGuardedRouter";
 import { showToast } from "../src/stores/toast.store";
 
+type SharedCheckinPreview = { checkin_id: number; phase_id: string; completed_at: string;
+  symptoms: string[]; conclusion: string; };
 type DoctorTaskResponse = { ok: boolean; data?: { task_id: string } };
 type DoctorTaskListResponse = {
   ok: boolean;
@@ -184,6 +186,8 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   const { width: screenWidth, fontScale } = useWindowDimensions();
   const params = useLocalSearchParams<{
     previousTaskId?: string;
+    checkinId?: string;
+    checkinPhase?: string;
     tenantId?: string;
   }>();
   const previousTaskId =
@@ -195,9 +199,35 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   const [reconsultationReady, setReconsultationReady] = useState(
     !previousTaskId
   );
+  const checkinId = Number(params.checkinId);
+  const checkinPhase = typeof params.checkinPhase === "string" ? params.checkinPhase : "";
+  const fromCheckin = !previousTaskId && (params.checkinId !== undefined || params.checkinPhase !== undefined);
+  const draftScope = fromCheckin ? `checkin:${checkinId}:${checkinPhase}` : previousTaskId ?? "";
   const pendingSubmissionKey = `${PENDING_SUBMISSION_KEY}:${
     profile?.id ?? "anonymous"
-  }:${previousTaskId ?? "new"}`;
+  }:${draftScope || "new"}`;
+
+  const [preview, setPreview] = useState<{ key: string; data?: SharedCheckinPreview; error?: string } | null>(null);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const attachedCheckin = preview?.key === pendingSubmissionKey ? preview.data : undefined;
+  useEffect(() => {
+    if (!fromCheckin || !profile?.id) return;
+    let active = true;
+    const controller = new AbortController();
+    setPreview(null);
+    if (!Number.isSafeInteger(checkinId) || checkinId <= 0 || !checkinPhase) {
+      setPreview({ key: pendingSubmissionKey, error: t("doctorCheckinUnavailable") });
+    } else {
+      apiClient<{ data: SharedCheckinPreview }>("/api/doctor/checkin-preview", {
+        method: "POST", body: { checkin_id: checkinId, phase_id: checkinPhase }, signal: controller.signal,
+      }).then(({ data }) => {
+        if (active) setPreview({ key: pendingSubmissionKey, data });
+      }).catch((error) => {
+        if (active) setPreview({ key: pendingSubmissionKey, error: getApiErrorMessage(error, t, "doctorCheckinUnavailable") });
+      });
+    }
+    return () => { active = false; controller.abort(); };
+  }, [fromCheckin, profile?.id, checkinId, checkinPhase, pendingSubmissionKey, previewAttempt, t]);
 
   const [selectedStep, setCurrentStep] = useState<ConsultationStep | null>(null);
   const [showExperts, setShowExperts] = useState(false);
@@ -207,7 +237,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   // Form State
   const conditionDraft = useConsultationDraft(
     profile?.id ?? null,
-    previousTaskId ?? ""
+    draftScope
   );
   const {
     summary,
@@ -219,7 +249,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   const answers = savedLocale === screeningLocale ? savedAnswers : [];
   const screening = useConsultationScreening({
     owner: profile?.id ?? null,
-    ready: conditionDraft.ready,
+    ready: !fromCheckin && conditionDraft.ready,
     summary,
     answers,
     locale: screeningLocale,
@@ -246,9 +276,10 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   const requestedStep = conditionDraft.ready && summary.trim()
     ? selectedStep ?? restoredStep
     : 1;
-  const needsScreening = requestedStep > 2 && !screeningReady;
-  const currentStep = needsScreening ? 2 : requestedStep;
-  const canGoBack = currentStep === 1;
+  const needsScreening = !fromCheckin && requestedStep > 2 && !screeningReady;
+  const currentStep = fromCheckin ? (selectedStep === 4 ? 4 : 3) : needsScreening ? 2 : requestedStep;
+  const visibleSteps = fromCheckin ? CONSULTATION_STEPS.slice(2) : CONSULTATION_STEPS;
+  const canGoBack = fromCheckin || currentStep === 1;
   useFocusEffect(useCallback(() => {
     if (canGoBack || Platform.OS !== "android") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => true);
@@ -536,16 +567,13 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
 
   const submit = async () => {
     if (formBusy.current || pickerInFlight.current) return;
+    const intakeReady = fromCheckin ? Boolean(attachedCheckin)
+      : Boolean(summary.trim() && symptomOnset && progression && severity && screeningReady && emergencyConfirmed);
     if (
-      !summary.trim() ||
+      !intakeReady ||
       !consentAccepted ||
       !selectedSpecialty ||
-      !symptomOnset ||
-      !progression ||
-      !severity ||
-      !screeningReady ||
       !reconsultationReady ||
-      !emergencyConfirmed ||
       isSubmitting
     ) {
       showToast(t("doctorConsultationRequired"), "error");
@@ -576,15 +604,19 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
             priority: "normal",
             source_channel: "asinu-mobile",
             service_code: "doctor-consultation",
-            summary: summary.trim(),
-            clinical_intake: {
-              symptom_onset: symptomOnset,
-              progression,
-              severity,
-              emergency_confirmation: true,
-              screening_answers: answers,
-              screening_locale: screeningLocale,
-            },
+            ...(fromCheckin ? {
+              checkin: { checkin_id: checkinId, phase_id: checkinPhase, share_health_record: consentAccepted },
+            } : {
+              summary: summary.trim(),
+              clinical_intake: {
+                symptom_onset: symptomOnset,
+                progression,
+                severity,
+                emergency_confirmation: true,
+                screening_answers: answers,
+                screening_locale: screeningLocale,
+              },
+            }),
             consent_version: profile?.consentVersion || "v1.0.0",
             preferred_doctor_id: preferredDoctorId,
             task_id: submissionTaskId,
@@ -634,11 +666,18 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
         await loadTasks();
       }
     } catch (error) {
+      if (fromCheckin && error && typeof error === "object" && "code" in error &&
+          ["CHECKIN_UNAVAILABLE", "CHECKIN_NEEDS_IN_PERSON", "CHECKIN_WARNINGS_UNCLEAR", "REMOTE_CARE_EMERGENCY_BLOCKED"].includes(String(error.code))) {
+        setPreview({ key: pendingSubmissionKey, error: getApiErrorMessage(error, t, "doctorCheckinUnavailable") });
+        setConsentAccepted(false);
+        setCurrentStep(3);
+        return;
+      }
       if (
         error &&
         typeof error === "object" &&
         "code" in error &&
-        error.code === "CONSULTATION_SCREENING_REQUIRED"
+        !fromCheckin && error.code === "CONSULTATION_SCREENING_REQUIRED"
       ) {
         setCurrentStep(2);
         setConsentAccepted(false);
@@ -699,7 +738,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     : (expertListWidth - 12) / 2;
   const expertCardGap = 10;
   const expertCardWidth = expertListWidth > 540 ? (expertListWidth - 36) / 2 : expertListWidth - 24;
-  const canAdvanceExpertStep = Boolean(selectedSpecialty) && !pickingAttachment && (choosingSpecialty || !directory.loading);
+  const canAdvanceExpertStep = (!fromCheckin || Boolean(attachedCheckin)) && Boolean(selectedSpecialty) && !pickingAttachment && (choosingSpecialty || !directory.loading);
   const selectionColors = (selected: boolean) => ({
     backgroundColor: selected ? colors.primaryLight : colors.surface,
     borderColor: selected ? colors.primaryText : colors.border,
@@ -736,7 +775,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
       if (!(await conditionDraft.clear({ discard: true }))) return;
       if (!isCurrent()) return;
       showToast(t("doctorConsultationDiscarded"), "success");
-      onDiscarded();
+      if (fromCheckin) router.back(); else onDiscarded();
     } catch {
       if (!isCurrent()) return;
       if (removedTaskId) {
@@ -777,7 +816,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   };
 
   const handleReview = () => {
-    if (formBusy.current || pickerInFlight.current || currentStep !== 3 || choosingSpecialty || directory.loading || !screeningReady) return;
+    if (formBusy.current || pickerInFlight.current || currentStep !== 3 || choosingSpecialty || directory.loading || (fromCheckin ? !attachedCheckin : !screeningReady)) return;
     if (!selectedSpecialty) {
       showToast(t("doctorConsultationSpecialtyRequired"), "error");
       return;
@@ -786,7 +825,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   };
 
   const handleConfirm = () => {
-    if (!emergencyConfirmed) {
+    if (!fromCheckin && !emergencyConfirmed) {
       showToast(t("doctorConsultationEmergencyRequired"), "error");
       return;
     }
@@ -855,10 +894,10 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           accessible
           accessibilityRole="progressbar"
           accessibilityLabel={t(CONSULTATION_STEPS[currentStep - 1].labelKey)}
-          accessibilityValue={{ min: 1, max: CONSULTATION_STEPS.length, now: currentStep }}
+          accessibilityValue={{ min: 1, max: visibleSteps.length, now: fromCheckin ? currentStep - 2 : currentStep }}
           style={[styles.stepperContainer, { borderBottomColor: colors.border }]}
         >
-          {CONSULTATION_STEPS.map(({ step, labelKey }) => {
+          {visibleSteps.map(({ step, labelKey }, index) => {
             const active = step === currentStep;
             const complete = step < currentStep;
             const badgeInk = active
@@ -875,7 +914,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                     {complete ? (
                       <Ionicons accessible={false} name="checkmark" size={13} color={badgeInk} />
                     ) : (
-                      <Text style={[styles.stepNumber, { color: badgeInk }]}>{step}</Text>
+                      <Text style={[styles.stepNumber, { color: badgeInk }]}>{index + 1}</Text>
                     )}
                   </View>
                   <Text style={[
@@ -951,6 +990,16 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
             />
           )}
 
+          {fromCheckin && !attachedCheckin && (
+            <View style={styles.directoryNotice} accessibilityLiveRegion="polite">
+              {preview?.key === pendingSubmissionKey && preview.error ? <>
+                <Text style={{ color: colors.textPrimary }}>{preview.error}</Text>
+                <Pressable accessibilityRole="button" onPress={() => setPreviewAttempt(value => value + 1)}>
+                  <Text style={{ color: colors.primaryText }}>{t("common:retry")}</Text>
+                </Pressable>
+              </> : <ActivityIndicator accessibilityLabel={t("common:loading")} color={colors.primaryText} />}
+            </View>
+          )}
           {currentStep === 3 && !isDiscarding && (
             <View style={styles.expertStep}>
               <Text accessibilityRole="header" style={[styles.expertHeading, { color: colors.textPrimary }]}>
@@ -1242,6 +1291,12 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                     <Text style={[styles.reviewValue, { color: colors.textPrimary }]}>{value}</Text>
                   </View>
                 ))}
+                {attachedCheckin && <View style={styles.reviewField}>
+                  <Text style={[styles.reviewLabel, { color: colors.textSecondary }]}>{t("doctorCheckinAttachmentTitle")}</Text>
+                  <Text style={[styles.reviewValue, { color: colors.textPrimary }]}>
+                    {[attachedCheckin.symptoms.join(", "), attachedCheckin.conclusion].filter(Boolean).join("\n\n")}
+                  </Text>
+                </View>}
                 <View style={[styles.reviewQueue, { backgroundColor: colors.primaryLight }]}>
                   <Ionicons accessible={false} name="time-outline" size={22} color={colors.primaryText} />
                   <Text style={[styles.reviewQueueText, { color: colors.primaryText }]}>
@@ -1264,8 +1319,8 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
 
               <View style={styles.reviewConfirmations}>
                 {([
-                  { key: "doctorConsultationEmergencyConfirm", checked: emergencyConfirmed, setChecked: setEmergencyConfirmed },
-                  { key: "doctorConsultationConsent", checked: consentAccepted, setChecked: setConsentAccepted },
+                  ...(!fromCheckin ? [{ key: "doctorConsultationEmergencyConfirm", checked: emergencyConfirmed, setChecked: setEmergencyConfirmed }] : []),
+                  { key: fromCheckin ? "doctorCheckinShareConsent" : "doctorConsultationConsent", checked: consentAccepted, setChecked: setConsentAccepted },
                 ] as const).map(({ key, checked, setChecked }) => (
                   <Pressable
                     key={key}
