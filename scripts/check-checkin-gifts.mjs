@@ -312,7 +312,7 @@ function resultGiftHarness({ language = 'vi', status = 'fine', severity, practic
     View: 'View', Text: 'Text', Pressable: 'Button', Svg: 'Svg', Path: 'Path', Ionicons: 'Icon',
     Animated: { View: 'Animated' }, FadeIn: animation, FadeInDown: animation,
     GuideTarget: 'Guide', CheckinHeroBadge: 'Hero', ConclusionLoadingView: 'Loading', CheckinGiftCloseButton: 'GiftClose',
-    guideColors: {}, colors: {}, isDoctorFeaturesEnabled: false, showToast() {}, Linking: { openURL() {} },
+    guideColors: {}, colors: {}, isExpertConsultationEnabled: false, showToast() {}, Linking: { openURL() {} },
     guidanceAudio: { stop: async () => { calls.push('stop guide'); } },
     setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
   }, source);
