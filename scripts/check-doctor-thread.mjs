@@ -101,6 +101,7 @@ function harness(language = "vi", initialStatus = null) {
     failMessages = false,
     failList = false,
     callStatus = "ringing",
+    callMode = "voice",
     held,
     heldFull;
   let now = Date.now();
@@ -129,12 +130,13 @@ function harness(language = "vi", initialStatus = null) {
     calls.push({ url, input });
     if (url.endsWith("/call-requests")) {
       const { action, mode, request_id } = input.body;
+      if (action === "request") callMode = mode;
       return {
         ok: true,
         data: {
           request_id,
-          mode: mode ?? "voice",
-          status: action === "cancel" ? "cancelled" : (status?.video_room ? "accepted" : callStatus),
+          mode: callMode,
+          status: action === "cancel" ? "cancelled" : action === "request" ? "ringing" : callStatus,
           expires_at: new Date(now + 45_000).toISOString(),
           video_room: status?.video_room ?? null,
         },
@@ -910,26 +912,38 @@ await test("header calls wait for an answer, open accepted rooms, and preserve t
   assert.equal(posted[0].input.body.tenant_id, "clinic-demo");
   assert.equal(posted[0].input.body.action, "request");
   assert.equal(posted[0].input.body.mode, "voice");
-  assert.ok(h.texts(tree).includes(h.t("doctorConsultationRingingVoice")));
+  const ringing = nodes(tree).find((node) => node.type === "ConsultationCall");
+  assert.equal(ringing.props.call, null);
+  assert.equal(ringing.props.doctorName, assignedDoctor.name);
   assert.equal(callButton(tree, h.t("doctorConsultationVideoCall")).props.disabled, true);
-  assert.equal(nodes(tree).some((node) => node.type === "ConsultationCall"), false);
 
-  const join = "https://meet.fixture.invalid/asinu-room";
-  h.status({ ...active, video_room: { provider: "jitsi", join_url: join } });
+  const roomId = "e4caf221-1bda-4251-9cc6-066f69f1d23b";
+  // An accepted native call only needs the backend room ID, even without a browser invitation.
+  h.status({ ...active, video_room: { provider: "livekit", id: roomId } });
+  h.callStatus("accepted");
   const draft = "Tôi có câu hỏi sau cuộc gọi";
   h.composer(tree).props.onChangeText(draft);
   tree = await h.settle();
   tree = await h.advanceTime(1000);
   let call = nodes(tree).find((node) => node.type === "ConsultationCall");
-  assert.equal(call.props.call.url.href, join);
+  assert.equal(call.props.call.voiceRoom.id, roomId);
+  assert.equal(call.props.call.voiceRoom.tenantId, "clinic-demo");
   assert.equal(call.props.call.mode, "voice");
+  const acceptedRequest = call.props.call.requestId;
+  assert.equal(acceptedRequest, posted[0].input.body.request_id);
   call.props.onClose();
   tree = await h.settle();
+  assert.ok(h.calls.some(({ url, input }) => url.endsWith("/call-requests") &&
+    input.body.action === "cancel" && input.body.request_id === acceptedRequest));
   assert.equal(h.composer(tree).props.value, draft);
+  const videoJoin = "https://meet.fixture.invalid/asinu-room";
+  h.status({ ...active, video_room: { provider: "jitsi", join_url: videoJoin } });
   callButton(tree, h.t("doctorConsultationVideoCall")).props.onPress();
   tree = await h.settle();
+  assert.ok(h.texts(tree).includes(h.t("doctorConsultationRingingVideo")));
+  tree = await h.advanceTime(1000);
   call = nodes(tree).find((node) => node.type === "ConsultationCall");
-  assert.equal(call.props.call.url.href, join);
+  assert.equal(call.props.call.url.href, videoJoin);
   assert.equal(call.props.call.mode, "video");
   assert.deepEqual(h.openedUrls, []);
 
@@ -940,6 +954,34 @@ await test("header calls wait for an answer, open accepted rooms, and preserve t
   assert.equal(nodes(tree).some((node) => node.type === "ConsultationCall"), false);
   assert.equal(h.calls.filter(({ url, input }) => url.endsWith("/messages") && input?.method === "POST").length, 0);
   h.cleanup();
+});
+
+await test("the patient sees an early specialist hangup and stops checking call status once media connects", async () => {
+  const active = { status: "in_progress", call_available: true, doctor: assignedDoctor,
+    video_room: { provider: "jitsi", join_url: "https://meet.fixture.invalid/asinu-room" } };
+  const h = harness("vi", active);
+  try {
+    for (const connected of [false, true]) {
+      let tree = await h.settle();
+      callButton(tree, h.t("doctorConsultationVoiceCall")).props.onPress();
+      await h.settle();
+      h.callStatus("accepted");
+      tree = await h.advanceTime(1000);
+      const screen = nodes(tree).find(node => node.type === "ConsultationCall");
+      assert.ok(screen.props.call.requestId);
+      if (connected) screen.props.onPeerConnected(screen.props.call.requestId);
+      await h.settle();
+      const polls = () => h.calls.filter(({ input }) => input?.body?.action === "status").length;
+      const previous = polls();
+      h.callStatus("unavailable");
+      tree = await h.advanceTime(8000);
+      assert.equal(polls() - previous, connected ? 0 : 1);
+      assert.equal(nodes(tree).some(node => node.type === "ConsultationCall"), connected);
+      if (!connected) assert.equal(h.toasts.at(-1).message, h.t("doctorConsultationCallEnded"));
+    }
+  } finally {
+    h.cleanup();
+  }
 });
 
 await test("declined and cancelled calls return the patient to chat without opening a room", async () => {
@@ -957,7 +999,7 @@ await test("declined and cancelled calls return the patient to chat without open
   h.callStatus("ringing");
   callButton(tree, h.t("doctorConsultationVoiceCall")).props.onPress();
   tree = await h.settle();
-  nodes(tree).find((node) => node.type === "Button" && h.texts(node).includes(h.t("common:cancel"))).props.onPress();
+  nodes(tree).find((node) => node.type === "ConsultationCall" && !node.props.call).props.onClose();
   tree = await h.settle();
   assert.equal(h.calls.at(-1).input.body.action, "cancel");
   assert.equal(nodes(tree).some((node) => node.type === "ConsultationCall"), false);
@@ -1008,7 +1050,7 @@ await test("current invitations open an in-app call, stale invitations cannot re
   joinLinks[2].props.onPress();
   tree = await h.settle();
   assert.equal(nodes(tree).some((node) => node.type === "ConsultationCall"), false);
-  assert.equal(h.toasts.at(-1).message, h.t("doctorConsultationCallUnavailable"));
+  assert.equal(h.toasts.at(-1).message, h.t("doctorConsultationInvitationExpired"));
   joinLinks[3].props.onPress();
   assert.deepEqual(h.openedUrls, [resourceUrl]);
   h.cleanup();
@@ -1040,6 +1082,114 @@ await test("specialist typing shows the assigned avatar before the label and sto
   }
 });
 
+await test("voice calls use actual peer and microphone events and hang up when the other person leaves", async () => {
+  const call = { ...consultationCall.parseConsultationRoom("https://meet.fixture.invalid/asinu-room"), mode: "voice" };
+  const html = consultationCall.consultationCallHtml(call, "vi", "Tư vấn cùng Asinu");
+  const bridge = html.match(/<script nonce="asinu-call">([\s\S]+?)<\/script>/)[1];
+  const events = new Map();
+  const signals = [];
+  const commands = [];
+  let participants = 1;
+  const host = { ReactNativeWebView: { postMessage: (signal) => signals.push(signal) } };
+  class Provider {
+    constructor(domain, options) {
+      assert.equal(options.configOverwrite.prejoinConfig.enabled, false);
+      assert.equal(options.configOverwrite.startWithVideoMuted, true);
+      options.onload();
+    }
+    addListener(event, listener) { events.set(event, listener); }
+    getNumberOfParticipants() { return participants; }
+    async isAudioMuted() { return false; }
+    executeCommand(action) { commands.push(action); }
+  }
+  new Function("window", "document", "JitsiMeetExternalAPI", bridge)(host, { querySelector: () => ({}) }, Provider);
+  events.get("videoConferenceJoined")();
+  await tick();
+  assert.deepEqual(signals, ["loaded", "joined", "unmuted"]);
+  participants = 2;
+  events.get("participantJoined")();
+  events.get("participantJoined")();
+  assert.equal(signals.filter(signal => signal === "connected").length, 1);
+  host.toggleConsultationMicrophone();
+  assert.deepEqual(commands, ["toggleAudio"]);
+  events.get("audioMuteStatusChanged")({ muted: true });
+  assert.equal(signals.at(-1), "muted");
+  participants = 1;
+  events.get("participantLeft")();
+  assert.equal(commands.at(-1), "hangup");
+  assert.equal(signals.at(-1), "closed");
+});
+
+await test("call duration formats minute and hour boundaries and video starts timing only with both people present", () => {
+  assert.deepEqual(
+    [0, 59, 60, 3599, 3600, 3661].map(consultationCall.formatCallDuration),
+    ["00:00", "00:59", "01:00", "59:59", "1:00:00", "1:01:01"],
+  );
+  const call = { ...consultationCall.parseConsultationRoom("https://meet.fixture.invalid/asinu-room"), mode: "video" };
+  const html = consultationCall.consultationCallHtml(call, "vi", "Tư vấn cùng Asinu");
+  const bridge = html.match(/<script nonce="asinu-call">([\s\S]+?)<\/script>/)[1];
+  const events = new Map();
+  const signals = [];
+  let participants = 2;
+  class Provider {
+    addListener(event, listener) { events.set(event, listener); }
+    getNumberOfParticipants() { return participants; }
+  }
+  const host = { ReactNativeWebView: { postMessage: (signal) => signals.push(signal) } };
+  new Function("window", "document", "JitsiMeetExternalAPI", bridge)(host, { querySelector: () => ({}) }, Provider);
+  events.get("participantJoined")();
+  assert.deepEqual(signals, []);
+  events.get("videoConferenceJoined")();
+  events.get("participantJoined")();
+  assert.deepEqual(signals, ["joined", "connected"]);
+  participants = 1;
+  events.get("participantLeft")();
+  participants = 2;
+  events.get("participantJoined")();
+  assert.deepEqual(signals, ["joined", "connected", "peer-left", "connected"]);
+});
+
+await test("closing a direct voice call while the phone opens its microphone releases the late track", async () => {
+  const runtime = hooks();
+  let started = 0, stopped = 0, published = 0, releaseMicrophone;
+  let room;
+  class TestRoom {
+    remoteParticipants = new Map();
+    localParticipant = { publishTrack: () => { published++; } };
+    constructor() { room = this; }
+    on() { return this; }
+    removeAllListeners() {}
+    async connect() {}
+    async disconnect() {}
+  }
+  const { useConsultationVoice } = evaluate("src/features/doctor-consultation/useConsultationVoice.ts", {
+    react: runtime,
+    "react-native": { Platform: { OS: "ios" } },
+    "@livekit/react-native": {
+      AndroidAudioTypePresets: { communication: {} },
+      AudioSession: { configureAudio: async () => {}, startAudioSession: async () => { started++; },
+        stopAudioSession: async () => { stopped++; } },
+    },
+    "expo-audio": { requestRecordingPermissionsAsync: async () => ({ granted: true }) },
+    "livekit-client": { Room: TestRoom, RoomEvent: {}, Track: { Source: { Microphone: "microphone" } },
+      createLocalAudioTrack: () => new Promise(resolve => { releaseMicrophone = resolve; }) },
+    "../../lib/apiClient": { apiClient: async () => ({ data: { url: "ws://localhost", token: "fixture" } }) },
+  });
+  const voice = { id: "fixture-room", taskId: "task", tenantId: "clinic" };
+  runtime.render(() => useConsultationVoice(voice, 0, () => assert.fail(), () => assert.fail()));
+  await tick();
+  assert.ok(room);
+  assert.equal(started, 1);
+  assert.equal(typeof releaseMicrophone, "function");
+  runtime.unmount();
+  let trackStops = 0;
+  releaseMicrophone({ stop() { trackStops++; } });
+  await tick();
+  assert.equal(trackStops, 1);
+  assert.equal(stopped, 1);
+  assert.equal(published, 0);
+});
+
 await test("an older development client can open a consultation call in the browser without loading WebView", async () => {
   const runtime = hooks();
   const opened = [];
@@ -1047,6 +1197,7 @@ await test("an older development client can open a consultation call in the brow
   let closed = false;
   const { ConsultationCallScreen } = evaluate("src/features/doctor-consultation/ConsultationCallScreen.tsx", {
     "@expo/vector-icons": { Ionicons: "Icon" },
+    "expo-audio": { useAudioPlayer: () => null },
     "react": { ...runtime, useMemo: (make) => make() },
     "react-i18next": { useTranslation: () => ({ t: h.t, i18n: { language: "vi" } }) },
     "react-native": {
@@ -1062,6 +1213,7 @@ await test("an older development client can open a consultation call in the brow
     "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
     "../../stores/toast.store": { showToast: () => assert.fail("Opening the browser should succeed") },
     "./consultation-call": consultationCall,
+    "./useConsultationVoice": { useConsultationVoice: () => ({}) },
   });
   const call = {
     ...consultationCall.parseConsultationRoom("https://meet.fixture.invalid/asinu-room"),
@@ -1073,7 +1225,15 @@ await test("an older development client can open a consultation call in the brow
     h.texts(node).includes(h.t("doctorConsultationCallOpenBrowser")));
   fallback.props.onPress();
   await tick();
-  assert.deepEqual(opened, [consultationCall.consultationBrowserUrl(call)]);
+  assert.equal(opened.length, 1);
+  const joined = new URL(opened[0]);
+  assert.equal(joined.pathname, call.url.pathname);
+  const subject = joined.hash.split("config.localSubject=")[1].split("&")[0];
+  assert.equal(JSON.parse(decodeURIComponent(subject)), "Tư vấn cùng Asinu");
+  assert.equal(new URLSearchParams(joined.hash.slice(1)).get("config.startAudioOnly"), "true");
+  const html = consultationCall.consultationCallHtml(call, "vi", "Tư vấn cùng Asinu");
+  assert.ok(html.includes('"roomName":"asinu-room"'));
+  assert.ok(html.includes('"localSubject":"Tư vấn cùng Asinu"'));
   assert.equal(closed, true);
   runtime.unmount();
   h.cleanup();

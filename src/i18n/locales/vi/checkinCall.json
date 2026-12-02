@@ -15,6 +15,9 @@
     "screenTitle": "Cài đặt giọng",
     "narrator": "Giọng đọc",
     "narratorDefault": "Mặc định",
+    "preview": "Nghe thử",
+    "stopPreview": "Dừng",
+    "previewError": "Chưa phát được giọng mẫu. Bạn bấm Nghe thử để thử lại nhé.",
     "narratorSaved": "Đã lưu giọng đọc.",
     "narratorSaveError": "Chưa lưu được giọng đọc. Bạn thử lại nhé.",
     "sections": {

@@ -5,7 +5,10 @@ import {
 import { ConsultationCallScreen } from "../../src/features/doctor-consultation/ConsultationCallScreen";
 import {
   consultationBrowserUrl,
+  consultationInvitationMode,
   parseConsultationRoom,
+  parseVoiceInvitation,
+  isVoiceRoomId,
   type ConsultationCall,
   type ConsultationCallMode,
 } from "../../src/features/doctor-consultation/consultation-call";
@@ -140,6 +143,10 @@ const parseVoice = (content: string | null): VoiceMessage | null => {
 
 import { Audio } from "@/lib/audio";
 
+type PatientCallRoom =
+  | { provider: "livekit"; id: string; join_url?: string }
+  | { provider: "jitsi"; join_url: string };
+
 type ThreadResponse = {
   ok: boolean;
   data?: {
@@ -162,7 +169,7 @@ type ThreadResponse = {
       reopen_open?: boolean;
       doctor?: ConsultationDoctor | null;
       call_available?: boolean;
-      video_room?: { provider: "jitsi"; join_url: string } | null;
+      video_room?: PatientCallRoom | null;
     } | null;
   };
 };
@@ -195,7 +202,7 @@ type CallRequestResponse = {
   mode: ConsultationCallMode;
   status: "ringing" | "accepted" | "declined" | "cancelled" | "expired" | "unavailable";
   expires_at: string;
-  video_room?: { provider: "jitsi"; join_url: string } | null;
+  video_room?: PatientCallRoom | null;
 };
 
 const requestConsultationCall = async (
@@ -326,6 +333,7 @@ export default function DoctorConsultationThreadScreen() {
   const [busyModalVisible, setBusyModalVisible] = useState(false);
   const [callingMode, setCallingMode] = useState<ConsultationCallMode | null>(null);
   const [consultationCall, setConsultationCall] = useState<ConsultationCall | null>(null);
+  const [connectedCallId, setConnectedCallId] = useState<string | null>(null);
   const [pendingCall, setPendingCall] = useState<CallRequestResponse | null>(null);
   const [cancellingCall, setCancellingCall] = useState(false);
   const callRequestRef = useRef<symbol | null>(null);
@@ -1118,11 +1126,17 @@ export default function DoctorConsultationThreadScreen() {
         : (message.sender_ref === assignedDoctor?.id && assignedDoctor?.name) ||
           t("doctorConsultationDoctor");
 
-  const replyPreview = (message: Pick<MessageQuote, "content" | "kind">) => {
+  const replyPreview = (message: Pick<MessageQuote, "content" | "kind" | "sender_type">) => {
     if (message.kind === "voice" || message.content?.startsWith("[ASINU_VOICE]"))
       return t("doctorConsultationVoiceMessage");
     if (message.kind === "attachment" || message.content?.startsWith("[ASINU_ATTACHMENT]"))
       return t("doctorConsultationReplyAttachment");
+    if (message.sender_type === "doctor" && message.content) {
+      const link = message.content.match(/https?:\/\/[^\s<>"']+/)?.[0];
+      const mode = link && consultationInvitationMode(link);
+      if (mode) return message.content.replace(link, "").trim().replace(/:$/, "") ||
+        t(mode === "voice" ? "doctorConsultationJoinVoice" : "doctorConsultationJoinVideo");
+    }
     return message.content?.trim() || t("doctorConsultationReplyUnavailable");
   };
 
@@ -1229,10 +1243,22 @@ export default function DoctorConsultationThreadScreen() {
   const canCall = taskStatus?.call_available === true && !statusIsTerminal;
 
   const openCall = async (
-    videoRoom: CallRequestResponse["video_room"],
-    mode: ConsultationCallMode,
+    { video_room: videoRoom, mode, request_id: requestId }: Pick<CallRequestResponse, "mode" | "video_room"> & { request_id?: string },
     invitation?: string,
   ) => {
+    if (videoRoom?.provider === "livekit") {
+      if (!taskId || mode !== "voice" || !isVoiceRoomId(videoRoom.id)) {
+        showToast(t("doctorConsultationCallError"), "error");
+        return;
+      }
+      if (invitation && (invitation !== videoRoom.join_url || parseVoiceInvitation(invitation)?.roomName !== videoRoom.id)) {
+        showToast(t("doctorConsultationInvitationExpired"), "info");
+        return;
+      }
+      composerInputRef.current?.blur();
+      setConsultationCall({ mode, requestId, voiceRoom: { id: videoRoom.id, taskId, tenantId: activeTenantId } });
+      return;
+    }
     const room = videoRoom?.provider === "jitsi" && parseConsultationRoom(videoRoom.join_url);
     if (!room) {
       showToast(t("doctorConsultationCallUnavailable"), "error");
@@ -1241,12 +1267,12 @@ export default function DoctorConsultationThreadScreen() {
     if (invitation) {
       const invitedRoom = parseConsultationRoom(invitation);
       if (!invitedRoom || invitedRoom.url.origin !== room.url.origin || invitedRoom.roomName !== room.roomName) {
-        showToast(t("doctorConsultationCallUnavailable"), "error");
+        showToast(t("doctorConsultationInvitationExpired"), "info");
         return;
       }
     }
-    const call = { ...room, mode };
-    if (Platform.OS === "web") await Linking.openURL(consultationBrowserUrl(call));
+    const call = { ...room, mode, requestId };
+    if (Platform.OS === "web") await Linking.openURL(consultationBrowserUrl(call, t("doctorConsultationRoomTitle")));
     else {
       composerInputRef.current?.blur();
       setConsultationCall(call);
@@ -1256,13 +1282,18 @@ export default function DoctorConsultationThreadScreen() {
   const showCallOutcome = (status: CallRequestResponse["status"]) => {
     if (status === "declined") showToast(t("doctorConsultationCallDeclined"), "info");
     else if (status === "expired") showToast(t("doctorConsultationCallMissed"), "info");
-    else if (status === "unavailable") showToast(t("doctorConsultationCallUnavailable"), "error");
+    else if (status === "unavailable") showToast(t("doctorConsultationCallEnded"), "info");
   };
 
+  // Until the other participant joins, the media SDK cannot report that they hung up.
+  const invitedRoomId = !consultationCall?.requestId ? consultationCall?.voiceRoom?.id : undefined;
+  const voiceCallId = consultationCall?.mode === "voice" ? consultationCall.requestId ?? invitedRoomId : undefined;
+  const connectingCallId = voiceCallId !== connectedCallId ? voiceCallId : undefined;
   useEffect(() => {
-    if (!taskId || !pendingCall || !focused || statusIsTerminal || cancellingCall) return;
+    const requestId = pendingCall?.request_id ?? connectingCallId;
+    if (!taskId || !requestId || !focused || statusIsTerminal || cancellingCall) return;
     const token = tokenStore.getToken();
-    const deadline = Date.parse(pendingCall.expires_at);
+    const deadline = pendingCall ? Date.parse(pendingCall.expires_at) : Infinity;
     let disposed = false;
     let polling = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1273,11 +1304,29 @@ export default function DoctorConsultationThreadScreen() {
       polling = true;
       let waiting = true;
       try {
-        const result = await requestConsultationCall(taskId, activeTenantId, pendingCall.request_id, { action: "status" });
+        if (invitedRoomId && connectingCallId) {
+          const response = await apiClient<{ data: { active: boolean } }>(`/api/doctor/tasks/${encodeURIComponent(taskId)}/call-requests`, {
+            method: "POST", body: { tenant_id: activeTenantId, room_id: invitedRoomId, action: "room-status" },
+          });
+          if (current() && !response.data.active) {
+            waiting = false;
+            setConsultationCall(null);
+            showToast(t("doctorConsultationCallEnded"), "info");
+          }
+          return;
+        }
+        const result = await requestConsultationCall(taskId, activeTenantId, requestId, { action: "status" });
         if (!current() || callRequestRef.current || result.status === "ringing") return;
+        if (connectingCallId) {
+          if (result.status === "accepted") return;
+          waiting = false;
+          setConsultationCall(null);
+          showToast(t("doctorConsultationCallEnded"), "info");
+          return;
+        }
         waiting = false;
         setPendingCall(null);
-        if (result.status === "accepted") await openCall(result.video_room, result.mode);
+        if (result.status === "accepted") await openCall(result);
         else showCallOutcome(result.status);
       } catch (error) {
         if (!current() || callRequestRef.current) return;
@@ -1285,14 +1334,15 @@ export default function DoctorConsultationThreadScreen() {
         if (unavailable || !waiting || Date.now() > deadline + 5000) {
           waiting = false;
           setPendingCall(null);
+          if (connectingCallId) setConsultationCall(null);
           showToast(t(unavailable ? "doctorConsultationCallUnavailable" : "doctorConsultationCallError"), "error");
         }
       } finally {
         polling = false;
-        if (waiting && current()) timer = setTimeout(poll, 1500);
+        if (waiting && current()) timer = setTimeout(poll, connectingCallId ? 8000 : 1500);
       }
     };
-    timer = setTimeout(poll, 1000);
+    timer = setTimeout(poll, connectingCallId ? 8000 : 1000);
     const subscription = AppState.addEventListener("change", (state) => {
       appState = state;
       clearTimeout(timer);
@@ -1303,7 +1353,7 @@ export default function DoctorConsultationThreadScreen() {
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [taskId, activeTenantId, pendingCall, focused, statusIsTerminal, cancellingCall]);
+  }, [taskId, activeTenantId, pendingCall, invitedRoomId, connectingCallId, focused, statusIsTerminal, cancellingCall]);
 
   const startCall = async (mode: ConsultationCallMode, invitation?: string) => {
     if (!taskId || statusIsTerminal || (!canCall && !invitation) || consultationCall || pendingCall || callRequestRef.current) return;
@@ -1317,14 +1367,22 @@ export default function DoctorConsultationThreadScreen() {
         const response = await apiClient<ThreadResponse>(`${messagesEndpoint}?${tenantQuery}`);
         if (!current()) return;
         const liveStatus = response.data?.task_status;
-        if (liveStatus) setTaskStatus(liveStatus);
-        await openCall(liveStatus?.call_available ? liveStatus.video_room : null, mode, invitation);
+        if (!liveStatus) {
+          showToast(t("doctorConsultationCallError"), "error");
+          return;
+        }
+        setTaskStatus(liveStatus);
+        if (!liveStatus.call_available || !liveStatus.video_room) {
+          showToast(t(liveStatus.call_available ? "doctorConsultationInvitationExpired" : "doctorConsultationCallUnavailable"), "info");
+          return;
+        }
+        await openCall({ video_room: liveStatus.video_room, mode }, invitation);
         return;
       }
       const result = await requestConsultationCall(taskId, activeTenantId, createClientMessageId(), { action: "request", mode });
       if (!current()) return;
       if (result.status === "ringing") setPendingCall(result);
-      else if (result.status === "accepted") await openCall(result.video_room, result.mode);
+      else if (result.status === "accepted") await openCall(result);
       else showCallOutcome(result.status);
     } catch (error) {
       if (!current()) return;
@@ -1355,6 +1413,28 @@ export default function DoctorConsultationThreadScreen() {
         callRequestRef.current = null;
         setCancellingCall(false);
       }
+    }
+  };
+
+  const endConsultationCall = () => {
+    if (pendingCall) {
+      void cancelCall();
+      return;
+    }
+    setConsultationCall(null);
+    if (taskId && consultationCall?.mode === "voice" && (consultationCall.requestId || consultationCall.voiceRoom)) {
+      const token = tokenStore.getToken();
+      const ended = consultationCall.requestId
+        ? requestConsultationCall(taskId, activeTenantId, consultationCall.requestId, { action: "cancel" })
+        : apiClient(`/api/doctor/tasks/${encodeURIComponent(taskId)}/call-requests`, {
+            method: "POST", body: { tenant_id: activeTenantId, action: "end-room", room_id: consultationCall.voiceRoom!.id },
+          });
+      void ended
+        .catch((error) => {
+          if (token === tokenStore.getToken() && error?.code !== "CONSULTATION_CALL_UNAVAILABLE") {
+            showToast(t("doctorConsultationEndSyncFailed"), "error");
+          }
+        });
     }
   };
 
@@ -1544,11 +1624,11 @@ export default function DoctorConsultationThreadScreen() {
         </View>
       </View>
 
-      {pendingCall && !statusIsTerminal ? (
+      {pendingCall?.mode === "video" && !statusIsTerminal ? (
         <View style={[styles.pendingCall, { backgroundColor: colors.surfaceMuted }]}>
           <ActivityIndicator size="small" color={colors.primaryText} />
           <Text style={[styles.pendingCallLabel, { color: colors.textPrimary }]} accessibilityLiveRegion="polite">
-            {t(pendingCall.mode === "voice" ? "doctorConsultationRingingVoice" : "doctorConsultationRingingVideo")}
+            {t("doctorConsultationRingingVideo")}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -1813,16 +1893,15 @@ export default function DoctorConsultationThreadScreen() {
               const attachment = parseAttachment(content);
               const voice = parseVoice(content);
               const messageLink = !attachment && !voice && !removed
-                ? content.match(/https:\/\/[^\s<>"']+/)?.[0] ?? null
+                ? content.match(/https?:\/\/[^\s<>"']+/)?.[0] ?? null
                 : null;
-              const isCallInvitation = message.sender_type === "doctor" && messageLink !== null &&
-                /\/asinu-doctor-[\da-f]{24}\/?$/i.test(messageLink.split(/[?#]/, 1)[0]);
+              const invitationMode = message.sender_type === "doctor" && messageLink
+                ? consultationInvitationMode(messageLink) : null;
+              const isCallInvitation = invitationMode !== null && messageLink !== null;
               const messageText = isCallInvitation
                 ? content.replace(messageLink, "").trimEnd()
                 : content;
-              const isVoiceCallLink =
-                isCallInvitation &&
-                /(?:#|&)config\.startAudioOnly=true(?:&|$)/.test(messageLink ?? "");
+              const isVoiceCallLink = invitationMode === "voice";
               const timeStr = formatMessageTime(message.created_at);
 
               if (isSystemMessage(message)) {
@@ -2575,11 +2654,16 @@ export default function DoctorConsultationThreadScreen() {
               ]
         }
       />
-      {consultationCall && !statusIsTerminal ? (
+      {(consultationCall || pendingCall?.mode === "voice") && !statusIsTerminal ? (
         <ConsultationCallScreen
+          key={consultationCall?.voiceRoom?.id ?? "call"}
           call={consultationCall}
           doctorName={assignedDoctor?.name}
-          onClose={() => setConsultationCall(null)}
+          doctorAvatar={assignedDoctor?.avatar_url}
+          cancelling={cancellingCall}
+          onClose={endConsultationCall}
+          onBrowserHandoff={() => setConsultationCall(null)}
+          onPeerConnected={setConnectedCallId}
         />
       ) : null}
     </View>

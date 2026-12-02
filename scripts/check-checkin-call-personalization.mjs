@@ -62,6 +62,7 @@ function harness({
   fontScale = 1,
   multiplier = 1,
   localNarrators = new Map(),
+  loadSample = async (uri) => [{ localUri: uri }],
 } = {}) {
   const slots = [];
   let cursor = 0,
@@ -76,6 +77,7 @@ function harness({
     locations: 0,
     areas: [],
     toasts: [],
+    playback: [],
   };
   const memo = (fn, deps) => {
     const index = cursor++;
@@ -177,7 +179,7 @@ function harness({
       useSafeAreaInsets: () => ({ top: 59, bottom: 34 }),
     },
     'react-i18next': {
-      useTranslation: (namespace) => ({ t: translations[namespace] }),
+      useTranslation: (namespace) => ({ t: translations[namespace], i18n: { resolvedLanguage: language } }),
     },
     'expo-location': {
       Accuracy: { Low: 'low' },
@@ -200,6 +202,23 @@ function harness({
     '../../src/stores/toast.store': { showToast: (...args) => calls.toasts.push(args) },
     '../../src/features/auth/auth.store': { useAuthStore },
     '../../src/features/checkin-call/voice-preferences': preferences,
+    '../../src/features/checkin-call/narrator-preview': evaluate(
+      fs.readFileSync('src/features/checkin-call/narrator-preview.ts', 'utf8'),
+      {
+        'expo-asset': { Asset: { loadAsync: loadSample } },
+        './checkin-call.audio': evaluate(fs.readFileSync('src/features/checkin-call/checkin-call.audio.ts', 'utf8')),
+        '../../lib/audio': { Audio: {
+          setAudioModeAsync: async () => {},
+          Sound: { createAsync: async ({ uri }) => ({ sound: {
+            setOnPlaybackStatusUpdate(fn) { this.notify = fn; },
+            play() { calls.playback.push('play:' + uri); this.notify({ playing: true }); },
+            async pauseAsync() { calls.playback.push('pause:' + uri); },
+            async unloadAsync() {},
+          } }) },
+        } },
+        ...Object.fromEntries(fs.readdirSync('assets/sounds/narrator-preview').map(name => ['../../../assets/sounds/narrator-preview/' + name, name])),
+      }
+    ),
     '../../src/features/checkin-call/narrator-preference': evaluate(
       fs.readFileSync('src/features/checkin-call/narrator-preference.ts', 'utf8'),
       { '@react-native-async-storage/async-storage': {
@@ -319,7 +338,6 @@ await test('narrator starts at Tuấn Anh and saves the selected voice for the c
   const saved = new Map();
   const settings = harness({ localNarrators: saved });
   await settings.settle();
-  settings.render().find(node => node.props?.testID === 'voice-narrator-list').props.onPress();
   const radio = (label) => settings.render().find(node => node.props?.accessibilityRole === 'radio' && node.props.accessibilityLabel === label);
   assert.equal(radio('Tuấn Anh').props.accessibilityState.checked, true);
   radio('Anh Khôi').props.onPress();
@@ -335,12 +353,39 @@ await test('narrator starts at Tuấn Anh and saves the selected voice for the c
 });
 
 for (const language of ['vi', 'en']) {
+  await test(language + ': preview each narrator independently, stop or leave without changing the saved voice', async () => {
+    const saved = new Map();
+    const h = harness({ language, localNarrators: saved });
+    await h.settle();
+    const list = () => h.render().find(node => node.props.testID === 'voice-narrator-list');
+    const button = (action, name) => h.render().find(node => node.props.accessibilityLabel === h.t('personalization.' + action) + ', ' + name);
+    assert.equal(list().props.accessibilityState.expanded, true);
+    assert.deepEqual(h.render().filter(node => node.type === 'Button' && node.props.accessibilityLabel?.startsWith(h.t('personalization.preview') + ', ')).map(node => node.props.accessibilityLabel), ['Tuấn Anh', 'Anh Khôi', 'Ngọc Lan'].map(name => h.t('personalization.preview') + ', ' + name));
+    assert.deepEqual(h.calls.playback, []);
+    for (const [name, id] of [['Tuấn Anh', 'tuan-anh'], ['Anh Khôi', 'anh-khoi'], ['Ngọc Lan', 'ngoc-lan']]) {
+      button('preview', name).props.onPress();
+      await flush();
+      assert.equal(h.calls.playback.at(-1), 'play:' + language + '-' + id + '.mp3');
+      assert.ok(button('stopPreview', name));
+    }
+    assert.equal(h.calls.playback.filter(event => event.startsWith('pause:')).length, 2);
+    button('stopPreview', 'Ngọc Lan').props.onPress();
+    await flush();
+    assert.ok(button('preview', 'Ngọc Lan'));
+    button('preview', 'Anh Khôi').props.onPress();
+    await flush();
+    list().props.onPress();
+    await h.settle();
+    assert.equal(h.calls.playback.at(-1), 'pause:' + language + '-anh-khoi.mp3');
+    assert.equal(saved.size, 0);
+    h.unmount();
+  });
   await test(`${language}: action groups start collapsed without writes, permission prompts or a Save button`, async () => {
     const h = harness({ language }); await h.settle();
     const actions = h.render().filter(node => node.type === 'ActionTile');
     assert.deepEqual(actions.map(node => node.props.label), ['permissions', 'address', 'weather'].map(section => h.t(`personalization.sections.${section}`)));
     assert.ok(actions.every(node => node.props.expanded === false));
-    assert.equal(h.render().filter(node => node.type === 'Switch' || node.props.accessibilityRole === 'radio').length, 0);
+    assert.equal(h.render().filter(node => node.type === 'Switch').length, 0);
     for (const field of ['use_name', 'use_health', 'weather_enabled']) assert.equal(h.toggle(field).props.value, false);
     assert.equal(h.render().filter(node => node.type === 'Switch').length, 3);
     assert.equal(h.calls.permissions, 0); assert.equal(h.calls.locations, 0);
@@ -359,6 +404,18 @@ for (const language of ['vi', 'en']) {
     h.unmount();
   });
 }
+await test('a sample that finishes loading in the background never starts playing', async () => {
+  const pending = deferred();
+  const h = harness({ loadSample: () => pending.promise });
+  await h.settle();
+  h.render().find(node => node.props.accessibilityLabel === 'Nghe thử, Anh Khôi').props.onPress();
+  await flush();
+  h.appState('background');
+  pending.resolve([{ localUri: 'vi-anh-khoi.mp3' }]);
+  await flush();
+  assert.deepEqual(h.calls.playback, []);
+  h.unmount();
+});
 await test('hydration and login guards precede any preference request', () => {
   const cold = harness({ hydrated: false }); assert.equal(cold.render(true)[0].type, 'Spinner');
   const guest = harness({ token: null }); assert.equal(guest.render(true)[0].type, 'Redirect');

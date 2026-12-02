@@ -1,4 +1,13 @@
+import type { VoiceRoom } from "./useConsultationVoice";
+
 export type ConsultationCallMode = "voice" | "video";
+
+export function formatCallDuration(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = String(Math.floor(seconds / 60) % 60).padStart(2, "0");
+  const remainder = String(seconds % 60).padStart(2, "0");
+  return `${hours > 0 ? hours + ":" : ""}${minutes}:${remainder}`;
+}
 
 export function parseConsultationRoom(href: string) {
   try {
@@ -13,31 +22,71 @@ export function parseConsultationRoom(href: string) {
   }
 }
 
-export type ConsultationCall = NonNullable<ReturnType<typeof parseConsultationRoom>> & {
+type MeetingCall = NonNullable<ReturnType<typeof parseConsultationRoom>> & {
   mode: ConsultationCallMode;
+  requestId?: string;
+  voiceRoom?: undefined;
 };
 
-export function consultationBrowserUrl({ url, mode }: ConsultationCall) {
+export type ConsultationCall = MeetingCall | {
+  mode: "voice";
+  requestId?: string;
+  voiceRoom: VoiceRoom;
+};
+
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export const isVoiceRoomId = (value: unknown): value is string => typeof value === "string" && uuid.test(value);
+
+export function parseVoiceInvitation(href: string) {
+  try {
+    const url = new URL(href);
+    const roomName = url.searchParams.get("voice_call");
+    const path = url.pathname.split("/");
+    const local = url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if ((!local && url.protocol !== "https:") || url.username || url.password || url.hash ||
+      path.length !== 4 || !["vi", "en"].includes(path[1]) || path[2] !== "tasks" ||
+      !uuid.test(path[3]) || !isVoiceRoomId(roomName) || url.search !== `?voice_call=${roomName}`) return null;
+    return { url, roomName };
+  } catch {
+    return null;
+  }
+}
+
+export function consultationInvitationMode(href: string) {
+  if (parseVoiceInvitation(href)) return "voice";
+  const room = parseConsultationRoom(href);
+  if (!room || !/^asinu-doctor-[\da-f]{24}$/i.test(room.roomName)) return null;
+  return new URLSearchParams(room.url.hash.slice(1)).get("config.startAudioOnly") === "true"
+    ? "voice" : "video";
+}
+
+export function consultationBrowserUrl({ url, mode }: MeetingCall, roomTitle: string) {
   const options = new URLSearchParams(url.hash.slice(1));
   options.set("config.disableDeepLinking", "true");
+  options.set("config.localSubject", JSON.stringify(roomTitle));
   if (mode === "voice") {
     options.set("config.startAudioOnly", "true");
     options.set("config.startWithVideoMuted", "true");
+    options.set("config.prejoinConfig.enabled", "false");
   }
-  return `${url.href.split("#", 1)[0]}#${options.toString()}`;
+  // Jitsi reads JSON fragment values with decodeURIComponent, which keeps plus signs.
+  return `${url.href.split("#", 1)[0]}#${options.toString().replace(/\+/g, "%20")}`;
 }
 
-export function consultationCallHtml({ url, roomName, mode }: ConsultationCall, language: string) {
+export function consultationCallHtml({ url, roomName, mode }: MeetingCall, language: string, roomTitle: string) {
   const voiceOnly = mode === "voice";
   const options = JSON.stringify({
     roomName,
     jwt: url.searchParams.get("jwt") ?? undefined,
     lang: language,
+    userInfo: { displayName: language.startsWith("vi") ? "Người bệnh" : "Patient" },
     width: "100%",
     height: "100%",
     configOverwrite: {
+      localSubject: roomTitle,
       disableDeepLinking: true,
-      prejoinConfig: { enabled: true },
+      prejoinConfig: { enabled: !voiceOnly },
       startAudioOnly: voiceOnly,
       startWithVideoMuted: voiceOnly,
     },
@@ -61,6 +110,42 @@ export function consultationCallHtml({ url, roomName, mode }: ConsultationCall, 
         parentNode: document.querySelector("main"),
         onload: () => notify("loaded")
       });
+      let joined = false;
+      let connected = false;
+      const syncPeers = () => {
+        if (joined && !connected && api.getNumberOfParticipants() > 1) {
+          connected = true;
+          notify("connected");
+        }
+      };
+      api.addListener("videoConferenceJoined", () => {
+        joined = true;
+        notify("joined");
+        if (${voiceOnly}) api.isAudioMuted().then(muted => notify(muted ? "muted" : "unmuted")).catch(() => {});
+        syncPeers();
+      });
+      api.addListener("participantJoined", syncPeers);
+      api.addListener("participantLeft", () => {
+        if (!connected || api.getNumberOfParticipants() > 1) return;
+        connected = false;
+        if (${voiceOnly}) {
+          api.executeCommand("hangup");
+          notify("closed");
+        } else {
+          notify("peer-left");
+        }
+      });
+      if (${voiceOnly}) {
+        api.addListener("audioMuteStatusChanged", ({ muted }) => notify(muted ? "muted" : "unmuted"));
+        api.addListener("passwordRequired", () => notify("provider-ui"));
+        api.addListener("micError", () => notify("provider-ui"));
+        api.addListener("errorOccurred", event => {
+          const detail = event?.error ?? event;
+          if (detail?.name === "conference.connectionError.membersOnly") notify("provider-ui");
+          else if (detail?.isFatal) notify("error");
+        });
+        window.toggleConsultationMicrophone = () => api.executeCommand("toggleAudio");
+      }
       api.addListener("readyToClose", () => {
         api.dispose();
         notify("closed");

@@ -41,6 +41,8 @@ import {
   saveNarratorPreference,
   type NarratorId,
 } from '../../src/features/checkin-call/narrator-preference';
+import { createNarratorPreview } from '../../src/features/checkin-call/narrator-preview';
+import type { CallAudioState } from '../../src/features/checkin-call/checkin-call.audio';
 import { colors } from '../../src/styles';
 import { useThemeColors } from '../../src/hooks/useThemeColors';
 import {
@@ -72,7 +74,8 @@ export default function VoiceSettingsRoute() {
 export function VoiceSettings({ userId }: { userId: string }) {
   useThemeColors();
   const styles = createStyles();
-  const { t } = useTranslation('checkinCall');
+  const { t, i18n } = useTranslation('checkinCall');
+  const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'vi';
   const { t: tc } = useTranslation('common');
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -80,10 +83,26 @@ export function VoiceSettings({ userId }: { userId: string }) {
   const multiplier = useFontSizeStore((state) => state.multiplier);
   const actionColumns = width < 360 || fontScale * multiplier >= 1.2 ? 2 : 3;
   const actionWidth = (width - 40 - 12 * (actionColumns - 1)) / actionColumns;
-  const [section, setSection] = useState<PersonalizationSection | null>(null);
+  const [section, setSection] = useState<PersonalizationSection | null>('narrator');
   const [narrator, setNarrator] = useState<NarratorId | null>(null);
   const [savingNarrator, setSavingNarrator] = useState(false);
   const narratorWrite = useRef(false);
+  const [preview, setPreview] = useState<CallAudioState | null>(null);
+  const previewPlayer = useRef<ReturnType<typeof createNarratorPreview> | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (section !== 'narrator') return;
+    setPreview(null);
+    const player = createNarratorPreview(setPreview);
+    previewPlayer.current = player;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') void player.stop(true);
+    });
+    return () => {
+      subscription.remove();
+      previewPlayer.current = null;
+      player.dispose();
+    };
+  }, [section, language]));
   const [value, setValue] = useState<CheckinVoicePreferences | null>(null);
   const [failedChoice, setFailedChoice] =
     useState<CheckinVoicePreferences | null>(null);
@@ -413,30 +432,51 @@ export function VoiceSettings({ userId }: { userId: string }) {
           />
         </Pressable>
         {section === 'narrator' && (
-          <View style={styles.options} accessibilityRole="radiogroup">
-            {NARRATOR_OPTIONS.map((voice) => (
-              <Pressable
-                key={voice.id}
-                accessibilityRole="radio"
-                accessibilityLabel={voice.name}
-                accessibilityState={{ checked: narrator === voice.id, disabled: !narrator || savingNarrator }}
-                disabled={!narrator || savingNarrator}
-                style={[styles.option, narrator === voice.id && styles.selected]}
-                onPress={() => void selectNarrator(voice.id)}
-              >
-                <Ionicons
-                  name={narrator === voice.id ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
-                  color={colors.primaryDark}
-                />
-                <View style={styles.areaCopy}>
-                  <Text style={styles.optionText}>{voice.name}</Text>
-                  {voice.id === DEFAULT_NARRATOR && (
-                    <Text style={styles.copy}>{t('personalization.narratorDefault')}</Text>
-                  )}
+          <View style={styles.options}>
+            {NARRATOR_OPTIONS.map((voice) => {
+              const phase = preview?.prompt?.key === voice.id ? preview.phase : 'idle';
+              const playing = phase === 'playing' || phase === 'loading';
+              const label = t(playing ? 'personalization.stopPreview' : 'personalization.preview');
+              return (
+                <View key={voice.id} style={[styles.narratorOption, narrator === voice.id && styles.selected]}>
+                  <Pressable
+                    accessibilityRole="radio"
+                    accessibilityLabel={voice.name}
+                    accessibilityState={{ checked: narrator === voice.id, disabled: !narrator || savingNarrator }}
+                    disabled={!narrator || savingNarrator}
+                    style={styles.narratorChoice}
+                    onPress={() => void selectNarrator(voice.id)}
+                  >
+                    <Ionicons
+                      name={narrator === voice.id ? 'radio-button-on' : 'radio-button-off'}
+                      size={22}
+                      color={colors.primaryDark}
+                    />
+                    <View style={styles.narratorCopy}>
+                      <Text style={styles.narratorName}>{voice.name}</Text>
+                      {voice.id === DEFAULT_NARRATOR && (
+                        <Text style={styles.copy}>{t('personalization.narratorDefault')}</Text>
+                      )}
+                    </View>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={label + ', ' + voice.name}
+                    style={styles.previewButton}
+                    onPress={() => {
+                      if (playing) void previewPlayer.current?.stop(true);
+                      else void previewPlayer.current?.play({ key: voice.id, text: voice.name, language });
+                    }}
+                  >
+                    <Ionicons name={playing ? 'stop' : 'play'} size={16} color={colors.primaryText} accessible={false} />
+                    <Text style={styles.previewLabel}>{label}</Text>
+                  </Pressable>
                 </View>
-              </Pressable>
-            ))}
+              );
+            })}
+            {preview?.phase === 'error' && (
+              <Text accessibilityLiveRegion="polite" style={styles.error}>{t('personalization.previewError')}</Text>
+            )}
           </View>
         )}
         {!value && !error && <ActivityIndicator color={colors.primaryDark} />}
@@ -815,6 +855,28 @@ function createStyles() {
       borderWidth: 1,
       borderColor: colors.border,
     },
+    narratorOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      paddingHorizontal: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+    },
+    narratorChoice: {
+      flexGrow: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 52,
+      paddingVertical: 8,
+      paddingRight: 8,
+    },
+    narratorCopy: { flexShrink: 1, gap: 4 },
+    narratorName: { fontSize: 17, fontWeight: '600', color: colors.textPrimary },
+    previewButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 6 },
+    previewLabel: { fontSize: 16, fontWeight: '600', color: colors.primaryText },
     optionText: {
       flex: 1,
       minWidth: 0,

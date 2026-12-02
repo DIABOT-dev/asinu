@@ -15,6 +15,9 @@
     "screenTitle": "Voice settings",
     "narrator": "Reading voice",
     "narratorDefault": "Default",
+    "preview": "Preview",
+    "stopPreview": "Stop",
+    "previewError": "Couldn’t play the sample. Tap Preview to try again.",
     "narratorSaved": "Reading voice saved.",
     "narratorSaveError": "Could not save the reading voice. Please try again.",
     "sections": {
