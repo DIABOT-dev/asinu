@@ -926,8 +926,8 @@ await test("header calls wait for an answer, open accepted rooms, and preserve t
   tree = await h.settle();
   tree = await h.advanceTime(1000);
   let call = nodes(tree).find((node) => node.type === "ConsultationCall");
-  assert.equal(call.props.call.voiceRoom.id, roomId);
-  assert.equal(call.props.call.voiceRoom.tenantId, "clinic-demo");
+  assert.equal(call.props.call.directRoom.id, roomId);
+  assert.equal(call.props.call.directRoom.tenantId, "clinic-demo");
   assert.equal(call.props.call.mode, "voice");
   const acceptedRequest = call.props.call.requestId;
   assert.equal(acceptedRequest, posted[0].input.body.request_id);
@@ -940,7 +940,7 @@ await test("header calls wait for an answer, open accepted rooms, and preserve t
   h.status({ ...active, video_room: { provider: "jitsi", join_url: videoJoin } });
   callButton(tree, h.t("doctorConsultationVideoCall")).props.onPress();
   tree = await h.settle();
-  assert.ok(h.texts(tree).includes(h.t("doctorConsultationRingingVideo")));
+  assert.equal(nodes(tree).find((node) => node.type === "ConsultationCall")?.props.pendingMode, "video");
   tree = await h.advanceTime(1000);
   call = nodes(tree).find((node) => node.type === "ConsultationCall");
   assert.equal(call.props.call.url.href, videoJoin);
@@ -989,7 +989,7 @@ await test("declined and cancelled calls return the patient to chat without open
   let tree = await h.settle();
   callButton(tree, h.t("doctorConsultationVideoCall")).props.onPress();
   tree = await h.settle();
-  assert.ok(h.texts(tree).includes(h.t("doctorConsultationRingingVideo")));
+  assert.equal(nodes(tree).find((node) => node.type === "ConsultationCall")?.props.pendingMode, "video");
   h.callStatus("declined");
   tree = await h.advanceTime(1000);
   assert.equal(h.toasts.at(-1).message, h.t("doctorConsultationCallDeclined"));
@@ -1054,6 +1054,27 @@ await test("current invitations open an in-app call, stale invitations cannot re
   joinLinks[3].props.onPress();
   assert.deepEqual(h.openedUrls, [resourceUrl]);
   h.cleanup();
+});
+
+await test("video invitations and accepted requests join the authorized camera room inside the app", async () => {
+  const id = "e4caf221-1bda-4251-9cc6-066f69f1d23b";
+  const url = `https://doctor.fixture.invalid/vi/tasks/8fc83fb2-a56e-4f50-9175-8feac7a2710d?video_call=${id}`;
+  const active = { status: "in_progress", call_available: true, doctor: assignedDoctor,
+    video_room: { provider: "livekit", id, mode: "video", join_url: url } };
+  assert.equal(consultationCall.consultationInvitationMode(url), "video");
+  const h = harness("vi", active);
+  try {
+    let tree = await h.settle();
+    callButton(tree, h.t("doctorConsultationVideoCall")).props.onPress();
+    tree = await h.settle();
+    assert.equal(h.calls.find(({ input }) => input?.body?.action === "request").input.body.direct_video, true);
+    h.callStatus("accepted");
+    tree = await h.advanceTime(1000);
+    const call = nodes(tree).find((node) => node.type === "ConsultationCall").props.call;
+    assert.equal(call.directRoom.id, id);
+    assert.equal(call.directRoom.mode, "video");
+    assert.deepEqual(h.openedUrls, []);
+  } finally { h.cleanup(); }
 });
 
 await test("specialist typing shows the assigned avatar before the label and stops on the specialist stop signal", async () => {
@@ -1162,8 +1183,8 @@ await test("closing a direct voice call while the phone opens its microphone rel
     async connect() {}
     async disconnect() {}
   }
-  const { useConsultationVoice } = evaluate("src/features/doctor-consultation/useConsultationVoice.ts", {
-    react: runtime,
+  const { useConsultationMedia } = evaluate("src/features/doctor-consultation/useConsultationMedia.ts", {
+    react: { ...runtime, useCallback: (callback) => callback },
     "react-native": { Platform: { OS: "ios" } },
     "@livekit/react-native": {
       AndroidAudioTypePresets: { communication: {} },
@@ -1177,7 +1198,7 @@ await test("closing a direct voice call while the phone opens its microphone rel
     "../../lib/appEnv": { isExpertConsultationEnabled: true },
   });
   const voice = { id: "fixture-room", taskId: "task", tenantId: "clinic" };
-  runtime.render(() => useConsultationVoice(voice, 0, () => assert.fail(), () => assert.fail()));
+  runtime.render(() => useConsultationMedia(voice, 0, () => assert.fail(), () => assert.fail()));
   await tick();
   assert.ok(room);
   assert.equal(started, 1);
@@ -1214,7 +1235,8 @@ await test("an older development client can open a consultation call in the brow
     "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
     "../../stores/toast.store": { showToast: () => assert.fail("Opening the browser should succeed") },
     "./consultation-call": consultationCall,
-    "./useConsultationVoice": { useConsultationVoice: () => ({}) },
+    "./CallCamera": { CallCamera: "CallCamera" },
+    "./useConsultationMedia": { useConsultationMedia: () => ({}) },
   });
   const call = {
     ...consultationCall.parseConsultationRoom("https://meet.fixture.invalid/asinu-room"),

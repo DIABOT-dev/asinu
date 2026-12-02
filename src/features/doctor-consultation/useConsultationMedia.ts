@@ -1,12 +1,14 @@
 import { AudioSession, AndroidAudioTypePresets } from "@livekit/react-native";
 import { requestRecordingPermissionsAsync } from "expo-audio";
 import { ConnectionState, createLocalAudioTrack, DisconnectReason, Room, RoomEvent, Track, type LocalAudioTrack, type RemoteTrack } from "livekit-client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { apiClient } from "../../lib/apiClient";
 import { isExpertConsultationEnabled } from "../../lib/appEnv";
 
-export type VoiceRoom = { id: string; taskId: string; tenantId: string };
+import type { CameraReference } from "./CallCamera";
+
+export type DirectCallRoom = { id: string; taskId: string; tenantId: string; mode?: "voice" | "video" };
 
 type Phase = "connecting" | "waiting" | "connected" | "failed" | "mic-denied";
 let audioQueue = Promise.resolve();
@@ -16,8 +18,8 @@ function queueNativeAudio(operation: () => Promise<void>) {
   return next;
 }
 
-export function useConsultationVoice(
-  voice: VoiceRoom | undefined,
+export function useConsultationMedia(
+  voice: DirectCallRoom | undefined,
   attempt: number,
   onConnected: () => void,
   onEnded: () => void,
@@ -28,6 +30,31 @@ export function useConsultationVoice(
   const [phase, setPhase] = useState<Phase>("connecting");
   const [muted, setMuted] = useState<boolean | null>(null);
   const [needsPlayback, setNeedsPlayback] = useState(false);
+  const [localCamera, setLocalCamera] = useState<CameraReference>();
+  const [remoteCamera, setRemoteCamera] = useState<CameraReference>();
+  const [cameraBusy, setCameraBusy] = useState(false);
+  const [cameraError, setCameraError] = useState(false);
+
+  const changeCamera = useCallback(async (room: Room, enabled: boolean) => {
+    setCameraBusy(true);
+    setCameraError(false);
+    try {
+      if (enabled && Platform.OS !== "web") {
+        const { Camera } = await import("expo-camera");
+        const permission = await Camera.requestCameraPermissionsAsync();
+        if (!permission.granted) throw new Error("Camera permission denied");
+      }
+      if (room !== current.current) return;
+      const participant = room.localParticipant;
+      const publication = await participant.setCameraEnabled(enabled, { facingMode: "user" });
+      if (room !== current.current) { publication?.track?.stop(); return; }
+      setLocalCamera(enabled && publication ? { participant, publication, source: Track.Source.Camera } : undefined);
+    } catch {
+      if (room === current.current) setCameraError(true);
+    } finally {
+      if (room === current.current) setCameraBusy(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isExpertConsultationEnabled) return;
@@ -42,6 +69,7 @@ export function useConsultationVoice(
     let localReady = false;
     let failed = false;
     const disconnect = () => {
+      if (current.current === room) current.current = null;
       microphone?.stop();
       for (const [track, element] of audioElements) {
         track.detach(element);
@@ -61,7 +89,19 @@ export function useConsultationVoice(
         callbacks.current.onConnected();
       } else setPhase("waiting");
     };
+    const syncVideo = () => {
+      if (voice.mode !== "video" || disposed) return;
+      const participant = room.remoteParticipants.get("doctor");
+      const publication = participant?.getTrackPublication(Track.Source.Camera);
+      setRemoteCamera(participant && publication?.videoTrack && !publication.isMuted
+        ? { participant, publication, source: Track.Source.Camera } : undefined);
+    };
     room.on(RoomEvent.ParticipantConnected, syncPeer)
+      .on(RoomEvent.TrackSubscribed, syncVideo)
+      .on(RoomEvent.TrackUnsubscribed, syncVideo)
+      .on(RoomEvent.TrackMuted, syncVideo)
+      .on(RoomEvent.TrackUnmuted, syncVideo)
+      .on(RoomEvent.ParticipantDisconnected, syncVideo)
       .on(RoomEvent.ParticipantDisconnected, (participant) => {
         if (participant.identity !== "doctor") return;
         void Promise.resolve().then(() => {
@@ -101,7 +141,11 @@ export function useConsultationVoice(
     setMuted(null);
     setNeedsPlayback(false);
     setPhase("connecting");
-    async function join(call: VoiceRoom) {
+    setLocalCamera(undefined);
+    setRemoteCamera(undefined);
+    setCameraBusy(false);
+    setCameraError(false);
+    async function join(call: DirectCallRoom) {
       let micDenied = false;
       try {
         if (Platform.OS !== "web") {
@@ -119,8 +163,8 @@ export function useConsultationVoice(
             if (disposed) return;
             audioStarted = true;
             await AudioSession.configureAudio({
-              ios: { defaultOutput: "earpiece" },
-              android: { audioTypeOptions: AndroidAudioTypePresets.communication, preferredOutputList: ["bluetooth", "headset", "earpiece", "speaker"] },
+              ios: { defaultOutput: call.mode === "video" ? "speaker" : "earpiece" },
+              android: { audioTypeOptions: AndroidAudioTypePresets.communication, preferredOutputList: call.mode === "video" ? ["bluetooth", "headset", "speaker", "earpiece"] : ["bluetooth", "headset", "earpiece", "speaker"] },
             });
             await AudioSession.startAudioSession();
           });
@@ -135,6 +179,7 @@ export function useConsultationVoice(
         localReady = true;
         setMuted(false);
         syncPeer();
+        if (call.mode === "video") void changeCamera(room, true);
       } catch (error) {
         if (disposed) return;
         failed = true;
@@ -151,7 +196,7 @@ export function useConsultationVoice(
       room.removeAllListeners();
       disconnect();
     };
-  }, [voice, attempt]);
+  }, [voice, attempt, changeCamera]);
 
   async function toggleMicrophone() {
     const room = current.current;
@@ -166,5 +211,9 @@ export function useConsultationVoice(
     await room.startAudio();
     if (current.current === room) setNeedsPlayback(!room.canPlaybackAudio);
   }
-  return { phase, muted, needsPlayback, toggleMicrophone, resumePlayback };
+  function toggleCamera() {
+    const room = current.current;
+    if (room && voice?.mode === "video" && !cameraBusy) void changeCamera(room, !room.localParticipant.isCameraEnabled);
+  }
+  return { phase, muted, needsPlayback, toggleMicrophone, resumePlayback, localCamera, remoteCamera, cameraBusy, cameraError, toggleCamera };
 }

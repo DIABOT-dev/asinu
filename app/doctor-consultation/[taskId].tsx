@@ -7,8 +7,8 @@ import {
   consultationBrowserUrl,
   consultationInvitationMode,
   parseConsultationRoom,
-  parseVoiceInvitation,
-  isVoiceRoomId,
+  parseDirectCallInvitation,
+  isDirectCallRoomId,
   type ConsultationCall,
   type ConsultationCallMode,
 } from "../../src/features/doctor-consultation/consultation-call";
@@ -144,7 +144,7 @@ const parseVoice = (content: string | null): VoiceMessage | null => {
 import { Audio } from "@/lib/audio";
 
 type PatientCallRoom =
-  | { provider: "livekit"; id: string; join_url?: string }
+  | { provider: "livekit"; mode?: ConsultationCallMode; id: string; join_url?: string }
   | { provider: "jitsi"; join_url: string };
 
 type ThreadResponse = {
@@ -213,7 +213,7 @@ const requestConsultationCall = async (
 ) => {
   const response = await apiClient<{ ok: boolean; data: CallRequestResponse }>(
     `/api/doctor/tasks/${encodeURIComponent(taskId)}/call-requests`,
-    { method: "POST", body: { tenant_id: tenantId, request_id: requestId, ...action } },
+    { method: "POST", body: { tenant_id: tenantId, request_id: requestId, ...action, ...(action.action === "request" && action.mode === "video" && { direct_video: true }) } },
   );
   return response.data;
 };
@@ -1247,16 +1247,16 @@ export default function DoctorConsultationThreadScreen() {
     invitation?: string,
   ) => {
     if (videoRoom?.provider === "livekit") {
-      if (!taskId || mode !== "voice" || !isVoiceRoomId(videoRoom.id)) {
+      if (!taskId || mode !== (videoRoom.mode ?? "voice") || !isDirectCallRoomId(videoRoom.id)) {
         showToast(t("doctorConsultationCallError"), "error");
         return;
       }
-      if (invitation && (invitation !== videoRoom.join_url || parseVoiceInvitation(invitation)?.roomName !== videoRoom.id)) {
+      if (invitation && (invitation !== videoRoom.join_url || parseDirectCallInvitation(invitation)?.roomName !== videoRoom.id)) {
         showToast(t("doctorConsultationInvitationExpired"), "info");
         return;
       }
       composerInputRef.current?.blur();
-      setConsultationCall({ mode, requestId, voiceRoom: { id: videoRoom.id, taskId, tenantId: activeTenantId } });
+      setConsultationCall({ mode, requestId, directRoom: { id: videoRoom.id, taskId, tenantId: activeTenantId, mode } });
       return;
     }
     const room = videoRoom?.provider === "jitsi" && parseConsultationRoom(videoRoom.join_url);
@@ -1286,9 +1286,9 @@ export default function DoctorConsultationThreadScreen() {
   };
 
   // Until the other participant joins, the media SDK cannot report that they hung up.
-  const invitedRoomId = !consultationCall?.requestId ? consultationCall?.voiceRoom?.id : undefined;
-  const voiceCallId = consultationCall?.mode === "voice" ? consultationCall.requestId ?? invitedRoomId : undefined;
-  const connectingCallId = voiceCallId !== connectedCallId ? voiceCallId : undefined;
+  const invitedRoomId = !consultationCall?.requestId ? consultationCall?.directRoom?.id : undefined;
+  const mediaCallId = consultationCall && (consultationCall.directRoom || consultationCall.mode === "voice") ? consultationCall.requestId ?? invitedRoomId : undefined;
+  const connectingCallId = mediaCallId !== connectedCallId ? mediaCallId : undefined;
   useEffect(() => {
     const requestId = pendingCall?.request_id ?? connectingCallId;
     if (!taskId || !requestId || !focused || statusIsTerminal || cancellingCall) return;
@@ -1422,12 +1422,12 @@ export default function DoctorConsultationThreadScreen() {
       return;
     }
     setConsultationCall(null);
-    if (taskId && consultationCall?.mode === "voice" && (consultationCall.requestId || consultationCall.voiceRoom)) {
+    if (taskId && consultationCall && (consultationCall.directRoom || consultationCall.mode === "voice") && (consultationCall.requestId || consultationCall.directRoom)) {
       const token = tokenStore.getToken();
       const ended = consultationCall.requestId
         ? requestConsultationCall(taskId, activeTenantId, consultationCall.requestId, { action: "cancel" })
         : apiClient(`/api/doctor/tasks/${encodeURIComponent(taskId)}/call-requests`, {
-            method: "POST", body: { tenant_id: activeTenantId, action: "end-room", room_id: consultationCall.voiceRoom!.id },
+            method: "POST", body: { tenant_id: activeTenantId, action: "end-room", room_id: consultationCall.directRoom!.id },
           });
       void ended
         .catch((error) => {
@@ -1623,24 +1623,6 @@ export default function DoctorConsultationThreadScreen() {
           ))}
         </View>
       </View>
-
-      {pendingCall?.mode === "video" && !statusIsTerminal ? (
-        <View style={[styles.pendingCall, { backgroundColor: colors.surfaceMuted }]}>
-          <ActivityIndicator size="small" color={colors.primaryText} />
-          <Text style={[styles.pendingCallLabel, { color: colors.textPrimary }]} accessibilityLiveRegion="polite">
-            {t("doctorConsultationRingingVideo")}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: cancellingCall, busy: cancellingCall }}
-            disabled={cancellingCall}
-            onPress={() => void cancelCall()}
-            style={styles.pendingCallCancel}
-          >
-            <Text style={{ color: colors.danger }}>{t("common:cancel")}</Text>
-          </Pressable>
-        </View>
-      ) : null}
 
       {currentStatus === "completed" && (
         <Pressable
@@ -2654,10 +2636,11 @@ export default function DoctorConsultationThreadScreen() {
               ]
         }
       />
-      {(consultationCall || pendingCall?.mode === "voice") && !statusIsTerminal ? (
+      {(consultationCall || pendingCall) && !statusIsTerminal ? (
         <ConsultationCallScreen
-          key={consultationCall?.voiceRoom?.id ?? "call"}
+          key={consultationCall?.directRoom?.id ?? "call"}
           call={consultationCall}
+          pendingMode={pendingCall?.mode}
           doctorName={assignedDoctor?.name}
           doctorAvatar={assignedDoctor?.avatar_url}
           cancelling={cancellingCall}
@@ -2672,9 +2655,6 @@ export default function DoctorConsultationThreadScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  pendingCall: { alignItems: "center", flexDirection: "row", gap: 10, paddingHorizontal: 16 },
-  pendingCallLabel: { flex: 1 },
-  pendingCallCancel: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   headerBar: {
     alignItems: "center",
     borderBottomWidth: StyleSheet.hairlineWidth,

@@ -1,4 +1,4 @@
-import type { VoiceRoom } from "./useConsultationVoice";
+import type { DirectCallRoom } from "./useConsultationMedia";
 
 export type ConsultationCallMode = "voice" | "video";
 
@@ -25,36 +25,38 @@ export function parseConsultationRoom(href: string) {
 type MeetingCall = NonNullable<ReturnType<typeof parseConsultationRoom>> & {
   mode: ConsultationCallMode;
   requestId?: string;
-  voiceRoom?: undefined;
+  directRoom?: undefined;
 };
 
 export type ConsultationCall = MeetingCall | {
-  mode: "voice";
+  mode: ConsultationCallMode;
   requestId?: string;
-  voiceRoom: VoiceRoom;
+  directRoom: DirectCallRoom;
 };
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export const isVoiceRoomId = (value: unknown): value is string => typeof value === "string" && uuid.test(value);
+export const isDirectCallRoomId = (value: unknown): value is string => typeof value === "string" && uuid.test(value);
 
-export function parseVoiceInvitation(href: string) {
+export function parseDirectCallInvitation(href: string) {
   try {
     const url = new URL(href);
-    const roomName = url.searchParams.get("voice_call");
+    const key = url.searchParams.has("video_call") ? "video_call" : "voice_call";
+    const roomName = url.searchParams.get(key);
     const path = url.pathname.split("/");
     const local = url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     if ((!local && url.protocol !== "https:") || url.username || url.password || url.hash ||
       path.length !== 4 || !["vi", "en"].includes(path[1]) || path[2] !== "tasks" ||
-      !uuid.test(path[3]) || !isVoiceRoomId(roomName) || url.search !== `?voice_call=${roomName}`) return null;
-    return { url, roomName };
+      !uuid.test(path[3]) || !isDirectCallRoomId(roomName) || url.search !== `?${key}=${roomName}`) return null;
+    return { url, roomName, mode: key === "video_call" ? "video" as const : "voice" as const };
   } catch {
     return null;
   }
 }
 
 export function consultationInvitationMode(href: string) {
-  if (parseVoiceInvitation(href)) return "voice";
+  const direct = parseDirectCallInvitation(href);
+  if (direct) return direct.mode;
   const room = parseConsultationRoom(href);
   if (!room || !/^asinu-doctor-[\da-f]{24}$/i.test(room.roomName)) return null;
   return new URLSearchParams(room.url.hash.slice(1)).get("config.startAudioOnly") === "true"

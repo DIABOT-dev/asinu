@@ -16,10 +16,12 @@ import {
   type ConsultationCall,
 } from "./consultation-call";
 
-import { useConsultationVoice } from "./useConsultationVoice";
+import { useConsultationMedia } from "./useConsultationMedia";
+import { CallCamera } from "./CallCamera";
 
 type Props = {
   call: ConsultationCall | null;
+  pendingMode?: "voice" | "video";
   doctorName?: string;
   doctorAvatar?: string | null;
   cancelling?: boolean;
@@ -51,7 +53,7 @@ function OutgoingRingback() {
   return null;
 }
 
-export function ConsultationCallScreen({ call, doctorName, doctorAvatar, cancelling, onClose, onBrowserHandoff, onPeerConnected }: Props) {
+export function ConsultationCallScreen({ call, pendingMode, doctorName, doctorAvatar, cancelling, onClose, onBrowserHandoff, onPeerConnected }: Props) {
   const { t, i18n } = useTranslation("home");
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -68,7 +70,7 @@ export function ConsultationCallScreen({ call, doctorName, doctorAvatar, cancell
   const [seconds, setSeconds] = useState(0);
   const language = i18n.resolvedLanguage ?? i18n.language;
   const roomTitle = t("doctorConsultationRoomTitle");
-  const direct = call?.voiceRoom;
+  const direct = call?.directRoom;
   const source = useMemo(() => call && !direct ? ({
     html: consultationCallHtml(call, language, roomTitle),
     baseUrl: call.url.origin + "/",
@@ -96,7 +98,7 @@ export function ConsultationCallScreen({ call, doctorName, doctorAvatar, cancell
     if (closingTimer.current) clearTimeout(closingTimer.current);
     onClose();
   };
-  const audio = useConsultationVoice(direct, attempt, () => {
+  const audio = useConsultationMedia(direct, attempt, () => {
     setConnectedAt((previous) => previous ?? Date.now());
     const id = call?.requestId ?? direct?.id;
     if (id) onPeerConnected?.(id);
@@ -133,7 +135,7 @@ export function ConsultationCallScreen({ call, doctorName, doctorAvatar, cancell
   };
 
   const openInBrowser = async () => {
-    if (!call || call.voiceRoom) return;
+    if (!call || call.directRoom) return;
     try {
       await Linking.openURL(consultationBrowserUrl(call, roomTitle));
       (onBrowserHandoff ?? onClose)();
@@ -142,10 +144,11 @@ export function ConsultationCallScreen({ call, doctorName, doctorAvatar, cancell
     }
   };
 
-  const voice = !call || call.mode === "voice";
+  const voice = (call?.mode ?? pendingMode ?? "voice") === "voice";
+  const videoStage = !!direct && !voice;
   const title = t(voice ? "doctorConsultationVoiceCall" : "doctorConsultationVideoCall");
   const endLabel = t(call ? "doctorConsultationEndCall" : "common:cancel");
-  const showVoiceFace = voice && (direct || !call || (EmbeddedWebView && status !== "failed" && !showProvider));
+  const showVoiceFace = !!direct || !call || (voice && EmbeddedWebView && status !== "failed" && !showProvider);
   const duration = formatCallDuration(seconds);
   const directFailed = direct && (audio.phase === "mic-denied" || audio.phase === "failed");
   const displayMuted = direct ? audio.muted : muted;
@@ -153,7 +156,7 @@ export function ConsultationCallScreen({ call, doctorName, doctorAvatar, cancell
     ? t(audio.phase === "mic-denied" ? "doctorConsultationMicPermission" : "doctorConsultationCallError")
     : direct && audio.phase === "connecting" ? t("doctorConsultationVoiceConnecting")
     : direct && audio.phase === "waiting" ? t("doctorConsultationVoiceWaiting")
-    : !call ? t("doctorConsultationRingingVoice")
+    : !call ? t(voice ? "doctorConsultationRingingVoice" : "doctorConsultationRingingVideo")
     : connectedAt === null ? t("doctorConsultationVoiceConnecting") : duration;
 
   return (
@@ -245,19 +248,31 @@ export function ConsultationCallScreen({ call, doctorName, doctorAvatar, cancell
         )}
         {showVoiceFace ? (
           <View style={[styles.voiceFace, { backgroundColor: colors.background, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 }]}>
-            <View style={styles.identity}>
+            {videoStage && <View style={styles.videoHeader}>
+              <Text numberOfLines={1} style={[styles.title, { color: colors.textPrimary }]}>{doctorName || t("doctorConsultationDoctor")}</Text>
+              <Text style={[styles.voiceStatus, { color: colors.textSecondary }]}>{voiceStatus}</Text>
+            </View>}
+            <View style={[styles.identity, videoStage && styles.videoStage, videoStage && { backgroundColor: colors.surfaceMuted }]}>
+              {videoStage && audio.remoteCamera && !directFailed ? <CallCamera camera={audio.remoteCamera} /> : <>
               <View style={[styles.avatar, { backgroundColor: colors.primaryLight }]}>
                 <Ionicons name="person" size={52} color={colors.primaryText} />
                 {doctorAvatar ? <Image source={{ uri: doctorAvatar }} style={styles.avatarImage} /> : null}
               </View>
-              <Text numberOfLines={2} style={[styles.name, { color: colors.textPrimary }]}>{doctorName || t("doctorConsultationDoctor")}</Text>
-              <Text style={[styles.voiceStatus, { color: colors.textSecondary }]}>{voiceStatus}</Text>
+              {!videoStage && <Text numberOfLines={2} style={[styles.name, { color: colors.textPrimary }]}>{doctorName || t("doctorConsultationDoctor")}</Text>}
+              {!videoStage && <Text style={[styles.voiceStatus, { color: colors.textSecondary }]}>{voiceStatus}</Text>}
+              </>}
+              {videoStage && audio.localCamera && !directFailed && <View style={styles.selfVideo}>
+                <CallCamera camera={audio.localCamera} local />
+              </View>}
               {!direct && call && status === "ready" && !joined ? (
                 <Pressable accessibilityRole="button" onPress={() => setShowProvider(true)} style={styles.action}>
                   <Text style={{ color: colors.primaryText }}>{t("doctorConsultationConnectionOptions")}</Text>
                 </Pressable>
               ) : null}
             </View>
+            {videoStage && audio.cameraError && !directFailed && <Text accessibilityLiveRegion="polite" style={[styles.cameraNotice, { color: colors.textSecondary }]}>
+              {t("doctorConsultationCameraUnavailable")}
+            </Text>}
             <View style={styles.controls}>
               {directFailed && <Pressable accessibilityRole="button" style={styles.action} onPress={() => setAttempt(value => value + 1)}>
                 <Text style={{ color: colors.primaryText }}>{t("common:retry")}</Text>
@@ -278,6 +293,15 @@ export function ConsultationCallScreen({ call, doctorName, doctorAvatar, cancell
                   <Text style={{ color: colors.textPrimary }}>{t(displayMuted ? "doctorConsultationUnmute" : "doctorConsultationMute")}</Text>
                 </Pressable>
               ) : null}
+              {videoStage && (audio.phase === "waiting" || audio.phase === "connected") && (
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: audio.cameraBusy }}
+                  disabled={audio.cameraBusy} style={styles.control} onPress={audio.toggleCamera}>
+                  <View style={[styles.controlCircle, { backgroundColor: audio.localCamera ? colors.surfaceMuted : colors.primaryLight }]}>
+                    <Ionicons name={audio.localCamera ? "videocam" : "videocam-off"} size={26} color={colors.textPrimary} />
+                  </View>
+                  <Text style={{ color: colors.textPrimary }}>{t(audio.localCamera ? "doctorConsultationCameraOff" : "doctorConsultationCameraOn")}</Text>
+                </Pressable>
+              )}
               <Pressable accessibilityRole="button" accessibilityLabel={endLabel} disabled={cancelling}
                 accessibilityState={{ disabled: !!cancelling }} style={styles.control} onPress={endCall}>
                 <View style={[styles.controlCircle, { backgroundColor: colors.danger }]}>
@@ -317,11 +341,15 @@ const styles = StyleSheet.create({
   room: { flex: 1 },
   voiceFace: { ...StyleSheet.absoluteFill, paddingHorizontal: 24 },
   identity: { flex: 1, justifyContent: "center", alignItems: "center", gap: 10 },
+  videoHeader: { alignItems: "center", gap: 4, marginBottom: 12 },
+  videoStage: { overflow: "hidden", borderRadius: 16, marginBottom: 18 },
+  selfVideo: { position: "absolute", right: 10, bottom: 10, width: "26%", maxWidth: 130, aspectRatio: 0.75, overflow: "hidden", borderRadius: 10 },
+  cameraNotice: { textAlign: "center", marginBottom: 10 },
   avatar: { width: 104, height: 104, borderRadius: 52, overflow: "hidden", alignItems: "center", justifyContent: "center", marginBottom: 12 },
   avatarImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
   name: { fontSize: 28, fontWeight: "700", textAlign: "center" },
   voiceStatus: { fontSize: 17, fontVariant: ["tabular-nums"], textAlign: "center" },
-  controls: { flexDirection: "row", gap: 32, alignItems: "flex-start", justifyContent: "center" },
+  controls: { flexDirection: "row", flexWrap: "wrap", gap: 20, alignItems: "flex-start", justifyContent: "center" },
   control: { alignItems: "center", gap: 9 },
   controlCircle: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center" },
   center: { alignItems: "center", flex: 1, gap: 12, justifyContent: "center", padding: 24 },
