@@ -4,6 +4,7 @@ import { ConnectionState, createLocalAudioTrack, DisconnectReason, Room, RoomEve
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { apiClient } from "../../lib/apiClient";
+import { isExpertConsultationEnabled } from "../../lib/appEnv";
 
 export type VoiceRoom = { id: string; taskId: string; tenantId: string };
 
@@ -29,6 +30,7 @@ export function useConsultationVoice(
   const [needsPlayback, setNeedsPlayback] = useState(false);
 
   useEffect(() => {
+    if (!isExpertConsultationEnabled) return;
     if (!voice) return;
     const room = new Room();
     current.current = room;

@@ -1174,6 +1174,7 @@ await test("closing a direct voice call while the phone opens its microphone rel
     "livekit-client": { Room: TestRoom, RoomEvent: {}, Track: { Source: { Microphone: "microphone" } },
       createLocalAudioTrack: () => new Promise(resolve => { releaseMicrophone = resolve; }) },
     "../../lib/apiClient": { apiClient: async () => ({ data: { url: "ws://localhost", token: "fixture" } }) },
+    "../../lib/appEnv": { isExpertConsultationEnabled: true },
   });
   const voice = { id: "fixture-room", taskId: "task", tenantId: "clinic" };
   runtime.render(() => useConsultationVoice(voice, 0, () => assert.fail(), () => assert.fail()));
