@@ -1372,7 +1372,7 @@ await test('an idle sibling microphone cannot unlock Continue while another meas
   assert.equal(consent.length, 1);
 });
 for (const language of ['vi', 'en']) {
-  await test(`${language}: a custom combined answer replaces radio selections and clearly scopes whole-question uncertainty`, async () => {
+  await test(`${language}: a custom combined answer supplements the selected replies and scopes whole-question uncertainty`, async () => {
     const runtime = hooks(), tr = translations(language), sent = [];
     const component = evaluate(`${extract('TriageScreen')}\nmodule.exports=TriageScreen;`, {
       ...native, ...runtime, ...tr, ...triageOptionDisplay, ...triageSelection,
@@ -1396,20 +1396,17 @@ for (const language of ['vi', 'en']) {
     assert.equal(confirm().props.disabled, false);
     assert.ok(nodes(confirm()).some(n => n.type === 'Text' && n.props.children === tr.t('checkinLocationContinue')), 'Combined sections do not display a misleading answer count');
     nodes(tree).find(n => n.props?.testID === 'checkin-answer-alternative').props.onPress(); tree = await render();
-    assert.equal(choice('Yesterday').props.accessibilityState.checked, false);
-    assert.equal(choice('Same').props.accessibilityState.checked, false);
-    let input = nodes(tree).find(n => n.type === 'VoiceAnswerInput');
+    assert.equal(choice('Yesterday').props.accessibilityState.checked, true);
+    assert.equal(choice('Same').props.accessibilityState.checked, true);
+    const input = nodes(tree).find(n => n.type === 'VoiceAnswerInput');
     assert.equal(input.props.placeholder, tr.t('checkinTimelineAnswerPlaceholder'));
-    assert.equal(confirm().props.disabled, true);
+    assert.equal(confirm().props.disabled, false);
     input.props.onChangeText('A specific account of each symptom'); tree = await render();
     choice('Better').props.onPress(); tree = await render();
-    assert.equal(nodes(tree).find(n => n.type === 'VoiceAnswerInput'), undefined);
-    assert.equal(confirm().props.disabled, true, 'Returning to choices requires the missing onset again');
-    nodes(tree).find(n => n.props?.testID === 'checkin-answer-alternative').props.onPress(); tree = await render();
-    input = nodes(tree).find(n => n.type === 'VoiceAnswerInput'); assert.equal(input.props.value, '');
-    input.props.onChangeText('Headache yesterday, numbness today'); tree = await render();
+    assert.equal(choice('Same').props.accessibilityState.checked, false);
+    assert.equal(nodes(tree).find(n => n.type === 'VoiceAnswerInput').props.value, 'A specific account of each symptom');
     confirm().props.onPress(); await tick();
-    assert.deepEqual(sent, ['Headache yesterday, numbness today']);
+    assert.deepEqual(sent, ['Yesterday, Better, A specific account of each symptom']);
   });
   await test(`${language}: BP and glucose editors expand in their own sections, forgotten readings never submit stale values`, async () => {
     const runtime = hooks(), tr = translations(language), sent = [];

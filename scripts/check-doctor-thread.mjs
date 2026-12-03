@@ -26,6 +26,7 @@ function evaluate(file, imports = {}, globals = {}) {
   return module.exports;
 }
 const theme = evaluate("src/styles/theme.ts");
+const appFlags = evaluate("src/lib/appEnv.ts", {}, { process: { env: {} } });
 const consultationCall = evaluate("src/features/doctor-consultation/consultation-call.ts");
 const nodes = (tree) =>
   !tree || typeof tree !== "object"
@@ -190,6 +191,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
         runNativePermission: (run) => run(),
       },
       "../../src/features/doctor-consultation/ConsultationCallScreen": { ConsultationCallScreen: "ConsultationCall" },
+      "../../src/features/doctor-consultation/ConsultationPhotoViewer": { ConsultationPhotoViewer: "PhotoViewer" },
       "../../src/features/doctor-consultation/consultation-call": consultationCall,
       "@expo/vector-icons": { Ionicons: "Icon" },
       "expo-file-system": { File: media.File, Paths: { cache: "file:///cache" } },
@@ -246,6 +248,9 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       "../../src/lib/apiClient": {
         apiClient,
         getApiErrorMessage: (_error, translate, key) => translate(key),
+      },
+      "../../src/lib/appEnv": {
+        isPatientConsultationCallControlsEnabled: media.patientCallControls ?? appFlags.isPatientConsultationCallControlsEnabled,
       },
       "../../src/lib/env": {
         env: {
@@ -408,6 +413,99 @@ async function test(name, run) {
   checks++;
   console.log(`PASS ${name}`);
 }
+
+await test("chat opens private photos in the app and plays voice with progress and pause", async () => {
+  const photoUri = "https://media.fixture.invalid/photo.jpg";
+  const voiceUri = "https://media.fixture.invalid/voice.mp3";
+  const events = [];
+  let updatePlayback;
+  const h = harness("vi", { status: "in_progress" }, {
+    audio: {
+      setAudioModeAsync: async (mode) => events.push(mode),
+      Sound: { createAsync: async ({ uri }) => {
+        assert.equal(uri, voiceUri);
+        return { sound: {
+          setOnPlaybackStatusUpdate: (listener) => { updatePlayback = listener; },
+          play: () => { assert.ok(updatePlayback); events.push("play"); },
+          pauseAsync: async () => events.push("pause"),
+          unloadAsync: async () => events.push("unload"),
+        } };
+      } },
+    },
+  });
+  h.messages([
+    { id: "photo", sender_type: "patient", created_at: "2026-12-02T08:00:00Z", content: `[ASINU_ATTACHMENT]${JSON.stringify({
+      url: photoUri, name: "photo.jpg", mime_type: "image/jpeg",
+    })}` },
+    { id: "voice", sender_type: "doctor", created_at: "2026-12-02T08:01:00Z", content: `[ASINU_VOICE]${JSON.stringify({
+      url: voiceUri, duration_ms: 2600, mime_type: "audio/mpeg",
+    })}` },
+  ]);
+  const button = (tree, key) => nodes(tree).find((node) => node.props?.accessibilityLabel === h.t(key));
+  let tree = await h.settle();
+  button(tree, "doctorConsultationOpenImage").props.onPress();
+  tree = await h.settle();
+  const preview = nodes(tree).find((node) => node.type === "PhotoViewer");
+  assert.equal(preview.props.uri, photoUri);
+  assert.deepEqual(h.openedUrls, []);
+  preview.props.onClose();
+  tree = await h.settle();
+  assert.equal(nodes(tree).some((node) => node.type === "PhotoViewer"), false);
+  button(tree, "doctorConsultationPlayVoice").props.onPress();
+  await h.settle();
+  assert.deepEqual(events, [{ allowsRecordingIOS: false, playsInSilentModeIOS: true }, "play"]);
+  updatePlayback({ isLoaded: true, playing: true, positionMillis: 1200, durationMillis: 2600 });
+  tree = await h.settle();
+  const pause = button(tree, "doctorConsultationPauseVoice");
+  assert.ok(h.texts(pause).includes("0:01"));
+  pause.props.onPress();
+  tree = await h.settle();
+  assert.equal(events.at(-1), "pause");
+  button(tree, "doctorConsultationPlayVoice").props.onPress();
+  await h.settle();
+  assert.equal(events.at(-1), "play");
+  await h.focus(false);
+  assert.equal(events.at(-1), "unload");
+  h.cleanup();
+});
+
+await test("full-screen photo preserves aspect ratio and clamps zoom", () => {
+  const runtime = hooks();
+  const gesture = () => {
+    const config = {};
+    for (const method of ["onStart", "onUpdate", "onChange", "onEnd", "maxPointers", "numberOfTaps"]) {
+      config[method] = (value) => { config[`${method}Value`] = value; return config; };
+    }
+    return config;
+  };
+  const { ConsultationPhotoViewer } = evaluate("src/features/doctor-consultation/ConsultationPhotoViewer.tsx", {
+    react: runtime,
+    "@expo/vector-icons": { Ionicons: "Icon" },
+    "react-native": { ActivityIndicator: "Spinner", Image: "Image", Modal: "Modal", Pressable: "Button",
+      StyleSheet: { create: (value) => value }, View: "View" },
+    "react-native-gesture-handler": { Gesture: { Pinch: gesture, Pan: gesture, Tap: gesture, Simultaneous: (...items) => items },
+      GestureDetector: "GestureDetector", GestureHandlerRootView: "GestureRoot" },
+    "react-native-reanimated": { __esModule: true, default: { View: "AnimatedImage" }, withTiming: (value) => value,
+      useSharedValue: (value) => runtime.useRef({ value }).current, useAnimatedStyle: (readStyle) => readStyle() },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "../../components/ScaledText": { ScaledText: "Text" },
+  });
+  const render = () => runtime.render(() => ConsultationPhotoViewer({ uri: "https://fixture.invalid/photo.jpg", label: "photo", onClose() {}, onRetry() {} }));
+  nodes(render()).find((node) => node.props?.onLayout).props.onLayout({ nativeEvent: { layout: { width: 300, height: 600 } } });
+  nodes(render()).find((node) => node.type === "Image").props.onLoad({ nativeEvent: { source: { width: 800, height: 400 } } });
+  const loaded = render();
+  assert.deepEqual(nodes(loaded).find((node) => node.type === "AnimatedImage").props.style.at(-1), { width: 300, height: 150 });
+  const [pinch, pan, tap] = nodes(loaded).find((node) => node.type === "GestureDetector").props.gesture;
+  pinch.onStartValue({ focalX: 150, focalY: 300 });
+  pinch.onUpdateValue({ scale: 5, focalX: 150, focalY: 300 });
+  pan.onChangeValue({ changeX: 999, changeY: 999, numberOfPointers: 1 });
+  const transform = () => nodes(render()).find((node) => node.type === "AnimatedImage").props.style[1].transform;
+  assert.deepEqual(transform(), [{ translateX: 450 }, { translateY: 0 }, { scale: 4 }]);
+  tap.onEndValue({}, true);
+  assert.deepEqual(transform(), [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }]);
+  runtime.unmount();
+});
 
 await test("consultation uploads send readable native files for voice and iPhone photos", async () => {
   const removed = [];
@@ -1014,9 +1112,18 @@ await test("a new message appears while the consultation status request is still
   }
 });
 
+await test("the patient chat hides both call buttons even when the doctor is available", async () => {
+  const h = harness("vi", { status: "in_progress", call_available: true, doctor: assignedDoctor });
+  const tree = await h.settle();
+  assert.equal(callButton(tree, h.t("doctorConsultationVoiceCall")), undefined);
+  assert.equal(callButton(tree, h.t("doctorConsultationVideoCall")), undefined);
+  assert.equal(h.calls.some(({ url }) => url.endsWith("/call-requests")), false);
+  h.cleanup();
+});
+
 await test("header calls wait for an answer, open accepted rooms, and preserve the draft", async () => {
   const active = { status: "in_progress", call_available: true, doctor: assignedDoctor };
-  const h = harness("vi", active);
+  const h = harness("vi", active, { patientCallControls: true });
   let tree = await h.settle();
   callButton(tree, h.t("doctorConsultationVoiceCall")).props.onPress();
   tree = await h.settle();
@@ -1072,7 +1179,7 @@ await test("header calls wait for an answer, open accepted rooms, and preserve t
 await test("the patient sees an early specialist hangup and stops checking call status once media connects", async () => {
   const active = { status: "in_progress", call_available: true, doctor: assignedDoctor,
     video_room: { provider: "jitsi", join_url: "https://meet.fixture.invalid/asinu-room" } };
-  const h = harness("vi", active);
+  const h = harness("vi", active, { patientCallControls: true });
   try {
     for (const connected of [false, true]) {
       let tree = await h.settle();
@@ -1098,7 +1205,7 @@ await test("the patient sees an early specialist hangup and stops checking call 
 });
 
 await test("declined and cancelled calls return the patient to chat without opening a room", async () => {
-  const h = harness("vi", { status: "in_progress", call_available: true, doctor: assignedDoctor });
+  const h = harness("vi", { status: "in_progress", call_available: true, doctor: assignedDoctor }, { patientCallControls: true });
   let tree = await h.settle();
   callButton(tree, h.t("doctorConsultationVideoCall")).props.onPress();
   tree = await h.settle();
@@ -1175,7 +1282,7 @@ await test("video invitations and accepted requests join the authorized camera r
   const active = { status: "in_progress", call_available: true, doctor: assignedDoctor,
     video_room: { provider: "livekit", id, mode: "video", join_url: url } };
   assert.equal(consultationCall.consultationInvitationMode(url), "video");
-  const h = harness("vi", active);
+  const h = harness("vi", active, { patientCallControls: true });
   try {
     let tree = await h.settle();
     callButton(tree, h.t("doctorConsultationVideoCall")).props.onPress();

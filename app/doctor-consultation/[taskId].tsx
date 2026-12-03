@@ -3,6 +3,7 @@ import {
   DoctorIvrInvitation,
 } from "../../src/features/doctor-ivr/DoctorIvrEntry";
 import { ConsultationCallScreen } from "../../src/features/doctor-consultation/ConsultationCallScreen";
+import { ConsultationPhotoViewer } from "../../src/features/doctor-consultation/ConsultationPhotoViewer";
 import {
   consultationBrowserUrl,
   consultationInvitationMode,
@@ -48,6 +49,7 @@ import { ScreenBackButton } from "../../src/components/ScreenHeaderButton";
 import { useThemeColors } from "../../src/hooks/useThemeColors";
 import { useGuardedRouter as useRouter } from "../../src/hooks/useGuardedRouter";
 import { apiClient, getApiErrorMessage } from "../../src/lib/apiClient";
+import { isPatientConsultationCallControlsEnabled } from "../../src/lib/appEnv";
 import { env } from "../../src/lib/env";
 import { tokenStore } from "../../src/lib/tokenStore";
 import { showToast } from "../../src/stores/toast.store";
@@ -143,6 +145,20 @@ const parseVoice = (content: string | null): VoiceMessage | null => {
 };
 
 import { Audio } from "@/lib/audio";
+
+type VoiceSound = Awaited<ReturnType<typeof Audio.Sound.createAsync>>["sound"];
+type ActiveVoice = {
+  id: string;
+  sound?: VoiceSound;
+  timeout?: ReturnType<typeof setTimeout>;
+  wantsPlayback: boolean;
+};
+
+const isPhoto = (attachment: Attachment) => attachment.mime_type?.startsWith("image/");
+const formatVoiceTime = (millis: number) => {
+  const seconds = Math.floor(Math.max(0, millis) / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+};
 
 type PatientCallRoom =
   | { provider: "livekit"; mode?: ConsultationCallMode; id: string; join_url?: string }
@@ -319,10 +335,18 @@ export default function DoctorConsultationThreadScreen() {
     editingDraft.trim() !== (editedMessage?.content ?? "").trim();
   const editMessageSaveDisabled = messageActionBusy || !hasMessageEditChanges;
   const [recording, setRecording] = useState(false);
-  const [playingMessageId, setPlayingMessageId] = useState<string | null>(null);
+  const [voicePlayback, setVoicePlayback] = useState<{
+    id: string;
+    loading: boolean;
+    playing: boolean;
+    position: number;
+    duration: number;
+  } | null>(null);
+  const activeVoice = useRef<ActiveVoice | null>(null);
+  const [photo, setPhoto] = useState<{ attachment: Attachment; messageId: string; uri: string; attempt: number } | null>(null);
+  const photoAttempt = useRef(0);
   const recordingRef = useRef<any>(null);
   const recordingStartedAtRef = useRef(0);
-  const soundRef = useRef<any>(null);
   const [rating, setRating] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
   const [ratingSubmitting, setRatingSubmitting] = useState(false);
@@ -636,6 +660,10 @@ export default function DoctorConsultationThreadScreen() {
     };
     const unsubscribeSession = tokenStore.subscribeSession(() => {
       resetConnection();
+      releaseVoice();
+      setVoicePlayback(null);
+      photoAttempt.current++;
+      setPhoto(null);
       callRequestRef.current = null;
       setCallingMode(null);
       setCancellingCall(false);
@@ -682,13 +710,23 @@ export default function DoctorConsultationThreadScreen() {
     return () => { ratingRequest.current = null; };
   }, [taskId, activeTenantId]);
 
-  useEffect(
-    () => () => {
-      void soundRef.current?.unloadAsync?.();
-      void recordingRef.current?.stopAndUnloadAsync?.();
-    },
-    []
-  );
+  function releaseVoice() {
+    const previous = activeVoice.current;
+    activeVoice.current = null;
+    clearTimeout(previous?.timeout);
+    void previous?.sound?.unloadAsync().catch(() => {});
+  }
+
+  useEffect(() => {
+    setVoicePlayback(null);
+    setPhoto(null);
+    return () => {
+      releaseVoice();
+      photoAttempt.current++;
+    };
+  }, [taskId, activeTenantId, focused]);
+
+  useEffect(() => () => { void recordingRef.current?.stopAndUnloadAsync?.(); }, []);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -800,6 +838,8 @@ export default function DoctorConsultationThreadScreen() {
         showToast(t("doctorConsultationMicrophonePermission"), "error");
         return;
       }
+      releaseVoice();
+      setVoicePlayback(null);
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
@@ -864,16 +904,13 @@ export default function DoctorConsultationThreadScreen() {
   const resolveMediaUrl = async (
     messageId: string,
     url: string,
-    kind: "voice" | "attachment"
+    kind: "voice" | "attachment",
+    refresh = false,
   ) => {
-    const expiry = Number(/[?&]expires_at=(\d+)(?:&|$)/.exec(url)?.[1]);
-    if (!expiry || expiry > Date.now() / 1000 + 30) return url;
+    const expiry = Number(/[?&]expires_at=(\d+)(?:&|$)/.exec(url || "")?.[1]);
+    if (!refresh && url && (!expiry || expiry > Date.now() / 1000 + 30)) return url;
     const token = tokenStore.getToken();
-    const response = await apiClient<ThreadResponse>(
-      `/api/doctor/tasks/${encodeURIComponent(
-        taskId
-      )}/messages?tenant_id=${encodeURIComponent(activeTenantId)}`
-    );
+    const response = await apiClient<ThreadResponse>(`${messagesEndpoint}?${tenantQuery}&view=messages`);
     if (tokenStore.getToken() !== token) throw new Error("Session changed");
     const message = response.data?.messages?.find(
       (message) => message.id === messageId
@@ -896,17 +933,30 @@ export default function DoctorConsultationThreadScreen() {
     }
   };
 
+  const openPhoto = async (messageId: string, attachment: Attachment, refresh = false) => {
+    const attempt = ++photoAttempt.current;
+    const token = tokenStore.getToken();
+    try {
+      const uri = await resolveMediaUrl(messageId, attachment.url, "attachment", refresh);
+      if (attempt === photoAttempt.current && token === tokenStore.getToken()) {
+        setPhoto({ attachment, messageId, uri, attempt });
+      }
+    } catch {
+      if (attempt === photoAttempt.current) showToast(t("doctorConsultationImageLoadError"), "error");
+    }
+  };
+
   const renderAttachmentPreview = (attachment: Attachment, messageId: string) => {
-    const isImage = attachment.mime_type?.startsWith("image/");
+    const isImage = isPhoto(attachment);
     return (
       <Pressable
         accessibilityRole={isImage ? "imagebutton" : "button"}
-        accessibilityLabel={attachment.name}
-        onPress={() => void openAttachment(messageId, attachment.url)}
-        style={isImage ? undefined : styles.messageDocument}
+        accessibilityLabel={isImage ? t("doctorConsultationOpenImage") : attachment.name}
+        onPress={() => isImage ? void openPhoto(messageId, attachment) : void openAttachment(messageId, attachment.url)}
+        style={isImage ? styles.messagePhoto : styles.messageDocument}
       >
         {isImage ? (
-          <Image source={{ uri: attachment.url }} style={styles.messageAttachment} />
+          <Image source={{ uri: attachment.url }} resizeMode="cover" style={styles.messageAttachment} />
         ) : (
           <>
             <Ionicons accessible={false} name="document-text-outline" size={20} color={colors.primaryText} />
@@ -919,26 +969,100 @@ export default function DoctorConsultationThreadScreen() {
     );
   };
 
-  const playVoice = async (messageId: string, url: string) => {
-    try {
-      if (playingMessageId === messageId) {
-        await soundRef.current?.pauseAsync?.();
-        setPlayingMessageId(null);
-        return;
+  const playVoice = async (messageId: string, voice: VoiceMessage) => {
+    if (recordingRef.current) return;
+    const token = tokenStore.getToken();
+    const previous = activeVoice.current;
+    if (previous?.id === messageId && !previous.sound) return;
+    if (previous?.id === messageId && previous.sound && previous.wantsPlayback) {
+      previous.wantsPlayback = false;
+      clearTimeout(previous.timeout);
+      try {
+        await previous.sound.pauseAsync();
+        if (activeVoice.current === previous) {
+          setVoicePlayback((value) => value && { ...value, playing: false, loading: false });
+        }
+      } catch {
+        if (activeVoice.current === previous) {
+          releaseVoice();
+          setVoicePlayback(null);
+          showToast(t("doctorConsultationVoicePlaybackError"), "error");
+        }
       }
-      await soundRef.current?.unloadAsync?.();
-      const result = await Audio.Sound.createAsync(
-        { uri: await resolveMediaUrl(messageId, url, "voice") },
-        { shouldPlay: true }
-      );
-      soundRef.current = result.sound;
-      setPlayingMessageId(messageId);
-      result.sound.setOnPlaybackStatusUpdate((status: any) => {
-        if (status.didJustFinish) setPlayingMessageId(null);
-      });
-    } catch {
-      showToast(t("doctorConsultationVoiceError"), "error");
+      return;
     }
+
+    const resume = previous?.id === messageId;
+    if (!resume) releaseVoice();
+    const playback: ActiveVoice = resume ? previous : { id: messageId, wantsPlayback: true };
+    playback.wantsPlayback = true;
+    activeVoice.current = playback;
+    const current = () => activeVoice.current === playback && tokenStore.getToken() === token;
+    const fail = () => {
+      if (!current()) return;
+      releaseVoice();
+      setVoicePlayback(null);
+      showToast(t("doctorConsultationVoicePlaybackError"), "error");
+    };
+    setVoicePlayback({ id: messageId, loading: true, playing: false,
+      position: resume ? voicePlayback?.position ?? 0 : 0, duration: voice.duration_ms ?? 0 });
+    playback.timeout = setTimeout(fail, 15000);
+    try {
+      await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true });
+      if (!current()) return;
+      if (!playback.sound) {
+        const uri = await resolveMediaUrl(messageId, voice.url, "voice");
+        if (!current()) return;
+        const { sound } = await Audio.Sound.createAsync({ uri });
+        if (!current()) {
+          await sound.unloadAsync();
+          return;
+        }
+        playback.sound = sound;
+        sound.setOnPlaybackStatusUpdate((status) => {
+          if (!current()) return;
+          if (status.error) return fail();
+          if (status.didJustFinish) {
+            releaseVoice();
+            setVoicePlayback(null);
+            return;
+          }
+          if (status.playing) clearTimeout(playback.timeout);
+          setVoicePlayback({ id: messageId, loading: playback.wantsPlayback && !status.isLoaded,
+            playing: status.playing, position: status.positionMillis, duration: status.durationMillis || voice.duration_ms || 0 });
+        });
+      }
+      if (playback.wantsPlayback) playback.sound.play();
+    } catch {
+      fail();
+    }
+  };
+
+  const renderVoice = (messageId: string, voice: VoiceMessage) => {
+    const playback = voicePlayback?.id === messageId ? voicePlayback : null;
+    const position = playback?.position ?? 0;
+    const duration = playback?.duration || voice.duration_ms || 0;
+    const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+    const control = playback?.playing ? "doctorConsultationPauseVoice" : "doctorConsultationPlayVoice";
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(control)}
+        accessibilityState={{ busy: playback?.loading }}
+        onPress={() => void playVoice(messageId, voice)}
+        style={({ pressed }) => [styles.voiceMessageButton, { backgroundColor: pressed ? colors.primaryLight : colors.surfaceMuted }]}
+      >
+        <View style={[styles.voiceControl, { backgroundColor: colors.primaryLight }]}>
+          {playback?.loading ? <ActivityIndicator size="small" color={colors.primaryText} /> : (
+            <Ionicons accessible={false} name={playback?.playing ? "pause" : "play"} size={18} color={colors.primaryText} />
+          )}
+        </View>
+        <View importantForAccessibility="no-hide-descendants" style={[styles.voiceTrack, { backgroundColor: colors.border }]}>
+          <View style={[styles.voiceProgress, { backgroundColor: colors.primary, width: `${progress}%` }]} />
+        </View>
+        <Text style={[styles.voiceMessageText, { color: colors.textSecondary }]}>{formatVoiceTime(playback ? position : duration)}</Text>
+      </Pressable>
+    );
   };
 
   const handlePickImage = async () => {
@@ -1264,7 +1388,7 @@ export default function DoctorConsultationThreadScreen() {
     );
   };
 
-  const renderMessageBubble = (message: TaskMessage, content: ReactNode) => {
+  const renderMessageBubble = (message: TaskMessage, content: ReactNode, isMedia = false) => {
     const fromPatient = message.sender_type === "patient";
     return (
       <View style={fromPatient ? styles.patientBubbleStack : styles.doctorBubbleStack}>
@@ -1272,8 +1396,8 @@ export default function DoctorConsultationThreadScreen() {
           delayLongPress={350}
           onLongPress={() => showMessageActions(message)}
           style={[
-            styles.messageBubble,
-            fromPatient
+            isMedia ? styles.mediaBubble : styles.messageBubble,
+            !isMedia && (fromPatient
               ? {
                   backgroundColor: isDark ? "rgba(224, 248, 244, 0.18)" : "#E0F7F4",
                   borderColor: isDark ? colors.border : "#B2DFDB",
@@ -1281,7 +1405,7 @@ export default function DoctorConsultationThreadScreen() {
               : {
                   backgroundColor: isDark ? colors.surface : "#FFFFFF",
                   borderColor: isDark ? colors.border : "#EAEAEA",
-                },
+                }),
           ]}
         >
           {content}
@@ -1422,7 +1546,7 @@ export default function DoctorConsultationThreadScreen() {
   }, [taskId, activeTenantId, pendingCall, invitedRoomId, connectingCallId, focused, statusIsTerminal, cancellingCall]);
 
   const startCall = async (mode: ConsultationCallMode, invitation?: string) => {
-    if (!taskId || statusIsTerminal || (!canCall && !invitation) || consultationCall || pendingCall || callRequestRef.current) return;
+    if (!taskId || statusIsTerminal || (!invitation && (!isPatientConsultationCallControlsEnabled || !canCall)) || consultationCall || pendingCall || callRequestRef.current) return;
     const token = tokenStore.getToken();
     const request = Symbol();
     callRequestRef.current = request;
@@ -1665,7 +1789,7 @@ export default function DoctorConsultationThreadScreen() {
           </View>
         </View>
 
-        <View style={styles.headerCalls}>
+        {isPatientConsultationCallControlsEnabled && <View style={styles.headerCalls}>
           {([
             { mode: "voice", icon: "call-outline", label: t("doctorConsultationVoiceCall") },
             { mode: "video", icon: "videocam-outline", label: t("doctorConsultationVideoCall") },
@@ -1687,7 +1811,7 @@ export default function DoctorConsultationThreadScreen() {
               )}
             </Pressable>
           ))}
-        </View>
+        </View>}
       </View>
 
       <DoctorIvrEntry
@@ -2022,8 +2146,8 @@ export default function DoctorConsultationThreadScreen() {
                       ) : attachment ? (
                         <View style={styles.attachmentContent}>
                           {renderAttachmentPreview(attachment, message.id)}
-                          <View style={styles.attachmentBottomRow}>
-                            <Text
+                          <View style={[styles.attachmentBottomRow, isPhoto(attachment) && styles.photoBottomRow]}>
+                            {!isPhoto(attachment) && <Text
                               numberOfLines={1}
                               style={[
                                 styles.attachmentName,
@@ -2035,7 +2159,7 @@ export default function DoctorConsultationThreadScreen() {
                               ]}
                             >
                               {attachment.name}
-                            </Text>
+                            </Text>}
                             <View style={styles.messageFooterRight}>
                               {timeStr ? (
                                 <Text
@@ -2076,38 +2200,7 @@ export default function DoctorConsultationThreadScreen() {
                         </View>
                       ) : voice ? (
                         <>
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() =>
-                              void playVoice(message.id, voice.url)
-                            }
-                            style={styles.voiceMessageButton}
-                          >
-                            <Ionicons
-                              name={
-                                playingMessageId === message.id
-                                  ? "pause"
-                                  : "play"
-                              }
-                              size={18}
-                              color="#00A88F"
-                            />
-                            <Text
-                              style={[
-                                styles.voiceMessageText,
-                                { color: colors.textPrimary },
-                              ]}
-                            >
-                              {voice.duration_ms
-                                ? t("doctorConsultationVoiceDuration", {
-                                    seconds: Math.max(
-                                      1,
-                                      Math.round(voice.duration_ms / 1000)
-                                    ),
-                                  })
-                                : t("doctorConsultationVoiceMessage")}
-                            </Text>
-                          </Pressable>
+                          {renderVoice(message.id, voice)}
                           <View style={styles.messageFooterRight}>
                             <Text
                               style={[
@@ -2183,7 +2276,7 @@ export default function DoctorConsultationThreadScreen() {
                         </>
                       )}
                       {renderEditedLabel(message)}
-                    </>)}
+                    </>, Boolean(voice || (attachment && isPhoto(attachment))))}
                   </View>
                 );
               }
@@ -2263,44 +2356,17 @@ export default function DoctorConsultationThreadScreen() {
                     ) : attachment ? (
                       <View style={styles.attachmentContent}>
                         {renderAttachmentPreview(attachment, message.id)}
-                        <Text
+                        {!isPhoto(attachment) && <Text
                           style={[
                             styles.attachmentName,
                             { color: colors.textSecondary },
                           ]}
                         >
                           {attachment.name}
-                        </Text>
+                        </Text>}
                       </View>
                     ) : voice ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => void playVoice(message.id, voice.url)}
-                        style={styles.voiceMessageButton}
-                      >
-                        <Ionicons
-                          name={
-                            playingMessageId === message.id ? "pause" : "play"
-                          }
-                          size={18}
-                          color="#00A88F"
-                        />
-                        <Text
-                          style={[
-                            styles.voiceMessageText,
-                            { color: colors.textPrimary },
-                          ]}
-                        >
-                          {voice.duration_ms
-                            ? t("doctorConsultationVoiceDuration", {
-                                seconds: Math.max(
-                                  1,
-                                  Math.round(voice.duration_ms / 1000)
-                                ),
-                              })
-                            : t("doctorConsultationVoiceMessage")}
-                        </Text>
-                      </Pressable>
+                      renderVoice(message.id, voice)
                     ) : (
                       <Text
                         style={[
@@ -2370,7 +2436,7 @@ export default function DoctorConsultationThreadScreen() {
                       </View>
                     ) : null}
                     {renderEditedLabel(message)}
-                  </>)}
+                  </>, Boolean(voice || (attachment && isPhoto(attachment))))}
                 </View>
               );
             })}
@@ -2625,6 +2691,12 @@ export default function DoctorConsultationThreadScreen() {
           </View>
         )}
       </KeyboardAvoidingView>
+      {photo && (
+        <ConsultationPhotoViewer key={photo.attempt} uri={photo.uri} label={photo.attachment.name}
+          onRetry={() => void openPhoto(photo.messageId, photo.attachment, true)}
+          onClose={() => { photoAttempt.current++; setPhoto(null); }}
+        />
+      )}
       <AppActionSheetModal
         visible={actionMessage !== null}
         title={t("doctorConsultationMessageActions")}
@@ -2953,6 +3025,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
+  mediaBubble: {
+    minWidth: 0,
+    paddingVertical: 3,
+  },
   doctorHeaderName: {
     fontSize: 13,
     fontWeight: "700",
@@ -2974,12 +3050,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
-  messageAttachment: {
-    aspectRatio: 1,
+  messagePhoto: {
+    aspectRatio: 4 / 3,
     borderRadius: 14,
     maxWidth: "100%",
-    width: 220,
-    marginBottom: 6,
+    width: 236,
+    overflow: "hidden",
+  },
+  messageAttachment: {
+    width: "100%",
+    height: "100%",
   },
   attachmentContent: {
     alignItems: "flex-start",
@@ -2992,6 +3072,11 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     width: 220,
     marginTop: 4,
+  },
+  photoBottomRow: {
+    justifyContent: "flex-end",
+    width: 236,
+    marginTop: 0,
   },
   attachmentName: {
     fontSize: 13,
@@ -3067,18 +3152,35 @@ const styles = StyleSheet.create({
   },
   voiceMessageButton: {
     alignItems: "center",
-    backgroundColor: "rgba(0, 168, 143, 0.08)",
-    borderRadius: 18,
+    borderRadius: 24,
     flexDirection: "row",
-    gap: 8,
-    minWidth: 120,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    gap: 10,
+    width: 208,
+    maxWidth: "100%",
+    minHeight: 48,
+    paddingLeft: 6,
+    paddingRight: 12,
+    paddingVertical: 5,
+  },
+  voiceControl: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  voiceTrack: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
+    overflow: "hidden",
+  },
+  voiceProgress: {
+    height: "100%",
   },
   voiceMessageText: {
-    flexShrink: 1,
-    fontSize: 14,
-    fontWeight: "700",
+    fontSize: 13,
+    fontVariant: ["tabular-nums"],
   },
   typingIndicator: {
     alignItems: "center",

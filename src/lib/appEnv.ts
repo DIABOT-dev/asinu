@@ -12,6 +12,7 @@ export const isDoctorFeaturesEnabled: boolean =
   typeof __DEV__ !== "undefined" && __DEV__ && isDevBuild;
 // Expert consultations and their in-app questionnaires are available in every build.
 export const isExpertConsultationEnabled: boolean = true;
+export const isPatientConsultationCallControlsEnabled: boolean = false;
 export const isAsinuAssistantEnabled: boolean =
   process.env.EXPO_PUBLIC_ASINU_ASSISTANT_ENABLED === "true";
 // Temporarily hide the UI catalogue in every build, including development.

@@ -42,8 +42,15 @@ import { useThemeColors } from "../src/hooks/useThemeColors";
 import { useGuardedRouter as useRouter } from "../src/hooks/useGuardedRouter";
 import { showToast } from "../src/stores/toast.store";
 
-type SharedCheckinPreview = { checkin_id: number; phase_id: string; completed_at: string;
-  severity: "low" | "medium" | "high" | "emergency"; symptoms: string[]; conclusion: string; };
+type SharedCheckinPreview = {
+  checkin_id: number;
+  phase_id: string;
+  completed_at: string;
+  severity: "low" | "medium" | "high" | "emergency";
+  location_detail: string | null;
+  answers: { question: string; answer: string }[];
+  baseline_answers: { question: string; answer: string }[];
+};
 type CheckinPreviewState = {
   key: string;
   data?: SharedCheckinPreview;
@@ -1377,9 +1384,25 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                 ))}
                 {attachedCheckin && <View style={styles.reviewField}>
                   <Text style={[styles.reviewLabel, { color: colors.textSecondary }]}>{t("doctorCheckinAttachmentTitle")}</Text>
-                  <Text style={[styles.reviewValue, { color: colors.textPrimary }]}>
-                    {[attachedCheckin.symptoms.join(", "), attachedCheckin.conclusion].filter(Boolean).join("\n\n")}
-                  </Text>
+                  {attachedCheckin.location_detail && (
+                    <Text style={[styles.reviewBody, { color: colors.textPrimary }]}>
+                      {attachedCheckin.location_detail}
+                    </Text>
+                  )}
+                  {[
+                    { label: t("doctorCheckinCurrentAnswers"), entries: attachedCheckin.answers },
+                    { label: t("doctorCheckinPreviousAnswers"), entries: attachedCheckin.baseline_answers },
+                  ].map(({ label, entries }) => entries?.length > 0 && (
+                    <View key={label} style={styles.reviewField}>
+                      <Text style={[styles.reviewLabel, { color: colors.textSecondary }]}>{label}</Text>
+                      {entries.map(({ question, answer }, index) => (
+                        <View key={index} style={styles.reviewField}>
+                          <Text style={[styles.reviewLabel, { color: colors.textPrimary }]}>{question}</Text>
+                          <Text style={[styles.reviewBody, { color: colors.textPrimary }]}>{answer}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ))}
                 </View>}
                 <View style={[styles.reviewQueue, { backgroundColor: colors.primaryLight }]}>
                   <Ionicons accessible={false} name="time-outline" size={22} color={colors.primaryText} />

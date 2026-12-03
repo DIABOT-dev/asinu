@@ -667,7 +667,10 @@ await test("an uncertain check-in answer can be sent after explicit record shari
   h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
   h.respond((url) => url === "/api/doctor/checkin-preview" ? { data: {
     checkin_id: 12, phase_id: "phase-12", severity: "high", warning_signs: "uncertain",
-    symptoms: ["Triệu chứng thử"], conclusion: "Kết luận thử",
+    location_detail: "Cổ chân phải",
+    answers: [{ question: "Bạn có thấy dấu hiệu này không?", answer: "Không chắc" }],
+    baseline_answers: [{ question: "Bắt đầu khi nào?", answer: "Hai ngày trước" }],
+    conclusion: "Kết luận thử",
   } } : undefined);
   let tree = await h.settle();
   assert.equal(h.get(tree, "Intake"), undefined);
@@ -681,7 +684,12 @@ await test("an uncertain check-in answer can be sent after explicit record shari
   const consent = nodes(tree).filter(n => n.props.accessibilityRole === "checkbox");
   assert.equal(consent.length, 1);
   assert.equal(consent[0].props.accessibilityState.checked, false);
-  assert.ok(nodes(tree).some(n => n.type === "Text" && String(n.props.children).includes("Kết luận thử")));
+  const reviewText = nodes(tree).filter(n => n.type === "Text")
+    .map(n => String(n.props.children)).join("\n");
+  assert.match(reviewText, /Cổ chân phải/);
+  assert.match(reviewText, /Không chắc/);
+  assert.match(reviewText, /Hai ngày trước/);
+  assert.doesNotMatch(reviewText, /Kết luận thử/);
   const sends = () => h.calls.filter(c => c.url === "/api/doctor/tasks" && c.input?.method === "POST");
   h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
   await h.settle();

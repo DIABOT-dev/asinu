@@ -31,6 +31,8 @@ type PlaybackStatus = {
   isLoaded: boolean;
   playing: boolean;
   error: string | null;
+  positionMillis: number;
+  durationMillis: number;
 };
 
 type RecordingOptions = Record<string, any>;
@@ -139,6 +141,8 @@ class LegacySound {
         isLoaded: Boolean(status.isLoaded),
         playing: Boolean(status.playing),
         error: typeof status.error === 'string' ? status.error : null,
+        positionMillis: (Number.isFinite(status.currentTime) ? status.currentTime : 0) * 1000,
+        durationMillis: (Number.isFinite(status.duration) ? status.duration : 0) * 1000,
       });
     });
   }

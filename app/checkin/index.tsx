@@ -1038,12 +1038,11 @@ function TriageScreen({
     if (freeTextOption && opt === freeTextOption) {
       setOtherActive(!otherActive);
       if (otherActive) setCustom('');
-      setSelected(previous => multiSelect && !groupedAlternatives && !questionStep?.startsWith('compact_timeline') ? withoutExclusiveAnswers(previous, exclusiveOptions) : new Set());
-      if (groupedAlternatives || measurementInputs.some(input => !input.whenSelected)) setMeasurementAnswers({});
+      setSelected(previous => withoutExclusiveAnswers(previous, exclusiveOptions));
+      if (otherActive && measurementInputs.some(input => !input.whenSelected)) setMeasurementAnswers({});
       return;
     }
     if (groupedAlternatives && selected.has(opt) && !exclusiveOptions.includes(opt)) return;
-    if (groupedAlternatives && otherActive) { setOtherActive(false); setCustom(''); }
     if (exclusiveOptions.includes(opt)) setMeasurementAnswers({});
     else {
       const changed = measurementInputs.filter(input => input.whenSelected === opt ||
@@ -1060,6 +1059,8 @@ function TriageScreen({
         setOtherActive(false);
       }
       setSelected(previous => toggleTriageOption(previous, opt, exclusiveOptions, answerChoiceGroups));
+    } else if (otherActive && !exclusiveOptions.includes(opt) && !practice) {
+      setSelected(previous => previous.has(opt) ? new Set() : new Set([opt]));
     } else if (practice) {
       // A guide tap only previews a selection. Next advances the example.
       setOtherActive(false);
@@ -1278,17 +1279,6 @@ function TriageScreen({
             </Animated.View>
           )}
 
-          {groupedAlternatives && freeTextOption && <GuideTarget step="checkin.other" enabled={practice && !loading && !otherActive}>
-            <Pressable testID="checkin-answer-alternative" accessibilityRole="button" accessibilityState={{ expanded: otherActive }}
-              accessibilityLabel={t(otherActive ? 'checkinUseAnswerChoices' : 'checkinAnswerByMyself')}
-              disabled={readOnly || loading || isTranscribing} onPress={() => handleOptionTap(freeTextOption)}
-              style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
-              <Ionicons name={otherActive ? 'list-outline' : 'create-outline'} size={22} color={colors.primary} />
-              <Text style={{ fontSize: 18, color: colors.primary, fontWeight: '600', flexShrink: 1 }}>
-                {t(otherActive ? 'checkinUseAnswerChoices' : 'checkinAnswerByMyself')}
-              </Text>
-            </Pressable>
-          </GuideTarget>}
           {groupedAlternatives && skipAnswerLabel && <Pressable testID="checkin-answer-unknown" accessibilityRole="button"
             accessibilityLabel={t((visibleOptionGroups?.length || 0) > 1 ? 'checkinUnknownAllSections' : 'checkinUnknownThisSection', { count: visibleOptionGroups?.length || 1 })}
             accessibilityState={{ selected: selected.has(skipAnswerLabel) }} disabled={readOnly || loading || isTranscribing}
@@ -1299,6 +1289,17 @@ function TriageScreen({
               {t((visibleOptionGroups?.length || 0) > 1 ? 'checkinUnknownAllSections' : 'checkinUnknownThisSection', { count: visibleOptionGroups?.length || 1 })}
             </Text>
           </Pressable>}
+          {groupedAlternatives && freeTextOption && <GuideTarget step="checkin.other" enabled={practice && !loading && !otherActive}>
+            <Pressable testID="checkin-answer-alternative" accessibilityRole="button" accessibilityState={{ expanded: otherActive }}
+              accessibilityLabel={t(otherActive ? 'checkinCloseAnswerInput' : 'checkinAnswerByMyself')}
+              disabled={readOnly || loading || isTranscribing} onPress={() => handleOptionTap(freeTextOption)}
+              style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+              <Ionicons name={otherActive ? 'list-outline' : 'create-outline'} size={22} color={colors.primary} />
+              <Text style={{ fontSize: 18, color: colors.primary, fontWeight: '600', flexShrink: 1 }}>
+                {t(otherActive ? 'checkinCloseAnswerInput' : 'checkinAnswerByMyself')}
+              </Text>
+            </Pressable>
+          </GuideTarget>}
 
           {activeMeasurements.filter(input => !input.whenSelected ||
             !visibleOptionGroups?.some(group => group.items.includes(input.whenSelected!))).map(input => renderMeasurement(input))}
