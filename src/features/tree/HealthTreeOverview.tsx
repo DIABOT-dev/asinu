@@ -52,10 +52,13 @@ function HealthTreeOverviewContent() {
             refreshKey={refreshKey}
             showAttention={false}
             includeOccurrences
-            onConsult={isExpertConsultationEnabled ? (checkinId, checkinPhase) => router.push({
-              pathname: '/doctor-consultation',
-              params: { checkinId: String(checkinId), checkinPhase },
-            }) : undefined}
+            onConsult={isExpertConsultationEnabled ? (checkinId, checkinPhase) => {
+              if (!isExpertConsultationEnabled) return;
+              router.push({
+                pathname: '/doctor-consultation',
+                params: { checkinId: String(checkinId), checkinPhase },
+              });
+            } : undefined}
           />
         </View>
       </RippleRefreshScrollView>

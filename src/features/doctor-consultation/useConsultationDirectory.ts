@@ -44,8 +44,9 @@ export function useConsultationDirectory(tenantId?: string) {
 
   const loadSpecialists = useCallback(
     async (specialties: string[], request: number) => {
-      if (!isExpertConsultationEnabled || !specialties.length) return;
+      if (!specialties.length) return;
       const responses = await Promise.allSettled(specialties.map(async (specialty) => {
+        if (!isExpertConsultationEnabled) return null;
         const response = await apiClient<{
           data?: {
             items: Omit<DoctorRecommendation, 'routingSpecialty'>[];
@@ -70,7 +71,7 @@ export function useConsultationDirectory(tenantId?: string) {
       if (request !== version.current) {
         return;
       }
-      const groups = responses.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      const groups = responses.flatMap((result) => result.status === 'fulfilled' && result.value ? [result.value] : []);
       if (!groups.length) {
         publish({ error: true });
         return;
@@ -145,6 +146,7 @@ export function useConsultationDirectory(tenantId?: string) {
 
   const selectSpecialties = useCallback(
     (specialties: string[]) => {
+      if (!isExpertConsultationEnabled) return;
       const selected = latest.current.selectedSpecialties;
       if (specialties.length === selected.length && specialties.every((code, index) => code === selected[index])) {
         return;
