@@ -75,6 +75,8 @@
   "journalDayTitle": "Ngày {{date}}/{{year}}",
   "journalReportedAt": "báo lúc {{time}}",
   "journalReportedDetails": "Bạn đã ghi nhận",
+  "journalOccurrences": "Các lần check-in trong ngày",
+  "journalOccurrenceNumber": "Lần {{number}}",
   "journalNoDetailSummary": "Không có ghi chú chi tiết cho lần check-in này.",
   "journalResolved": "Sau đó bạn đã báo đỡ hoặc ổn hơn",
   "journalAsinuReminder": "Asinu nhắc lại",

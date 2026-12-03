@@ -152,6 +152,8 @@ export interface HealthReportData {
   checkinDays: number;
   sessions: Array<{
     id?: number;
+    occurrenceId?: string | null;
+    phaseId?: string | null;
     date: string;
     status: string;
     currentStatus?: string;
@@ -262,10 +264,10 @@ export const checkinApi = {
       '/api/mobile/checkin/pending-alerts'
     ),
 
-  getReport: (period: 'week' | 'month' = 'week', month?: string) => {
+  getReport: (period: 'week' | 'month' = 'week', month?: string, includeOccurrences = false) => {
     const monthQuery = period === 'month' && month ? `&month=${encodeURIComponent(month)}` : '';
     return apiClient<{ ok: boolean } & HealthReportData>(
-      `/api/mobile/checkin/report?period=${period}${monthQuery}`
+      `/api/mobile/checkin/report?period=${period}${monthQuery}${includeOccurrences ? '&include_occurrences=1' : ''}`
     );
   },
 

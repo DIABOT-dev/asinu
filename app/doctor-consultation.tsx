@@ -43,7 +43,13 @@ import { useGuardedRouter as useRouter } from "../src/hooks/useGuardedRouter";
 import { showToast } from "../src/stores/toast.store";
 
 type SharedCheckinPreview = { checkin_id: number; phase_id: string; completed_at: string;
-  symptoms: string[]; conclusion: string; };
+  severity: "low" | "medium" | "high" | "emergency"; symptoms: string[]; conclusion: string; };
+type CheckinPreviewState = {
+  key: string;
+  data?: SharedCheckinPreview;
+  error?: string;
+  returnToCheckin?: boolean;
+};
 type DoctorTaskResponse = { ok: boolean; data?: { task_id: string } };
 type DoctorTaskListResponse = {
   ok: boolean;
@@ -86,6 +92,16 @@ type PendingAttachment = {
 
 const MAX_CONSULTATION_IMAGES = 5;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const CHECKIN_BLOCK_CODES = new Set([
+  "CHECKIN_UNAVAILABLE",
+  "CHECKIN_NEEDS_IN_PERSON",
+  "CHECKIN_WARNINGS_UNCLEAR",
+  "REMOTE_CARE_EMERGENCY_BLOCKED",
+]);
+const shouldReturnToCheckin = (error: unknown) =>
+  Boolean(error && typeof error === "object" && "code" in error &&
+    typeof error.code === "string" && CHECKIN_BLOCK_CODES.has(error.code));
+
 const IMAGE_MIME_TYPES: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -207,23 +223,28 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     profile?.id ?? "anonymous"
   }:${draftScope || "new"}`;
 
-  const [preview, setPreview] = useState<{ key: string; data?: SharedCheckinPreview; error?: string } | null>(null);
+  const [preview, setPreview] = useState<CheckinPreviewState | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
-  const attachedCheckin = preview?.key === pendingSubmissionKey ? preview.data : undefined;
+  const checkinPreview = preview?.key === pendingSubmissionKey ? preview : null;
+  const attachedCheckin = checkinPreview?.data;
   useEffect(() => {
     if (!fromCheckin || !profile?.id) return;
     let active = true;
     const controller = new AbortController();
     setPreview(null);
     if (!Number.isSafeInteger(checkinId) || checkinId <= 0 || !checkinPhase) {
-      setPreview({ key: pendingSubmissionKey, error: t("doctorCheckinUnavailable") });
+      setPreview({ key: pendingSubmissionKey, error: t("doctorCheckinUnavailable"), returnToCheckin: true });
     } else {
       apiClient<{ data: SharedCheckinPreview }>("/api/doctor/checkin-preview", {
         method: "POST", body: { checkin_id: checkinId, phase_id: checkinPhase }, signal: controller.signal,
       }).then(({ data }) => {
         if (active) setPreview({ key: pendingSubmissionKey, data });
       }).catch((error) => {
-        if (active) setPreview({ key: pendingSubmissionKey, error: getApiErrorMessage(error, t, "doctorCheckinUnavailable") });
+        if (active) setPreview({
+          key: pendingSubmissionKey,
+          error: getApiErrorMessage(error, t, "doctorCheckinUnavailable"),
+          returnToCheckin: shouldReturnToCheckin(error),
+        });
       });
     }
     return () => { active = false; controller.abort(); };
@@ -285,22 +306,19 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => true);
     return () => subscription.remove();
   }, [canGoBack]));
-  const directory = useConsultationDirectory();
+  const directory = useConsultationDirectory(previousTaskId ? parentTenant : undefined);
   const {
-    recommendations: allRecommendations,
+    recommendations,
     preferredDoctorId,
     specialties,
-    selectedSpecialty,
-    estimatedWaitMinutes,
-    selectSpecialty: setSelectedSpecialty,
+    selectedSpecialties,
+    availabilityBySpecialty,
+    selectSpecialties,
+    toggleSpecialty,
     selectDoctor: setPreferredDoctorId,
   } = directory;
-  const recommendations = previousTaskId
-    ? allRecommendations.filter(
-        (doctor) => doctor.routingTenantId === parentTenant
-      )
-    : allRecommendations;
-  const choosingSpecialty = currentStep === 3 && (!showExperts || !selectedSpecialty);
+  const [automaticSpecialty, setAutomaticSpecialty] = useState<string | null>(null);
+  const choosingSpecialty = currentStep === 3 && (!showExperts || !selectedSpecialties.length);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [discardVisible, setDiscardVisible] = useState(false);
@@ -387,7 +405,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
       )
         .then((result) => {
           if (active && result.data) {
-            setSelectedSpecialty(result.data.specialty);
+            selectSpecialties([result.data.specialty]);
             setSelectedTenantId(result.data.tenant_id);
             setReconsultationReady(true);
           }
@@ -403,7 +421,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     return () => {
       active = false;
     };
-  }, [previousTaskId, parentTenant, setSelectedSpecialty, t]);
+  }, [previousTaskId, parentTenant, selectSpecialties, t]);
 
   const loadTasks = async (tenantId = selectedTenantId) => {
     try {
@@ -447,7 +465,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     setReviewDoctor(doctor);
     setReviews([]);
     setReviewSummary({
-      averageRating: doctor.reputation || 0,
+      averageRating: doctor.averageRating ?? 0,
       ratingCount: doctor.ratingCount || 0,
     });
     setReviewsLoading(true);
@@ -587,7 +605,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     const routingTenantId =
       (previousTaskId ? parentTenant : undefined) ||
       selectedDoctor?.routingTenantId ||
-      recommendations[0]?.routingTenantId ||
+      availabilityBySpecialty[selectedSpecialty]?.routingTenantId ||
       selectedSpecialtyItem?.routingTenantId ||
       selectedTenantId;
     let sendingAttachments = false;
@@ -618,7 +636,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
               },
             }),
             consent_version: profile?.consentVersion || "v1.0.0",
-            preferred_doctor_id: preferredDoctorId,
+            preferred_doctor_id: selectedDoctor?.doctorId ?? null,
             task_id: submissionTaskId,
             ...(previousTaskId ? { previous_task_id: previousTaskId } : {}),
           },
@@ -633,17 +651,14 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           if (attachment.webFile) {
             formData.append("file", new File([attachment.webFile], attachment.name, { type: attachment.mimeType }));
           } else {
-            formData.append("file", {
-              uri: attachment.uri,
-              name: attachment.name,
-              type: attachment.mimeType,
-            } as unknown as Blob);
+            formData.append("file", new CacheFile(attachment.uri));
           }
           await apiClient(
             `/api/doctor/tasks/${encodeURIComponent(taskId)}/attachments?tenant_id=${encodeURIComponent(routingTenantId)}`,
             {
               method: "POST",
               body: formData,
+              timeoutMs: 45_000,
               headers: { "X-Client-Message-Id": attachment.id },
             }
           );
@@ -666,9 +681,12 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
         await loadTasks();
       }
     } catch (error) {
-      if (fromCheckin && error && typeof error === "object" && "code" in error &&
-          ["CHECKIN_UNAVAILABLE", "CHECKIN_NEEDS_IN_PERSON", "CHECKIN_WARNINGS_UNCLEAR", "REMOTE_CARE_EMERGENCY_BLOCKED"].includes(String(error.code))) {
-        setPreview({ key: pendingSubmissionKey, error: getApiErrorMessage(error, t, "doctorCheckinUnavailable") });
+      if (fromCheckin && shouldReturnToCheckin(error)) {
+        setPreview({
+          key: pendingSubmissionKey,
+          error: getApiErrorMessage(error, t, "doctorCheckinUnavailable"),
+          returnToCheckin: true,
+        });
         setConsentAccepted(false);
         setCurrentStep(3);
         return;
@@ -709,6 +727,12 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   const selectedDoctor = recommendations.find(
     (doctor) => doctor.doctorId === preferredDoctorId
   );
+  const autoAssignSpecialty = selectedSpecialties.length === 1
+    ? selectedSpecialties[0]
+    : selectedSpecialties.find((code) => code === automaticSpecialty);
+  const selectedSpecialty = selectedDoctor?.routingSpecialty ?? autoAssignSpecialty;
+  const estimatedWaitMinutes = selectedDoctor?.estimatedWaitMinutes ??
+    (selectedSpecialty ? availabilityBySpecialty[selectedSpecialty]?.estimatedWaitMinutes : null) ?? null;
   const selectedSpecialtyItem = specialties.find(
     (specialty) => specialty.code === selectedSpecialty
   );
@@ -716,6 +740,8 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     t(`doctorConsultationSpecialty_${specialtyKey(specialty.code)}`, {
       defaultValue: specialty.name,
     });
+  const getSelectedSpecialtyLabel = (code: string) =>
+    getSpecialtyLabel(specialties.find((item) => item.code === code) ?? { code, name: code });
 
   const getDoctorSpecialtyLabel = (value: string) => {
     const label = value.trim();
@@ -731,14 +757,16 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
       name: option?.name ?? (/^[a-z0-9]+(?:[_-][a-z0-9]+)+$/i.test(label) ? "" : label),
     });
   };
-  const autoAssign = preferredDoctorId === null;
   const expertListWidth = Math.min(screenWidth, 720) - 40;
   const specialtyTileWidth = screenWidth < 340 || fontScale > 1.25
     ? expertListWidth
     : (expertListWidth - 12) / 2;
   const expertCardGap = 10;
   const expertCardWidth = expertListWidth > 540 ? (expertListWidth - 36) / 2 : expertListWidth - 24;
-  const canAdvanceExpertStep = (!fromCheckin || Boolean(attachedCheckin)) && Boolean(selectedSpecialty) && !pickingAttachment && (choosingSpecialty || !directory.loading);
+  const canAdvanceExpertStep = !pickingAttachment &&
+    (choosingSpecialty
+      ? selectedSpecialties.length > 0
+      : Boolean(selectedSpecialty) && !directory.loading && (!fromCheckin || Boolean(attachedCheckin)));
   const selectionColors = (selected: boolean) => ({
     backgroundColor: selected ? colors.primaryLight : colors.surface,
     borderColor: selected ? colors.primaryText : colors.border,
@@ -811,7 +839,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   };
 
   const handleShowExperts = () => {
-    if (formBusy.current || !choosingSpecialty || !selectedSpecialty) return;
+    if (formBusy.current || !choosingSpecialty || !selectedSpecialties.length) return;
     setShowExperts(true);
   };
 
@@ -991,17 +1019,43 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           )}
 
           {fromCheckin && !attachedCheckin && (
-            <View style={styles.directoryNotice} accessibilityLiveRegion="polite">
-              {preview?.key === pendingSubmissionKey && preview.error ? <>
-                <Text style={{ color: colors.textPrimary }}>{preview.error}</Text>
-                <Pressable accessibilityRole="button" onPress={() => setPreviewAttempt(value => value + 1)}>
-                  <Text style={{ color: colors.primaryText }}>{t("common:retry")}</Text>
+            <View style={styles.checkinNotice} accessibilityLiveRegion="polite">
+              {checkinPreview?.error ? <>
+                <Text accessibilityRole="alert" style={{ color: colors.textPrimary }}>{checkinPreview.error}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    if (!checkinPreview.returnToCheckin) {
+                      setPreviewAttempt((value) => value + 1);
+                    } else if (router.canGoBack()) {
+                      router.back();
+                    } else {
+                      router.replace("/checkin");
+                    }
+                  }}
+                  style={({ pressed }) => [
+                    styles.checkinNoticeAction,
+                    { backgroundColor: colors.primaryText },
+                    pressed && styles.expertPressed,
+                  ]}
+                >
+                  <Text style={[styles.expertContinueText, { color: isDark ? colors.background : colors.surface }]}>
+                    {t(checkinPreview.returnToCheckin ? "doctorCheckinReturnAction" : "common:retry")}
+                  </Text>
                 </Pressable>
               </> : <ActivityIndicator accessibilityLabel={t("common:loading")} color={colors.primaryText} />}
             </View>
           )}
           {currentStep === 3 && !isDiscarding && (
             <View style={styles.expertStep}>
+              {attachedCheckin?.severity === "emergency" && (
+                <View style={[styles.reviewWarning, { backgroundColor: isDark ? "#29191D" : "#FFF4F3", borderColor: colors.danger }]}>
+                  <Ionicons accessible={false} name="warning-outline" size={24} color={colors.danger} />
+                  <Text accessibilityRole="alert" style={[styles.reviewBody, { color: colors.textPrimary }]}>
+                    {t("doctorConsultationEmergencyNotice")}
+                  </Text>
+                </View>
+              )}
               <Text accessibilityRole="header" style={[styles.expertHeading, { color: colors.textPrimary }]}>
                 {t(choosingSpecialty ? "doctorConsultationChooseSpecialtyTitle" : "doctorConsultationChooseExpertTitle")}
               </Text>
@@ -1023,15 +1077,19 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
               )}
 
               {choosingSpecialty ? (
-                <View style={styles.specialtyGrid} accessibilityRole="radiogroup">
+                <View style={styles.specialtyGrid}>
                   {specialties.map((specialty) => {
-                    const selected = specialty.code === selectedSpecialty;
+                    const selected = selectedSpecialties.includes(specialty.code);
                     return (
                       <Pressable
                         key={specialty.code}
-                        accessibilityRole="radio"
+                        accessibilityRole="checkbox"
                         accessibilityState={{ checked: selected, selected }}
-                        onPress={() => setSelectedSpecialty(specialty.code)}
+                        onPress={() => {
+                          setShowExperts(false);
+                          setAutomaticSpecialty(null);
+                          toggleSpecialty(specialty.code);
+                        }}
                         style={({ pressed }) => [
                           styles.specialtyTile,
                           selectionColors(selected),
@@ -1048,7 +1106,13 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                               color={colors.primaryText}
                             />
                           </View>
-                          {renderSelectionMark(selected)}
+                          <View style={[styles.reviewCheckbox, {
+                            backgroundColor: selected ? colors.primaryText : colors.surface,
+                            borderColor: selected ? colors.primaryText : colors.textSecondary,
+                          }]}>
+                            {selected && <Ionicons accessible={false} name="checkmark" size={16}
+                              color={isDark ? colors.background : colors.surface} />}
+                          </View>
                         </View>
                         <Text style={[styles.specialtyTileLabel, { color: selected ? colors.primaryText : colors.textPrimary }]}>
                           {getSpecialtyLabel(specialty)}
@@ -1069,13 +1133,18 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                   >
                     <Ionicons accessible={false} name="medical-outline" size={18} color={colors.primaryText} />
                     <Text style={[styles.expertOptionTitle, styles.expertTextColumn, { color: colors.textPrimary }]}>
-                      {getSpecialtyLabel(selectedSpecialtyItem ?? { code: selectedSpecialty, name: selectedSpecialty })}
+                      {selectedSpecialties.map(getSelectedSpecialtyLabel).join(" · ")}
                     </Text>
+                    <Pressable accessibilityRole="button" onPress={() => setShowExperts(false)} style={styles.expertTextAction}>
+                      <Text style={[styles.expertActionLabel, { color: colors.primaryText }]}>
+                        {t("doctorConsultationChangeSpecialties")}
+                      </Text>
+                    </Pressable>
                   </View>
 
                   {recommendations.length > 0 ? (
                     <ScrollView
-                      key={selectedSpecialty}
+                      key={selectedSpecialties.join(",")}
                       horizontal
                       scrollEnabled={recommendations.length > 1}
                       showsHorizontalScrollIndicator={false}
@@ -1091,7 +1160,8 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                         const availability = doctor.availability;
                         const online = availability === "online";
                         const availabilityColor = online ? colors.primaryText : colors.textSecondary;
-                        const hasRating = Boolean(doctor.ratingCount) && Number.isFinite(doctor.reputation);
+                        const averageRating = doctor.averageRating;
+                        const hasRating = Boolean(doctor.ratingCount) && typeof averageRating === "number" && Number.isFinite(averageRating);
                         return (
                           <View key={doctor.doctorId} style={[
                             styles.doctorListItem,
@@ -1136,7 +1206,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                                   <Ionicons accessible={false} name="star" size={14} color={colors.premiumDark} />
                                   <Text style={[styles.expertActionLabel, { color: colors.primaryText }]}>
                                     {t("doctorConsultationDoctorRating", {
-                                      rating: new Intl.NumberFormat(screeningLocale, { maximumFractionDigits: 1 }).format(doctor.reputation),
+                                      rating: averageRating.toFixed(1),
                                       count: doctor.ratingCount,
                                     })}
                                   </Text>
@@ -1194,22 +1264,36 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                     )
                   )}
 
-                  <Pressable
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: autoAssign, selected: autoAssign }}
-                    onPress={() => setPreferredDoctorId(null)}
-                    style={({ pressed }) => [
-                      styles.autoAssignOption,
-                      selectionColors(autoAssign),
-                      pressed && styles.expertPressed,
-                    ]}
-                  >
-                    <Ionicons accessible={false} name="shuffle-outline" size={20} color={colors.primaryText} />
-                    <Text style={[styles.expertOptionTitle, styles.expertTextColumn, { color: colors.textPrimary }]}>
-                      {t("doctorConsultationAutoAssign")}
-                    </Text>
-                    {renderSelectionMark(autoAssign)}
-                  </Pressable>
+                  {selectedSpecialties.map((code) => {
+                    const selected = !selectedDoctor && code === autoAssignSpecialty;
+                    return (
+                      <Pressable
+                        key={code}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: selected, selected }}
+                        onPress={() => {
+                          setPreferredDoctorId(null);
+                          setAutomaticSpecialty(code);
+                          const tenant = parentTenant || availabilityBySpecialty[code]?.routingTenantId ||
+                            specialties.find((specialty) => specialty.code === code)?.routingTenantId;
+                          if (tenant) setSelectedTenantId(tenant);
+                        }}
+                        style={({ pressed }) => [
+                          styles.autoAssignOption,
+                          selectionColors(selected),
+                          pressed && styles.expertPressed,
+                        ]}
+                      >
+                        <Ionicons accessible={false} name="shuffle-outline" size={20} color={colors.primaryText} />
+                        <Text style={[styles.expertOptionTitle, styles.expertTextColumn, { color: colors.textPrimary }]}>
+                          {selectedSpecialties.length === 1
+                            ? t("doctorConsultationAutoAssign")
+                            : t("doctorConsultationAutoAssignSpecialty", { specialty: getSelectedSpecialtyLabel(code) })}
+                        </Text>
+                        {renderSelectionMark(selected)}
+                      </Pressable>
+                    );
+                  })}
                   <View style={styles.attachmentSection}>
                     <Text accessibilityRole="header" style={[styles.expertOptionTitle, { color: colors.textPrimary }]}>
                       {t("doctorConsultationPreAttachmentTitle")}
@@ -1673,6 +1757,19 @@ const styles = StyleSheet.create({
   },
   expertPressed: {
     opacity: 0.72,
+  },
+  checkinNotice: {
+    gap: 10,
+  },
+  checkinNoticeAction: {
+    alignItems: "center",
+    alignSelf: "flex-start",
+    borderRadius: 12,
+    justifyContent: "center",
+    maxWidth: "100%",
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   directoryNotice: {
     alignItems: "center",

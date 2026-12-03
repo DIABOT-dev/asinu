@@ -7,6 +7,7 @@ import { ScaledText as Text } from "../../components/ScaledText";
 import { useGuardedRouter } from "../../hooks/useGuardedRouter";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import { hasDoctorIvrReply, ivrApi, type IvrSession } from "./ivr.api";
+import { IvrReplyVideoPlayer } from "./IvrReplyVideoPlayer";
 import { ivrInvitationUnavailable } from "./ivr-state";
 import { showToast } from "../../stores/toast.store";
 import { radius, spacing } from "../../styles/theme";
@@ -15,16 +16,22 @@ export function DoctorIvrEntry({
   tenantId,
   taskId,
   linkedSessionIds,
+  onAskDoctor,
 }: {
   tenantId: string;
   taskId: string;
   linkedSessionIds: (string | null | undefined)[];
+  onAskDoctor?: () => void;
 }) {
+  const { t } = useTranslation("home");
+  const { colors } = useThemeColors();
   const [session, setSession] = useState<IvrSession | null>(null);
+  const [videoSessionId, setVideoSessionId] = useState<string | null>(null);
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setSession(null);
+      setVideoSessionId(null);
       if (!isExpertConsultationEnabled) return;
       const load = async () => {
         try {
@@ -51,15 +58,49 @@ export function DoctorIvrEntry({
   if (
     !isExpertConsultationEnabled ||
     !session ||
+    session.task_id !== taskId ||
     (linkedSessionIds.includes(session.id) && !hasDoctorIvrReply(session))
   )
     return null;
+  const hasReply = hasDoctorIvrReply(session);
   return (
-    <DoctorIvrInvitation
-      sessionId={session.id}
-      status={session.status}
-      hasReply={hasDoctorIvrReply(session)}
-    />
+    <>
+      <DoctorIvrInvitation sessionId={session.id} status={session.status} hasReply={hasReply} />
+      {session.doctor_reply_video && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setVideoSessionId(session.id)}
+          style={({ pressed }) => [
+            styles.chatAction,
+            { backgroundColor: pressed ? colors.surfaceMuted : colors.primaryLight },
+          ]}
+        >
+          <Ionicons accessible={false} name="play-circle-outline" size={22} color={colors.primary} />
+          <Text style={[styles.chatActionText, { color: colors.textPrimary }]}>
+            {t("ivr.watchReplyVideo")}
+          </Text>
+        </Pressable>
+      )}
+      {hasReply && onAskDoctor && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={t("ivr.askDoctor")}
+          onPress={onAskDoctor}
+          style={({ pressed }) => [
+            styles.chatAction,
+            { backgroundColor: pressed ? colors.surfaceMuted : colors.primaryLight },
+          ]}
+        >
+          <Ionicons accessible={false} name="chatbubble-ellipses-outline" size={20} color={colors.primary} />
+          <Text style={[styles.chatActionText, { color: colors.textPrimary }]}>
+            {t("ivr.followUpQuestion")}
+          </Text>
+        </Pressable>
+      )}
+      {session.doctor_reply_video && videoSessionId === session.id && (
+        <IvrReplyVideoPlayer sessionId={session.id} onClose={() => setVideoSessionId(null)} />
+      )}
+    </>
   );
 }
 
@@ -167,6 +208,18 @@ export function DoctorIvrInvitation({
   );
 }
 const styles = StyleSheet.create({
+  chatAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    minHeight: 44,
+  },
+  chatActionText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: "600" },
   card: {
     marginHorizontal: spacing.lg,
     marginVertical: spacing.sm,

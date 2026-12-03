@@ -12,7 +12,6 @@ import {
   ActivityIndicator,
   AppState,
   Image,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -41,6 +40,7 @@ import { useThemeColors } from "../../src/hooks/useThemeColors";
 import { useAuthStore } from "../../src/features/auth/auth.store";
 import {
   answerAudioKey,
+  canAskDoctorAfterIvrReply,
   hasDoctorIvrReply,
   ivrApi,
   type IvrSession,
@@ -66,6 +66,7 @@ import { ApiError, getApiErrorMessage } from "../../src/lib/apiClient";
 import { DoctorIvrQuestion } from "../../src/features/doctor-ivr/DoctorIvrQuestion";
 import { endDoctorIvrCall } from "../../src/features/doctor-ivr/ivr-call";
 import { DoctorIvrBackdrop } from "../../src/features/doctor-ivr/DoctorIvrBackdrop";
+import { IvrReplyVideoPlayer } from "../../src/features/doctor-ivr/IvrReplyVideoPlayer";
 import { radius, spacing } from "../../src/styles/theme";
 
 type IvrAiConsent = false | "recording" | "reply";
@@ -933,6 +934,18 @@ function AuthenticatedDoctorInterview() {
       }}
       actions={{
         close,
+        openFollowUpChat: (result) => {
+          if (!canAskDoctorAfterIvrReply(result)) return;
+          void audio.current?.stop();
+          router.navigate({
+            pathname: "/doctor-consultation/[taskId]",
+            params: {
+              taskId: result.task_id,
+              tenantId: result.tenant_id,
+              askDoctor: "1",
+            },
+          });
+        },
         load,
         retryUploads,
         act,
@@ -974,6 +987,7 @@ export type DoctorInterviewViewState = {
 };
 export type DoctorInterviewViewActions = {
   close: () => void;
+  openFollowUpChat?: (session: IvrSession) => void;
   load: () => Promise<unknown>;
   retryUploads: () => Promise<void>;
   act: (input: Record<string, unknown>) => Promise<unknown>;
@@ -1024,6 +1038,7 @@ export function DoctorInterviewView({
   } = state;
   const {
     close,
+    openFollowUpChat,
     load,
     retryUploads,
     act,
@@ -1044,25 +1059,12 @@ export function DoctorInterviewView({
   const { t } = useTranslation("home"),
     insets = useSafeAreaInsets(),
     { colors, isDark } = useThemeColors();
-  const [openingVideo, setOpeningVideo] = useState(false);
+  const [videoSessionId, setVideoSessionId] = useState<string | null>(null);
   const hasReply = !!session && hasDoctorIvrReply(session);
+  const canAskDoctor = Boolean(session && openFollowUpChat && canAskDoctorAfterIvrReply(session));
   const awaitingReview = session?.status === "completed" || session?.status === "reported";
   const awaitingRecording = awaitingReview && isRecordingPending(session, pending);
   const replyAudioPhase = audioState.prompt?.key === "reply" ? audioState.phase : "idle";
-  const openReplyVideo = async (sessionId: string) => {
-    setOpeningVideo(true);
-    setError(null);
-    try {
-      const current = await ivrApi.get(sessionId);
-      const url = current.doctor_reply_video?.url;
-      if (!url || !url.startsWith("https://")) throw new Error("Missing video URL");
-      await Linking.openURL(url);
-    } catch {
-      setError(t("ivr.replyVideoUnavailable"));
-    } finally {
-      setOpeningVideo(false);
-    }
-  };
   const q = session?.content.questions.find(
     (question) => question.id === session.current_question_id
   );
@@ -1515,7 +1517,7 @@ export function DoctorInterviewView({
                 {session.safety_notice}
               </Text>
             )}
-            {!session.doctor_reply_video && !awaitingRecording && (
+            {(session.doctor_reply || (!session.doctor_reply_video && !awaitingRecording)) && (
               <Text
                 style={[
                   styles.body,
@@ -1545,13 +1547,18 @@ export function DoctorInterviewView({
             )}
             {session.doctor_reply_video &&
               button(
-                t(openingVideo ? "ivr.openingReplyVideo" : "ivr.watchReplyVideo"),
-                () => void openReplyVideo(session.id),
-                true,
-                openingVideo
+                t("ivr.watchReplyVideo"),
+                () => setVideoSessionId(session.id),
+                true
               )}
+            {canAskDoctor && (
+              <>
+                <Text style={[styles.body, textColor]}>{t("ivr.followUpQuestion")}</Text>
+                {button(t("ivr.askDoctor"), () => openFollowUpChat?.(session))}
+              </>
+            )}
             {session.status === "replied" &&
-              button(t("ivr.understood"), () => void act({ action: "ack" }))}
+              button(t("ivr.understood"), () => void act({ action: "ack" }), canAskDoctor)}
             {button(t("ivr.close"), close, true)}
           </View>
         )}
@@ -1559,6 +1566,9 @@ export function DoctorInterviewView({
           (audioState.phase === "playing" || audioState.phase === "loading") &&
           button(t("ivr.stopAudio"), () => void audio.current?.stop(), true)}
       </ScrollView>
+      {session?.doctor_reply_video && videoSessionId === session.id && (
+        <IvrReplyVideoPlayer sessionId={session.id} onClose={() => setVideoSessionId(null)} />
+      )}
       <AiDataConsentModal
         visible={Boolean(aiConsent)}
         onAgree={() => {

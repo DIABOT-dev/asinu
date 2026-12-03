@@ -454,7 +454,16 @@ function harness(language = "vi", platform = "ios") {
         return { canceled: false, assets: pickedDocuments };
       },
     },
-    "expo-file-system": { File: class { delete() {} } },
+    "expo-file-system": {
+      File: class {
+        constructor(uri) {
+          this.name = uri.split("/").at(-1);
+          this.type = this.name.endsWith(".pdf") ? "application/pdf" : "image/jpeg";
+        }
+        async bytes() { return Uint8Array.of(1); }
+        delete() {}
+      },
+    },
     FormData: class {
       entries = [];
       append(key, value) { this.entries.push({ key, value }); }
@@ -498,6 +507,7 @@ function harness(language = "vi", platform = "ios") {
     },
     "../src/hooks/useGuardedRouter": {
       useGuardedRouter: () => ({
+        canGoBack: () => true,
         back: () => navigation.push("back"),
         replace: (route) => navigation.push(route),
         push: (route) => navigation.push(route),
@@ -569,7 +579,7 @@ function harness(language = "vi", platform = "ios") {
     const seeSpecialists = button(tree, t("doctorConsultationSeeSpecialists"));
     if (!seeSpecialists) return tree;
     if (seeSpecialists.props.disabled) {
-      const option = nodes(tree).find((node) => node.props.accessibilityRole === "radio");
+      const option = nodes(tree).find((node) => node.props.accessibilityRole === "checkbox");
       if (!option) return tree;
       option.props.onPress();
       tree = await settle();
@@ -652,17 +662,18 @@ function harness(language = "vi", platform = "ios") {
   };
 }
 
-await test("a completed check-in skips screening and requires explicit record sharing before submission", async () => {
+await test("an uncertain check-in answer can be sent after explicit record sharing without screening again", async () => {
   const h = harness();
   h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
   h.respond((url) => url === "/api/doctor/checkin-preview" ? { data: {
-    checkin_id: 12, phase_id: "phase-12", symptoms: ["Triệu chứng thử"], conclusion: "Kết luận thử",
+    checkin_id: 12, phase_id: "phase-12", severity: "high", warning_signs: "uncertain",
+    symptoms: ["Triệu chứng thử"], conclusion: "Kết luận thử",
   } } : undefined);
   let tree = await h.settle();
   assert.equal(h.get(tree, "Intake"), undefined);
   const stepper = nodes(tree).find(n => n.props.accessibilityRole === "progressbar");
   assert.deepEqual(stepper.props.accessibilityValue, { min: 1, max: 2, now: 1 });
-  const specialty = nodes(tree).find(n => n.props.accessibilityRole === "radio");
+  const specialty = nodes(tree).find(n => n.props.accessibilityRole === "checkbox");
   specialty.props.onPress();
   tree = await h.settle();
   h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
@@ -683,6 +694,54 @@ await test("a completed check-in skips screening and requires explicit record sh
   assert.deepEqual(sends()[0].input.body.checkin, { checkin_id: 12, phase_id: "phase-12", share_health_record: true });
   assert.equal(sends()[0].input.body.clinical_intake, undefined);
   assert.equal(h.calls.some(c => c.url === "/api/doctor/screening"), false);
+});
+
+await test("an unavailable check-in allows browsing specialists and blocks submission without the result", async () => {
+  const h = harness();
+  h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
+  h.respond((url) => {
+    if (url === "/api/doctor/checkin-preview") {
+      throw Object.assign(new Error("Check-in expired"), { code: "CHECKIN_UNAVAILABLE" });
+    }
+  });
+  let tree = await h.settle();
+  const notice = nodes(tree).find(n => n.props.accessibilityLiveRegion === "polite");
+  assert.equal(notice.props.style.flexDirection ?? "column", "column");
+  const returnLabel = h.t("doctorCheckinReturnAction");
+  assert.ok(h.button(notice, returnLabel));
+  assert.equal(h.button(notice, h.t("common:retry")), undefined);
+
+  nodes(tree).find(n => n.props.accessibilityRole === "checkbox").props.onPress();
+  tree = await h.settle();
+  const browse = h.button(tree, h.t("doctorConsultationSeeSpecialists"));
+  assert.equal(browse.props.disabled, false);
+  browse.props.onPress();
+  tree = await h.settle();
+  assert.ok(h.button(tree, "expert-A"));
+  const next = h.button(tree, h.t("common:continue"));
+  assert.equal(next.props.disabled, true);
+  next.props.onPress();
+  tree = await h.settle();
+  assert.equal(h.button(tree, h.t("doctorConsultationSubmit")), undefined);
+  assert.equal(h.calls.some(c => c.url === "/api/doctor/tasks" && c.input?.method === "POST"), false);
+  h.button(tree, returnLabel).props.onPress();
+  assert.deepEqual(h.navigation, ["back"]);
+});
+
+await test("the check-in notice can retry a temporary preview failure", async () => {
+  const h = harness();
+  h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
+  let attempts = 0;
+  h.respond((url) => {
+    if (url !== "/api/doctor/checkin-preview") return;
+    if (++attempts === 1) throw new Error("Offline");
+    return { data: { checkin_id: 12, phase_id: "phase-12", symptoms: [], conclusion: "Kết luận thử" } };
+  });
+  let tree = await h.settle();
+  h.button(tree, h.t("common:retry")).props.onPress();
+  tree = await h.settle();
+  assert.equal(attempts, 2);
+  assert.equal(h.button(tree, h.t("common:retry")), undefined);
 });
 
 await test("the consultation form opens without a credit banner or a credit lookup", async () => {
@@ -788,7 +847,8 @@ await test("cancel keeps the draft until confirmed and clears its secure copy an
 await test("the expert carousel snaps horizontally and presents ratings, availability, and wait from the directory", async () => {
   const h = harness();
   h.setDoctors([
-    { ...h.doctor("expert-A"), specialties: ["Nội khoa", "internal-medicine", "staff-only"], ratingCount: 5 },
+    { ...h.doctor("expert-A"), specialties: ["Nội khoa", "internal-medicine", "staff-only"],
+      reputation: 4.17, averageRating: 5, ratingCount: 1 },
     { ...h.doctor("expert-B"), availability: "busy", estimatedWaitMinutes: 12 },
   ]);
   let tree = await h.chooseSpecialist(await h.fill());
@@ -799,7 +859,7 @@ await test("the expert carousel snaps horizontally and presents ratings, availab
   assert.equal(text.filter((value) => value === "Nội khoa").length, 1);
   assert.ok(!text.some((value) => /staff-only|internal-medicine|0 phút/.test(value)));
   assert.ok(text.includes(h.t("doctorConsultationSpecialistBusy")));
-  assert.ok(text.includes(h.t("doctorConsultationDoctorRating", { rating: "4", count: 5 })));
+  assert.ok(text.includes(h.t("doctorConsultationDoctorRating", { rating: "5.0", count: 1 })));
   assert.ok(text.includes(h.t("doctorConsultationDoctorWait", { minutes: 12 })));
   h.button(tree, "expert-B").props.onPress();
   tree = await h.settle();
@@ -838,6 +898,50 @@ await test("a configured specialty can be chosen and routed for auto-assignment 
   assert.equal(request.input.body.specialty, "dermatology");
   assert.equal(request.input.body.tenant_id, "clinic-skin");
   assert.equal(request.input.body.preferred_doctor_id, null);
+});
+
+await test("multiple specialties share one deduplicated expert list and keep the chosen expert's routing", async () => {
+  const h = harness();
+  h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
+  h.respond((url, input) => {
+    if (url === "/api/doctor/checkin-preview") {
+      return { data: { checkin_id: 12, phase_id: "phase-12", symptoms: [], conclusion: "Test" } };
+    }
+    if (url === "/api/doctor/specialists") {
+      const code = input.body.specialty;
+      const shared = h.doctor("shared-expert", code);
+      const specialist = { ...h.doctor(`doctor-${code}`, code), routingTenantId: `tenant-${code}` };
+      return { data: { items: [shared, specialist], estimatedWaitMinutes: 0 } };
+    }
+  });
+  let tree = await h.settle();
+  const general = h.t("doctorConsultationSpecialty_general");
+  const internal = h.t("doctorConsultationSpecialty_internal_medicine");
+  h.button(tree, general).props.onPress();
+  tree = await h.settle();
+  h.button(tree, internal).props.onPress();
+  tree = await h.settle();
+  assert.ok(h.button(tree, general).props.accessibilityState.checked);
+  assert.ok(h.button(tree, internal).props.accessibilityState.checked);
+  h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
+  tree = await h.settle();
+  assert.ok(h.button(tree, "doctor-general"));
+  assert.ok(h.button(tree, "doctor-internal_medicine"));
+  assert.equal(nodes(tree).filter(n => n.props.accessibilityLabel === "shared-expert").length, 1);
+  assert.equal(h.button(tree, h.t("common:continue")).props.disabled, true);
+  const autoInternal = h.t("doctorConsultationAutoAssignSpecialty", { specialty: internal });
+  h.button(tree, autoInternal).props.onPress();
+  tree = await h.settle();
+  assert.equal(h.button(tree, h.t("common:continue")).props.disabled, false);
+  h.button(tree, "doctor-internal_medicine").props.onPress();
+  tree = await h.review(await h.settle());
+  nodes(tree).find(n => n.props.accessibilityRole === "checkbox").props.onPress();
+  tree = await h.settle();
+  await h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
+  const request = h.calls.find(({ url, input }) => url === "/api/doctor/tasks" && input?.method === "POST");
+  assert.equal(request.input.body.specialty, "internal_medicine");
+  assert.equal(request.input.body.tenant_id, "tenant-internal_medicine");
+  assert.equal(request.input.body.preferred_doctor_id, "doctor-internal_medicine");
 });
 
 await test("re-entry resumes confirmed screening at the specialty step after revalidation", async () => {
@@ -1062,6 +1166,8 @@ await test("late specialist results cannot overwrite a newer choice before the s
   h.setDoctors([h.doctor("expert-B", "internal_medicine")]);
   h.button(tree, h.t("doctorConsultationSpecialty_internal_medicine")).props.onPress();
   tree = await h.settle();
+  h.button(tree, h.t("doctorConsultationSpecialty_general")).props.onPress();
+  tree = await h.settle();
   h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
   tree = await h.settle();
   held.resolve({
@@ -1136,6 +1242,7 @@ await test("intake accepts five images and one PDF, then retries only the unsent
   const uploads = () => h.calls.filter(({ url }) => url.includes("/attachments?"));
   const firstBatch = uploads();
   assert.equal(firstBatch.length, 6);
+  assert.ok(firstBatch.every(({ input }) => typeof input.body.entries[0].value.bytes === "function"));
   assert.equal(new Set(firstBatch.map(({ input }) => input.headers["X-Client-Message-Id"])).size, 6);
   assert.deepEqual(firstBatch.map(({ input }) => input.body.entries[0].value.name),
     ["photo-1.jpg", "photo-2.jpg", "photo-3.jpg", "photo-4.jpg", "photo-5.jpg", "record.pdf"]);

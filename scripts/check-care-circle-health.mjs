@@ -74,7 +74,7 @@ const report = { totalDays: 31, checkinDays: 1, statusDistribution: { fine: 1 },
   { id: 3, date: '2026-10-02', status: 'fine', severity: 'low', summary: 'Reported well', createdAt: '2026-10-02T08:00:00Z', messages: [] },
 ] };
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
-function harness({ language = 'vi', loadReport, subjectName = 'Parent', multiplier = 1, fontScale = 1, dark = false } = {}) {
+function harness({ language = 'vi', loadReport, subjectName = 'Parent', multiplier = 1, fontScale = 1, dark = false, personalReport = report } = {}) {
   let cursor = 0;
   const slots = [];
   let pending = [];
@@ -125,7 +125,7 @@ function harness({ language = 'vi', loadReport, subjectName = 'Parent', multipli
     '../hooks/useThemeColors': { useThemeColors: () => ({ colors: palette, isDark: dark }) },
     '../lib/apiClient': { ApiError }, './ScaledText': { ScaledText: 'Text' },
     '../styles': { spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 }, radius: {}, shadows: {} },
-    '../features/checkin/checkin.api': { checkinApi: { getReport: (...args) => { selfCalls.push(args); return Promise.resolve(report); } } },
+    '../features/checkin/checkin.api': { checkinApi: { getReport: (...args) => { selfCalls.push(args); return Promise.resolve(personalReport); } } },
   }, FixedDate);
   const render = () => {
     cursor = 0;
@@ -358,7 +358,28 @@ for (const language of ['vi', 'en']) {
 
 await test('the original personal calendar retains its own report API', async () => {
   const h = harness({ subjectName: '' }); h.render(); h.effects(); await flush();
-  assert.deepEqual(h.selfCalls, [['month', '2026-10']]); h.unmount();
+  assert.deepEqual(h.selfCalls, [['month', '2026-10', false]]); h.unmount();
+});
+await test('same-day consultations open the selected archived check-in', async () => {
+  const current = { ...report.sessions[0], phaseId: 'current-phase' };
+  const archived = { ...current, occurrenceId: '8', phaseId: 'archive:8', summary: 'Earlier check-in', createdAt: '2026-10-02T07:00:00Z' };
+  const h = harness({ subjectName: '', personalReport: { ...report, sessions: [current, archived] } });
+  h.props.includeOccurrences = true;
+  const consulted = [];
+  h.props.onConsult = (...args) => consulted.push(args);
+  h.render(); h.effects(); await flush();
+  assert.deepEqual(h.selfCalls, [['month', '2026-10', true]]);
+  checkinDay(h.render(), h).props.onPress();
+  const choices = h.render().filter(node => node.props.accessibilityRole === 'radio');
+  assert.equal(choices.length, 2);
+  choices[1].props.onPress();
+  const nodes = h.render();
+  assert.ok(text(nodes).includes(archived.summary));
+  const consultButton = nodes.find(node => node.type === 'Pressable' && node.props.children?.props?.children === 'Tư vấn chuyên gia');
+  consultButton.props.onPress();
+  assert.deepEqual(consulted, [[3, 'archive:8']]);
+  assert.equal(h.render().find(node => node.type === 'Modal').props.visible, false);
+  h.unmount();
 });
 for (const language of ['vi', 'en']) {
   await test(`${language}: the health journal shows only its title, artwork and calendar without extra health panels`, () => {
@@ -386,6 +407,8 @@ for (const language of ['vi', 'en']) {
       '../../components/EarlySignalCard': { EarlySignalCard: 'EarlySignal' },
       '../../components/HealthJournalCalendar': { HealthJournalCalendar: 'Calendar' },
       '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: theme.lightColors, isDark: false }) },
+      '../../hooks/useGuardedRouter': { useGuardedRouter: () => ({ push() {} }) },
+      '../../lib/appEnv': { isExpertConsultationEnabled: true },
       '../../styles': theme,
       './useHealthTreeOverview': { useHealthTreeOverview: options => {
         assert.deepEqual(options, { includeHealthScore: false });

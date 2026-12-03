@@ -6,6 +6,8 @@ import { RippleRefreshScrollView } from '../../components/RippleRefresh';
 import { ScaledText as Text } from '../../components/ScaledText';
 import { HealthJournalCalendar } from '../../components/HealthJournalCalendar';
 import { useThemeColors } from '../../hooks/useThemeColors';
+import { useGuardedRouter as useRouter } from '../../hooks/useGuardedRouter';
+import { isExpertConsultationEnabled } from '../../lib/appEnv';
 import { getBottomTabBarHeight, spacing } from '../../styles';
 import { useHealthTreeOverview } from './useHealthTreeOverview';
 import { useAuthStore } from '../auth/auth.store';
@@ -17,6 +19,7 @@ export function HealthTreeOverview() {
 
 function HealthTreeOverviewContent() {
   const { t } = useTranslation('tree');
+  const router = useRouter();
   const { refreshing, refreshKey, refresh } = useHealthTreeOverview({ includeHealthScore: false });
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -45,7 +48,15 @@ function HealthTreeOverviewContent() {
             style={styles.headerArtwork} resizeMode="contain" accessible={false} />
         </View>
         <View style={styles.section}>
-          <HealthJournalCalendar refreshKey={refreshKey} showAttention={false} />
+          <HealthJournalCalendar
+            refreshKey={refreshKey}
+            showAttention={false}
+            includeOccurrences
+            onConsult={isExpertConsultationEnabled ? (checkinId, checkinPhase) => router.push({
+              pathname: '/doctor-consultation',
+              params: { checkinId: String(checkinId), checkinPhase },
+            }) : undefined}
+          />
         </View>
       </RippleRefreshScrollView>
     </View>

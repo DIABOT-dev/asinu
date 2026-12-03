@@ -80,7 +80,7 @@ function hooks() {
     },
   };
 }
-function harness(language = "vi", initialStatus = null) {
+function harness(language = "vi", initialStatus = null, media = {}) {
   const runtime = hooks(),
     calls = [],
     navigation = [],
@@ -192,7 +192,8 @@ function harness(language = "vi", initialStatus = null) {
       "../../src/features/doctor-consultation/ConsultationCallScreen": { ConsultationCallScreen: "ConsultationCall" },
       "../../src/features/doctor-consultation/consultation-call": consultationCall,
       "@expo/vector-icons": { Ionicons: "Icon" },
-      "expo-image-picker": {},
+      "expo-file-system": { File: media.File, Paths: { cache: "file:///cache" } },
+      "expo-image-picker": media.imagePicker ?? {},
       "expo-router": {
         Stack: { Screen: "Stack" },
         useIsFocused: () => focused,
@@ -261,11 +262,12 @@ function harness(language = "vi", initialStatus = null) {
       },
       "../../src/stores/toast.store": { showToast: (message, type) => toasts.push({ message, type }) },
       "../../src/styles": theme,
-      "@/lib/audio": { Audio: {} },
+      "@/lib/audio": { Audio: media.audio ?? {} },
     },
     {
       Date: TestDate,
       WebSocket: Socket,
+      ...(media.FormData ? { FormData: media.FormData } : {}),
       setInterval: (work) => {
         const id = ++sequence;
         intervals.set(id, work);
@@ -406,6 +408,85 @@ async function test(name, run) {
   checks++;
   console.log(`PASS ${name}`);
 }
+
+await test("consultation uploads send readable native files for voice and iPhone photos", async () => {
+  const removed = [];
+  const audioModes = [];
+  class NativeFile {
+    constructor(location, name) {
+      this.name = name ?? location.split("/").at(-1);
+      this.exists = true;
+    }
+    async bytes() {
+      return this.content ?? Uint8Array.of(1);
+    }
+    write(encoded, { encoding }) {
+      assert.equal(encoding, "base64");
+      this.content = Buffer.from(encoded, "base64");
+    }
+    delete() {
+      removed.push(this.name);
+    }
+  }
+  class Multipart {
+    parts = new Map();
+    append(name, value) {
+      assert.ok(typeof value === "string" || value instanceof NativeFile);
+      this.parts.set(name, value);
+    }
+  }
+  const h = harness("vi", { status: "in_progress" }, {
+    File: NativeFile,
+    FormData: Multipart,
+    imagePicker: {
+      requestMediaLibraryPermissionsAsync: async () => ({ granted: true }),
+      launchImageLibraryAsync: async (options) => {
+        assert.equal(options.base64, true);
+        return { assets: [{ uri: "file:///picked.heic", base64: "/9j/AA==" }] };
+      },
+    },
+    audio: {
+      requestPermissionsAsync: async () => ({ granted: true }),
+      setAudioModeAsync: async (mode) => audioModes.push(mode.allowsRecordingIOS),
+      RecordingOptionsPresets: { HIGH_QUALITY: {} },
+      Recording: {
+        createAsync: async () => ({
+          recording: {
+            stopAndUnloadAsync: async () => {},
+            getURI: () => "file:///recording.m4a",
+          },
+        }),
+      },
+    },
+  });
+  const press = (tree, key) => {
+    nodes(tree).find((node) => node.props.accessibilityLabel === h.t(key)).props.onPress();
+  };
+  try {
+    press(await h.settle(), "doctorConsultationAttachPhoto");
+    await h.settle();
+    const photo = h.calls.find(({ url }) => url.includes("/attachments?"));
+    const photoFile = photo.input.body.parts.get("file");
+    assert.match(photoFile.name, /\.jpg$/);
+    assert.deepEqual(await photoFile.bytes(), Buffer.from("/9j/AA==", "base64"));
+    assert.deepEqual(removed, [photoFile.name]);
+
+    press(h.render(), "doctorConsultationRecordVoice");
+    await h.settle();
+    await h.advanceTime(1200);
+    press(h.render(), "doctorConsultationStopVoice");
+    await h.settle();
+    const voice = h.calls.find(({ url }) => url.endsWith("/voice"));
+    assert.equal(voice.input.body.parts.get("file").name, "recording.m4a");
+    assert.equal(voice.input.body.parts.get("tenant_id"), "clinic-demo");
+    assert.equal(voice.input.body.parts.get("duration_ms"), "1200");
+    assert.deepEqual(audioModes, [true, false]);
+    assert.ok(photo.input.headers["X-Client-Message-Id"]);
+    assert.ok(voice.input.headers["X-Client-Message-Id"]);
+  } finally {
+    h.cleanup();
+  }
+});
 
 for (const language of ["vi", "en"])
   await test(`${language}: a newly queued task without status is syncing, never completed or permanently closed`, async () => {
@@ -563,7 +644,49 @@ await test("completed follow-up stays messageable only within the server-approve
     follow_up_until: new Date(Date.now() + 3600000).toISOString(),
   });
   try {
-    assert.ok(h.composer(await h.settle()));
+    const tree = await h.settle();
+    const composer = h.composer(tree);
+    const resultEntry = nodes(tree).find((node) => node.type === "IvrEntry");
+    let focused = false;
+    composer.props.ref.current = {
+      focus() {
+        focused = true;
+      },
+    };
+    resultEntry.props.onAskDoctor();
+    assert.equal(focused, true);
+
+    const expired = await h.advanceTime(3_600_100);
+    assert.equal(nodes(expired).find((node) => node.type === "IvrEntry").props.onAskDoctor, undefined);
+  } finally {
+    h.cleanup();
+  }
+});
+
+await test("a saved rating stays visible and repeated taps submit only once", async () => {
+  const h = harness("vi", { status: "completed", rateable: true });
+  try {
+    const starButtons = (tree) => nodes(tree).filter((node) =>
+      node.type === "Button" && ["star", "star-outline"].includes(node.props.children?.props?.name)
+    );
+    starButtons(await h.settle())[4].props.onPress();
+    const ready = h.render();
+    const submit = nodes(ready).find((node) =>
+      node.type === "Button" && node.props.children?.props?.children === h.t("doctorConsultationSubmitRating")
+    );
+    submit.props.onPress();
+    submit.props.onPress();
+    assert.equal(h.calls.filter(({ url }) => url.endsWith("/rating")).length, 1);
+    assert.ok(h.texts(await h.settle()).includes(h.t("doctorConsultationRatingSuccess")));
+
+    const reopened = harness("vi", { status: "completed", rateable: false, rating_score: 4 });
+    try {
+      const tree = await reopened.settle();
+      assert.equal(starButtons(tree).filter((node) => node.props.children.props.name === "star").length, 4);
+      assert.ok(!reopened.texts(tree).includes(reopened.t("doctorConsultationSubmitRating")));
+    } finally {
+      reopened.cleanup();
+    }
   } finally {
     h.cleanup();
   }
@@ -645,23 +768,13 @@ console.log(
   `Doctor conversation lifecycle: ${checks} runtime regressions passed.`
 );
 
-await test("completed consultations link to a new intake with the original task and tenant", async () => {
+await test("completed consultations do not show the consult-again action in chat", async () => {
   const h = harness("vi", { status: "completed", rateable: true });
-  const tree = await h.settle();
-  const button = nodes(tree).find(
-    (n) =>
-      n.type === "Button" &&
-      nodes(n).some(
-        (c) => c.type === "Text" && c.props.children === h.t("doctorReconsult")
-      )
-  );
-  assert.ok(button);
-  button.props.onPress();
-  assert.deepEqual(h.navigation[0], {
-    pathname: "/doctor-consultation",
-    params: { previousTaskId: "new-task", tenantId: "clinic-demo" },
-  });
-  h.cleanup();
+  try {
+    assert.ok(!h.texts(await h.settle()).includes(h.t("doctorReconsult")));
+  } finally {
+    h.cleanup();
+  }
 });
 const callButton = (tree, label) =>
   nodes(tree).find((node) => node.type === "Button" && node.props.accessibilityLabel === label);

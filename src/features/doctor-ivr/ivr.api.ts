@@ -22,6 +22,7 @@ export type IvrQuestion = {
 };
 export type IvrSession = {
   id: string;
+  tenant_id?: string;
   task_id: string;
   doctor_name: string;
   status: string;
@@ -35,6 +36,8 @@ export type IvrSession = {
   channel?: "app" | "call" | "both";
   doctor_reply: string | null;
   doctor_reply_video?: { url: string | null };
+  follow_up_chat_open?: boolean;
+  follow_up_until?: string | null;
   content: { greeting: string; closing: string; questions: IvrQuestion[] };
   answers: Array<{
     question_id: string;
@@ -44,6 +47,10 @@ export type IvrSession = {
 };
 export const hasDoctorIvrReply = (session: IvrSession) =>
   Boolean(session.doctor_reply || session.doctor_reply_video);
+export const canAskDoctorAfterIvrReply = (session: IvrSession) =>
+  hasDoctorIvrReply(session) && Boolean(session.tenant_id) &&
+  session.follow_up_chat_open === true &&
+  (!session.follow_up_until || Date.parse(session.follow_up_until) > Date.now());
 async function request<T>(path: string, body?: unknown, timeoutMs?: number, narrator?: NarratorId) {
   const token = tokenStore.getToken() || (await tokenStore.loadToken());
   if (!token) throw new Error("Authentication required");
@@ -73,6 +80,12 @@ export const ivrApi = {
     ),
   get: (id: string) =>
     request<IvrSession>(`sessions/${encodeURIComponent(id)}`),
+  async replyVideoUrl(id: string): Promise<string> {
+    const session = await ivrApi.get(id);
+    const url = session.doctor_reply_video?.url;
+    if (!url || !url.startsWith("https://")) throw new Error("Missing video URL");
+    return url;
+  },
   act: (id: string, body: Record<string, unknown>) =>
     request<IvrSession>(`sessions/${encodeURIComponent(id)}/action`, body),
   audio: (id: string, question: string, narrator?: NarratorId) =>

@@ -194,7 +194,7 @@ export function CheckinConclusion({
           {result.closeMessage}
         </Text>
       </View>
-      {result.needsDoctor && expertAvailable && (
+      {expertAvailable && (
         <GuideTarget step="checkin.result_doctor" enabled={practice}>
           <Pressable
             accessibilityRole="button"
@@ -212,7 +212,7 @@ export function CheckinConclusion({
             <Text
               style={[styles.buttonText, { color: resultPalette.onAction }]}
             >
-              {t("checkinConnectDoctor")}
+              {t("doctorConsultationHeaderTitle")}
             </Text>
           </Pressable>
         </GuideTarget>

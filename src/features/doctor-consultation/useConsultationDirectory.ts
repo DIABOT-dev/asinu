@@ -8,25 +8,29 @@ export type DoctorRecommendation = {
   fullName: string;
   avatarUrl?: string | null;
   specialties: string[];
-  reputation: number;
+  averageRating?: number | null;
   ratingCount?: number;
+  score?: number;
   estimatedWaitMinutes: number;
   preferred: boolean;
+  routingSpecialty: string;
   routingTenantId?: string;
   availability?: 'online' | 'busy' | 'offline';
 };
 
+type SpecialtyAvailability = { routingTenantId?: string; estimatedWaitMinutes: number | null };
+
 const initial = {
   specialties: [] as DoctorSpecialty[],
   recommendations: [] as DoctorRecommendation[],
-  selectedSpecialty: '',
+  selectedSpecialties: [] as string[],
   preferredDoctorId: null as string | null,
-  estimatedWaitMinutes: null as number | null,
+  availabilityBySpecialty: {} as Record<string, SpecialtyAvailability>,
   loading: true,
   error: false,
 };
 
-export function useConsultationDirectory() {
+export function useConsultationDirectory(tenantId?: string) {
   const [state, setState] = useState(initial);
   const latest = useRef(state);
   latest.current = state;
@@ -39,39 +43,56 @@ export function useConsultationDirectory() {
   }, []);
 
   const loadSpecialists = useCallback(
-    async (specialty: string, request: number) => {
-      if (!isExpertConsultationEnabled) {
-        return;
-      }
-      const response = await apiClient<{
-        data?: {
-          items: DoctorRecommendation[];
-          estimatedWaitMinutes: number | null;
-        };
-      }>('/api/doctor/specialists', {
-        method: 'POST',
-        body: {
+    async (specialties: string[], request: number) => {
+      if (!isExpertConsultationEnabled || !specialties.length) return;
+      const responses = await Promise.allSettled(specialties.map(async (specialty) => {
+        const response = await apiClient<{
+          data?: {
+            items: Omit<DoctorRecommendation, 'routingSpecialty'>[];
+            estimatedWaitMinutes: number | null;
+          };
+        }>('/api/doctor/specialists', {
+          method: 'POST',
+          body: { specialty, service_flow: 'clinical', priority: 'normal', limit: 6 },
+        });
+        const items = (response.data?.items ?? []).filter((doctor) => !tenantId || doctor.routingTenantId === tenantId);
+        return {
           specialty,
-          service_flow: 'clinical',
-          priority: 'normal',
-          limit: 6,
-        },
-      });
+          items,
+          availability: {
+            routingTenantId: items[0]?.routingTenantId,
+            estimatedWaitMinutes: tenantId
+              ? (items.length ? Math.min(...items.map((doctor) => doctor.estimatedWaitMinutes)) : null)
+              : response.data?.estimatedWaitMinutes ?? null,
+          },
+        };
+      }));
       if (request !== version.current) {
         return;
       }
-      const items = response.data?.items ?? [];
+      const groups = responses.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      if (!groups.length) {
+        publish({ error: true });
+        return;
+      }
+      const ranked = groups.flatMap(({ specialty, items }) =>
+        items.map((doctor) => ({ ...doctor, routingSpecialty: specialty }))
+      ).sort((left, right) =>
+        (right.score ?? 0) - (left.score ?? 0) ||
+          left.estimatedWaitMinutes - right.estimatedWaitMinutes
+      );
+      const byDoctor = new Map<string, DoctorRecommendation>();
+      for (const doctor of ranked) {
+        if (!byDoctor.has(doctor.doctorId)) byDoctor.set(doctor.doctorId, doctor);
+      }
       publish({
-        recommendations: items,
-        estimatedWaitMinutes: response.data?.estimatedWaitMinutes ?? null,
-        preferredDoctorId: items.some(
-          (item) => item.doctorId === latest.current.preferredDoctorId,
-        )
-          ? latest.current.preferredDoctorId
-          : null,
+        recommendations: [...byDoctor.values()],
+        availabilityBySpecialty: Object.fromEntries(groups.map(({ specialty, availability }) => [specialty, availability])),
+        preferredDoctorId: byDoctor.has(latest.current.preferredDoctorId ?? '') ? latest.current.preferredDoctorId : null,
+        error: groups.length !== specialties.length,
       });
     },
-    [publish],
+    [publish, tenantId],
   );
 
   const refresh = useCallback(async () => {
@@ -95,26 +116,22 @@ export function useConsultationDirectory() {
         publish({ specialties: items });
         return;
       }
-      const specialty = items.some(
-        (item) => item.code === latest.current.selectedSpecialty,
-      )
-        ? latest.current.selectedSpecialty
-        : '';
-      const changed = specialty !== latest.current.selectedSpecialty;
+      const selectedSpecialties = latest.current.selectedSpecialties.filter(
+        (code) => items.some((item) => item.code === code),
+      );
+      const changed = selectedSpecialties.length !== latest.current.selectedSpecialties.length;
       publish({
         specialties: items,
-        selectedSpecialty: specialty,
-        ...(changed || !specialty
+        selectedSpecialties,
+        ...(changed || !selectedSpecialties.length
           ? {
               recommendations: [],
               preferredDoctorId: null,
-              estimatedWaitMinutes: null,
+              availabilityBySpecialty: {},
             }
           : {}),
       });
-      if (specialty) {
-        await loadSpecialists(specialty, request);
-      }
+      await loadSpecialists(selectedSpecialties, request);
     } catch {
       if (request === version.current) {
         publish({ error: true });
@@ -126,21 +143,22 @@ export function useConsultationDirectory() {
     }
   }, [loadSpecialists, publish]);
 
-  const selectSpecialty = useCallback(
-    (specialty: string) => {
-      if (specialty === latest.current.selectedSpecialty) {
+  const selectSpecialties = useCallback(
+    (specialties: string[]) => {
+      const selected = latest.current.selectedSpecialties;
+      if (specialties.length === selected.length && specialties.every((code, index) => code === selected[index])) {
         return;
       }
       const request = ++version.current;
       publish({
-        selectedSpecialty: specialty,
+        selectedSpecialties: specialties,
         recommendations: [],
         preferredDoctorId: null,
-        estimatedWaitMinutes: null,
-        loading: true,
+        availabilityBySpecialty: {},
+        loading: specialties.length > 0,
         error: false,
       });
-      loadSpecialists(specialty, request)
+      loadSpecialists(specialties, request)
         .catch(() => {
           if (request === version.current) {
             publish({ error: true });
@@ -154,6 +172,13 @@ export function useConsultationDirectory() {
     },
     [loadSpecialists, publish],
   );
+
+  const toggleSpecialty = useCallback((specialty: string) => {
+    const selected = latest.current.selectedSpecialties;
+    selectSpecialties(selected.includes(specialty)
+      ? selected.filter((code) => code !== specialty)
+      : [...selected, specialty]);
+  }, [selectSpecialties]);
 
   const selectDoctor = useCallback(
     (doctorId: string | null) => {
@@ -171,5 +196,5 @@ export function useConsultationDirectory() {
     return cancelRequests;
   }, [refresh, cancelRequests]);
 
-  return { ...state, refresh, selectSpecialty, selectDoctor };
+  return { ...state, refresh, selectSpecialties, toggleSpecialty, selectDoctor };
 }

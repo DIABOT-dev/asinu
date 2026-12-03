@@ -75,6 +75,8 @@
   "journalDayTitle": "{{date}}/{{year}}",
   "journalReportedAt": "reported at {{time}}",
   "journalReportedDetails": "You reported",
+  "journalOccurrences": "Check-ins on this day",
+  "journalOccurrenceNumber": "Check-in {{number}}",
   "journalNoDetailSummary": "There are no detailed notes for this check-in.",
   "journalResolved": "You later reported feeling better or well",
   "journalAsinuReminder": "Asinu reminder",

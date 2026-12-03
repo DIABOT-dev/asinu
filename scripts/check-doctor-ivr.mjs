@@ -113,10 +113,11 @@ console.log(
 );
 
 let token = "token-a",
-  resolveRequest;
+  resolveRequest,
+  videoUrl = null;
 const calls = [];
 const fixtureRecording = Buffer.from("synthetic recording bytes");
-const { ivrApi: api, answerAudioKey, hasDoctorIvrReply } = evaluate("src/features/doctor-ivr/ivr.api.ts", {
+const { ivrApi: api, answerAudioKey, hasDoctorIvrReply, canAskDoctorAfterIvrReply } = evaluate("src/features/doctor-ivr/ivr.api.ts", {
   "expo-file-system": {
     File: class extends NodeFile {
       constructor(uri) {
@@ -136,15 +137,28 @@ const { ivrApi: api, answerAudioKey, hasDoctorIvrReply } = evaluate("src/feature
         return new Promise((resolve) => {
           resolveRequest = resolve;
         });
-      return { ok: true, enabled: true, data: { id: "session-a" } };
+      return { ok: true, enabled: true, data: { id: "session-a", doctor_reply_video: { url: videoUrl } } };
     },
   },
 });
 assert.equal(hasDoctorIvrReply({ doctor_reply: null }), false);
 assert.equal(hasDoctorIvrReply({ doctor_reply: "Fixture text" }), true);
 assert.equal(hasDoctorIvrReply({ doctor_reply: null, doctor_reply_video: { url: null } }), true);
+const followUpReply = { doctor_reply: "Fixture text", tenant_id: "clinic-a", follow_up_chat_open: true };
+assert.equal(canAskDoctorAfterIvrReply(followUpReply), true);
+assert.equal(canAskDoctorAfterIvrReply({ ...followUpReply, doctor_reply: null }), false);
+assert.equal(canAskDoctorAfterIvrReply({ ...followUpReply, tenant_id: undefined }), false);
+assert.equal(canAskDoctorAfterIvrReply({ ...followUpReply, follow_up_chat_open: false }), false);
+assert.equal(canAskDoctorAfterIvrReply({ ...followUpReply, follow_up_until: new Date(Date.now() - 1000).toISOString() }), false);
 assert.equal((await api.get("session-a")).id, "session-a");
 assert.equal(calls[0].options.headers.Authorization, "Bearer token-a");
+await assert.rejects(api.replyVideoUrl("session-a"), /Missing video URL/);
+videoUrl = "https://fixture.invalid/private-video?expires_at=100";
+assert.equal(await api.replyVideoUrl("session-a"), videoUrl);
+assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a");
+assert.equal(calls.at(-1).options.headers.Authorization, "Bearer token-a");
+videoUrl = "http://fixture.invalid/private-video";
+await assert.rejects(api.replyVideoUrl("session-a"), /Missing video URL/);
 await api.list("clinic / a", "task / a");
 assert.match(calls.at(-1).path, /clinic%20%2F%20a/);
 await api.answerAudio("session-a", "q1", "q1_a");
@@ -584,6 +598,84 @@ for (const maximum of [30, 60]) {
 console.log("PASS dismissing recording consent preserves 30-second answers and the 60-second final question");
 
 const theme = evaluate("src/styles/theme.ts", {});
+{
+  let entry = { id: "session-a", task_id: "task-a", status: "closed", doctor_reply_video: { url: null } };
+  let videoSessionId = null;
+  let slot = 0;
+  const { DoctorIvrEntry } = evaluate("src/features/doctor-ivr/DoctorIvrEntry.tsx", {
+    react: {
+      useCallback: (callback) => callback,
+      useState: () => slot++ === 0 ? [entry, () => {}] : [videoSessionId, (value) => { videoSessionId = value; }],
+    },
+    "react/jsx-runtime": {
+      Fragment: React.Fragment,
+      jsx: React.createElement,
+      jsxs: React.createElement,
+    },
+    "expo-router": { useFocusEffect: () => {} },
+    "react-native": {
+      Pressable: "Button",
+      StyleSheet: { create: (styles) => styles },
+    },
+    "@expo/vector-icons": { Ionicons: "Icon" },
+    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "../../components/ScaledText": { ScaledText: "Text" },
+    "../../hooks/useGuardedRouter": {},
+    "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
+    "./ivr.api": { hasDoctorIvrReply },
+    "./IvrReplyVideoPlayer": { IvrReplyVideoPlayer: "ReplyVideoPlayer" },
+    "./ivr-state": { ivrInvitationUnavailable },
+    "../../stores/toast.store": { showToast: () => assert.fail("Video should open") },
+    "../../styles/theme": theme,
+    "../../lib/appEnv": { isExpertConsultationEnabled: true },
+  });
+  const render = () => {
+    slot = 0;
+    return DoctorIvrEntry({ tenantId: "clinic-a", taskId: "task-a", linkedSessionIds: [] });
+  };
+  const watch = render().props.children[1];
+  assert.equal(watch.props.children[1].props.children, "ivr.watchReplyVideo");
+  watch.props.onPress();
+  const player = render().props.children.find((child) => child?.type === "ReplyVideoPlayer");
+  assert.equal(player.props.sessionId, entry.id);
+  player.props.onClose();
+  assert.ok(!render().props.children.some((child) => child?.type === "ReplyVideoPlayer"));
+  entry = { ...entry, doctor_reply_video: undefined, doctor_reply: "Fixture text" };
+  assert.equal(render().props.children[1], undefined);
+  console.log("PASS chat opens the selected conclusion in the in-app player, including after chat closes");
+}
+{
+  const { ivrVideoPlayerHtml, IVR_VIDEO_RETRY } = evaluate("src/features/doctor-ivr/ivr-video-player.ts", {});
+  const html = ivrVideoPlayerHtml("https://fixture.invalid/clip.mp4", {
+    language: "vi", play: "Phát", pause: "Tạm dừng", seek: "Tua", speed: "Tốc độ",
+    loading: "Đang mở video", unavailable: "Chưa mở được video", retry: "Thử lại",
+  });
+  assert.doesNotMatch(html.match(/<button id="play"[^>]*>/)[0], /\bdisabled\b/);
+  const elements = new Map();
+  const document = {
+    addEventListener() {},
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, new EventTarget());
+      return elements.get(id);
+    },
+  };
+  const video = document.getElementById("video");
+  let started = false;
+  Object.assign(video, { readyState: 0, paused: true, play: async () => { started = true; } });
+  const requests = [];
+  const window = {
+    ReactNativeWebView: { postMessage: (message) => requests.push(message) },
+    parent: { postMessage: (message) => requests.push(message) },
+  };
+  new Function("document", "window", html.match(/<script>([\s\S]*?)<\/script>/)[1])(document, window);
+  document.getElementById("play").dispatchEvent(new Event("click"));
+  assert.equal(started, true);
+  document.getElementById("retry").dispatchEvent(new Event("click"));
+  delete window.ReactNativeWebView;
+  document.getElementById("retry").dispatchEvent(new Event("click"));
+  assert.deepEqual(requests, [IVR_VIDEO_RETRY, IVR_VIDEO_RETRY]);
+  console.log("PASS video can start before metadata and retry requests the link from the app");
+}
 function renderQuestion(phase, disabled = false, isDark = false, recording = false) {
   const catalog = JSON.parse(
     fs.readFileSync("src/i18n/locales/vi/home.json", "utf8")

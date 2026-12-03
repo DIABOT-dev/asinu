@@ -14,6 +14,7 @@ import {
 } from "../../src/features/doctor-consultation/consultation-call";
 import { runNativePermission } from "../../src/lib/native-permissions";
 import { Ionicons } from "@expo/vector-icons";
+import { File as NativeFile, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -163,6 +164,7 @@ type ThreadResponse = {
     task_status?: {
       status: string;
       rateable: boolean;
+      rating_score?: number | null;
       consultation_summary?: ConsultationSummary | null;
       follow_up_until?: string | null;
       follow_up_open?: boolean;
@@ -227,6 +229,8 @@ const createClientMessageId = () => {
   });
 };
 
+const mediaUploadTimeoutMs = 45_000;
+
 const formatMessageTime = (dateString?: string) => {
   if (!dateString) return "";
   try {
@@ -271,9 +275,10 @@ export default function DoctorConsultationThreadScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const { taskId: rawTaskId, tenantId: rawTenantId } = useLocalSearchParams<{
+  const { taskId: rawTaskId, tenantId: rawTenantId, askDoctor } = useLocalSearchParams<{
     taskId: string;
     tenantId?: string;
+    askDoctor?: string;
   }>();
   const taskId = Array.isArray(rawTaskId) ? rawTaskId[0] : rawTaskId;
   const tenantId = Array.isArray(rawTenantId) ? rawTenantId[0] : rawTenantId;
@@ -323,6 +328,7 @@ export default function DoctorConsultationThreadScreen() {
   const [ratingSubmitting, setRatingSubmitting] = useState(false);
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
   const [rateable, setRateable] = useState(false);
+  const ratingRequest = useRef<string | null>(null);
   const [taskStatus, setTaskStatus] = useState<TaskStatusResponse | null>(null);
   const taskStatusRef = useRef(taskStatus);
   taskStatusRef.current = taskStatus;
@@ -438,7 +444,7 @@ export default function DoctorConsultationThreadScreen() {
             const followUpUntil = task.follow_up_until ?? null;
             resolvedTaskStatus = {
               status: task.status,
-              rateable: task.status === "completed",
+              rateable: false,
               follow_up_until: followUpUntil,
               follow_up_open: Boolean(
                 task.status === "completed" &&
@@ -454,6 +460,10 @@ export default function DoctorConsultationThreadScreen() {
 
       if (!current() || token !== tokenStore.getToken()) return;
       setRateable(resolvedTaskStatus?.rateable === true);
+      if (typeof resolvedTaskStatus?.rating_score === "number") {
+        setRating(resolvedTaskStatus.rating_score);
+        setRatingSubmitted(true);
+      }
       setTaskStatus(resolvedTaskStatus);
       if (
         (resolvedTaskStatus?.status === "expired" ||
@@ -663,6 +673,15 @@ export default function DoctorConsultationThreadScreen() {
     };
   }, [taskId, activeTenantId, focused]);
 
+  useEffect(() => {
+    setRating(0);
+    setRatingComment("");
+    setRatingSubmitted(false);
+    setRatingSubmitting(false);
+    setRateable(false);
+    return () => { ratingRequest.current = null; };
+  }, [taskId, activeTenantId]);
+
   useEffect(
     () => () => {
       void soundRef.current?.unloadAsync?.();
@@ -800,36 +819,43 @@ export default function DoctorConsultationThreadScreen() {
     const activeRecording = recordingRef.current;
     if (!activeRecording || !taskId || !conversationOpen) return;
     const repliedTo = replyTarget?.id;
+    const duration = Date.now() - recordingStartedAtRef.current;
+    recordingRef.current = null;
     setRecording(false);
     setSending(true);
     try {
-      await activeRecording.stopAndUnloadAsync();
+      try {
+        await activeRecording.stopAndUnloadAsync();
+      } finally {
+        await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+      }
       const uri = activeRecording.getURI();
-      recordingRef.current = null;
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
       if (!uri) throw new Error("VOICE_FILE_MISSING");
       const formData = new FormData();
-      formData.append("file", {
-        uri,
-        name: `voice-message-${Date.now()}.m4a`,
-        type: "audio/m4a",
-      } as any);
+      if (Platform.OS === "web") {
+        const response = await fetch(uri);
+        if (!response.ok) throw new Error("VOICE_FILE_MISSING");
+        const blob = await response.blob();
+        const mime = blob.type.split(";")[0] || "audio/webm";
+        const extension = mime === "audio/mp4" ? "m4a" : mime === "audio/ogg" ? "ogg" : "webm";
+        formData.append("file", new File([blob], `voice-message.${extension}`, { type: mime }));
+      } else {
+        formData.append("file", new NativeFile(uri));
+      }
       formData.append("tenant_id", activeTenantId);
       if (repliedTo) formData.append("reply_to_message_id", repliedTo);
-      formData.append(
-        "duration_ms",
-        String(Date.now() - recordingStartedAtRef.current)
-      );
+      formData.append("duration_ms", String(duration));
       await apiClient(`/api/doctor/tasks/${encodeURIComponent(taskId)}/voice`, {
         method: "POST",
         body: formData,
+        timeoutMs: mediaUploadTimeoutMs,
         headers: { "X-Client-Message-Id": createClientMessageId() },
       });
       setReplyToId((current) => current === repliedTo ? null : current);
       followLatest.current = true;
       await loadThread(false, true);
-    } catch {
-      showToast(t("doctorConsultationVoiceError"), "error");
+    } catch (error) {
+      showToast(getApiErrorMessage(error, t, "doctorConsultationVoiceError"), "error");
     } finally {
       setSending(false);
     }
@@ -916,32 +942,48 @@ export default function DoctorConsultationThreadScreen() {
   };
 
   const handlePickImage = async () => {
-    if (!taskId || sending || !conversationOpen) return;
+    if (!taskId || sending || recording || !conversationOpen) return;
     const repliedTo = replyTarget?.id;
+    let convertedPhoto: NativeFile | undefined;
+    setSending(true);
     try {
-      const permission = await runNativePermission(
-        () => ImagePicker.requestMediaLibraryPermissionsAsync(),
-        { key: "photo-library" }
-      );
-      if (!permission.granted) {
-        showToast(t("doctorConsultationPhotoPermission"), "error");
-        return;
+      if (Platform.OS !== "web") {
+        const permission = await runNativePermission(
+          () => ImagePicker.requestMediaLibraryPermissionsAsync(),
+          { key: "photo-library" }
+        );
+        if (!permission.granted) {
+          showToast(t("doctorConsultationPhotoPermission"), "error");
+          return;
+        }
       }
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ["images"],
         allowsEditing: false,
         quality: 0.8,
+        base64: Platform.OS !== "web",
       });
       if (!result.canceled && result.assets?.[0]) {
         const asset = result.assets[0];
         const formData = new FormData();
-        formData.append("file", {
-          uri: asset.uri,
-          name: asset.fileName || `doctor-consultation-${Date.now()}.jpg`,
-          type: asset.mimeType || "image/jpeg",
-        } as any);
+        if (Platform.OS === "web") {
+          if (!asset.file) throw new Error("PHOTO_FILE_MISSING");
+          formData.append("file", asset.file);
+        } else {
+          const photo = new NativeFile(asset.uri);
+          if (/\.(jpe?g|png|webp)$/i.test(photo.name)) {
+            formData.append("file", photo);
+          } else {
+            // Expo ImagePicker exports JPEG bytes in base64 for HEIC and other
+            // native images whose original format the upload endpoint cannot use.
+            const encoded = asset.base64;
+            if (!encoded?.startsWith("/9j/")) throw new Error("PHOTO_FILE_UNSUPPORTED");
+            convertedPhoto = new NativeFile(Paths.cache, `photo-${createClientMessageId()}.jpg`);
+            convertedPhoto.write(encoded, { encoding: "base64" });
+            formData.append("file", convertedPhoto);
+          }
+        }
         if (repliedTo) formData.append("reply_to_message_id", repliedTo);
-        setSending(true);
         await apiClient(
           `/api/doctor/tasks/${encodeURIComponent(
             taskId
@@ -949,6 +991,7 @@ export default function DoctorConsultationThreadScreen() {
           {
             method: "POST",
             body: formData,
+            timeoutMs: mediaUploadTimeoutMs,
             headers: { "X-Client-Message-Id": createClientMessageId() },
           }
         );
@@ -963,15 +1006,24 @@ export default function DoctorConsultationThreadScreen() {
         "error"
       );
     } finally {
+      try {
+        if (convertedPhoto?.exists) convertedPhoto.delete();
+      } catch {
+        // The cache file is temporary. Cleanup must not mask the send result.
+      }
       setSending(false);
     }
   };
 
   const submitRating = async () => {
-    if (!taskId || rating < 1 || ratingSubmitting) return;
+    if (!taskId || !rateable || rating < 1 || ratingSubmitted || ratingRequest.current) return;
+    const requestId = createClientMessageId();
+    const token = tokenStore.getToken();
+    const current = () => ratingRequest.current === requestId && tokenStore.getToken() === token;
+    ratingRequest.current = requestId;
     setRatingSubmitting(true);
     try {
-      await apiClient(
+      const response = await apiClient<{ data?: { score: number } }>(
         `/api/doctor/tasks/${encodeURIComponent(taskId)}/rating`,
         {
           method: "POST",
@@ -979,16 +1031,22 @@ export default function DoctorConsultationThreadScreen() {
             tenant_id: activeTenantId,
             score: rating,
             ...(ratingComment.trim() ? { comment: ratingComment.trim() } : {}),
-            request_id: createClientMessageId(),
+            request_id: requestId,
           },
         }
       );
+      if (!current()) return;
+      setRating(response.data?.score ?? rating);
       setRatingSubmitted(true);
+      setRateable(false);
       showToast(t("doctorConsultationRatingSuccess"), "success");
     } catch {
-      showToast(t("doctorConsultationRatingNotReady"), "error");
+      if (current()) showToast(t("doctorConsultationRatingNotReady"), "error");
     } finally {
-      setRatingSubmitting(false);
+      if (ratingRequest.current === requestId) {
+        ratingRequest.current = null;
+        setRatingSubmitting(false);
+      }
     }
   };
 
@@ -1033,6 +1091,14 @@ export default function DoctorConsultationThreadScreen() {
     ? (reopenOpen || !terminalStatuses.includes(currentStatus)) &&
       (currentStatus !== "completed" || followUpOpen)
     : false;
+  useEffect(() => {
+    if (!focused || loading || !conversationOpen || askDoctor !== "1") return;
+    const frame = requestAnimationFrame(() => {
+      composerInputRef.current?.focus();
+      router.setParams({ askDoctor: undefined });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [askDoctor, conversationOpen, focused, loading, router]);
   const statusLabel = taskStatus?.status
     ? t(`doctorConsultationStatus_${taskStatus.status}`)
     : t("doctorConsultationStatusSyncing");
@@ -1624,22 +1690,13 @@ export default function DoctorConsultationThreadScreen() {
         </View>
       </View>
 
-      {currentStatus === "completed" && (
-        <Pressable
-          accessibilityRole="button"
-          style={styles.reconsultationAction}
-          onPress={() => router.push({
-            pathname: "/doctor-consultation",
-            params: { previousTaskId: taskId, tenantId: activeTenantId },
-          })}
-        >
-          <Text style={[styles.reconsultationText, { color: colors.primaryText }]}>{t("doctorReconsult")}</Text>
-        </Pressable>
-      )}
       <DoctorIvrEntry
         tenantId={activeTenantId}
         taskId={taskId}
         linkedSessionIds={messages.map((message) => message.ivr_session_id)}
+        onAskDoctor={
+          conversationOpen ? () => composerInputRef.current?.focus() : undefined
+        }
       />
       {!loading && pinnedMessage && (
         <Pressable
@@ -2335,7 +2392,7 @@ export default function DoctorConsultationThreadScreen() {
             ) : null}
 
             {/* Rating Section if available */}
-            {rateable && (
+            {(rateable || ratingSubmitted) && (
               <View style={styles.ratingCard}>
                 <Text
                   style={[styles.ratingTitle, { color: colors.textPrimary }]}
@@ -2346,7 +2403,7 @@ export default function DoctorConsultationThreadScreen() {
                   {[1, 2, 3, 4, 5].map((score) => (
                     <Pressable
                       key={score}
-                      disabled={ratingSubmitted}
+                      disabled={ratingSubmitted || ratingSubmitting}
                       onPress={() => setRating(score)}
                       hitSlop={6}
                     >
@@ -2358,7 +2415,11 @@ export default function DoctorConsultationThreadScreen() {
                     </Pressable>
                   ))}
                 </View>
-                {!ratingSubmitted && (
+                {ratingSubmitted ? (
+                  <Text style={{ color: colors.textSecondary }}>
+                    {t("doctorConsultationRatingSuccess")}
+                  </Text>
+                ) : (
                   <>
                     <TextInput
                       maxLength={1000}
@@ -2442,6 +2503,7 @@ export default function DoctorConsultationThreadScreen() {
             >
               <Pressable
                 onPress={() => void handlePickImage()}
+                disabled={sending || recording}
                 style={styles.imagePickerBtn}
                 hitSlop={8}
                 accessibilityLabel={t("doctorConsultationAttachPhoto")}
@@ -2722,16 +2784,6 @@ const styles = StyleSheet.create({
   },
   headerCallPressed: {
     opacity: 0.75,
-  },
-  reconsultationAction: {
-    alignSelf: "flex-start",
-    justifyContent: "center",
-    marginHorizontal: 16,
-    minHeight: 44,
-  },
-  reconsultationText: {
-    fontSize: 15,
-    fontWeight: "700",
   },
   center: {
     alignItems: "center",

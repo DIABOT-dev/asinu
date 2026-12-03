@@ -362,7 +362,7 @@ for (const lang of ['vi', 'en']) {
       flattenStyle(button.props.style({ pressed: false })).minHeight >= 56,
     );
   });
-  test(`${lang}: expert link opens the existing flow; separate button requires needsDoctor`, () => {
+  test(`${lang}: the result has a specialist button even without a recommendation to seek care`, () => {
     let opened = 0;
     const tree = CheckinConclusion({
       result,
@@ -378,11 +378,11 @@ for (const lang of ['vi', 'en']) {
       nodes(
         CheckinConclusion({
           result: { ...result, needsDoctor: false },
-          onConnectExpert() {},
+          onConnectExpert: () => opened++,
           expertAvailable: true,
         }),
       ).filter((n) => n.type === 'Button').length,
-      0,
+      1,
     );
   });
   test(`${lang}: read-only preview and disabled expert feature cannot navigate`, () => {
@@ -700,6 +700,13 @@ for (const lang of ['vi', 'en']) {
         if (variant.triageSummary) {
           assert.ok(!nodes(tree).some(n => n.type === 'Pressable' && nodes(n).some(child => child.type === 'Text' && child.props.children === home.checkinCallEmergency)));
           assert.ok(text(tree).includes(home.checkinEmergencyAdvice), 'Emergency advice remains visible without a call CTA');
+          const consult = nodes(tree).find(n => n.type === 'Button' && text(n) === home.doctorConsultationHeaderTitle);
+          assert.ok(consult, 'The patient can send the marked check-in for specialist review');
+          consult.props.onPress();
+          assert.deepEqual(h.navigation, [{
+            pathname: '/doctor-consultation',
+            params: { checkinId: '12', checkinPhase: checkinPhaseId(h.props.session) },
+          }]);
         }
       } finally { h.cleanup(); }
     }

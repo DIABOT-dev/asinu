@@ -31,6 +31,8 @@ type Props = {
   attentionOnly?: boolean;
   initialMonth?: string;
   onMonthChange?: (month: string) => void;
+  includeOccurrences?: boolean;
+  onConsult?: (checkinId: number, phaseId: string) => void;
 };
 
 type JournalLoadState = {
@@ -112,7 +114,7 @@ function uniqueDetailAnswers(session: JournalSession, bodyLabels: string[]): str
   return [...new Map(values.map((answer) => [answer.toLocaleLowerCase(), answer])).values()].slice(0, 6);
 }
 
-export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName, plain = false, showSummary = true, showAttention = true, attentionOnly = false, initialMonth, onMonthChange }: Props) {
+export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName, plain = false, showSummary = true, showAttention = true, attentionOnly = false, initialMonth, onMonthChange, includeOccurrences = false, onConsult }: Props) {
   const { t, i18n } = useTranslation('tree');
   const { t: th } = useTranslation('home');
   const { t: tc } = useTranslation('careCircle');
@@ -138,9 +140,6 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
   const loadingMonth = loading && !report;
   const error = sameSource && loadState.error;
   const accessDenied = sameSource && loadState.accessDenied;
-  const selectedSession = selectedEntry && report
-    ? report.sessions.find((session) => session.id === selectedEntry.id && session.date === selectedEntry.date) ?? null
-    : null;
   const currentMonth = startOfMonth(new Date());
   useEffect(() => { onMonthChange?.(monthKey); }, [monthKey, onMonthChange]);
   const canMoveNext = month.getTime() < currentMonth.getTime();
@@ -159,7 +158,9 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
     }));
     const load = async () => {
       try {
-        const result = await (loadReport ? loadReport(monthKey) : checkinApi.getReport('month', monthKey));
+        const result = await (loadReport
+          ? loadReport(monthKey)
+          : checkinApi.getReport('month', monthKey, includeOccurrences));
         if (active) {
           setLoadState({ monthKey, loader: loadReport, report: result, loading: false, error: false, accessDenied: false });
         }
@@ -182,12 +183,25 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
     return () => {
       active = false;
     };
-  }, [monthKey, refreshKey, retryKey, loadReport]);
+  }, [monthKey, refreshKey, retryKey, loadReport, includeOccurrences]);
 
-  const sessionsByDate = useMemo(
-    () => new Map((report?.sessions || []).map((session) => [session.date.slice(0, 10), session])),
-    [report?.sessions],
+  const sessionsByDate = useMemo(() => {
+    const byDate = new Map<string, JournalSession[]>();
+    for (const session of report?.sessions ?? []) {
+      const date = session.date.slice(0, 10);
+      const entries = byDate.get(date) ?? [];
+      entries.push(session);
+      byDate.set(date, entries);
+    }
+    return byDate;
+  }, [report?.sessions]);
+  const selectedDaySessions = selectedEntry ? sessionsByDate.get(selectedEntry.date.slice(0, 10)) : undefined;
+  const selectedSession = selectedDaySessions?.find((session) =>
+    session.id === selectedEntry?.id &&
+    session.occurrenceId === selectedEntry?.occurrenceId &&
+    session.phaseId === selectedEntry?.phaseId
   );
+  const canConsult = !loadReport && onConsult && selectedSession?.id && selectedSession.phaseId;
   const attentionSessions = useMemo(
     () => (report?.sessions || []).filter((session) => normalizeStatus(session.status) !== 'fine'),
     [report?.sessions],
@@ -332,7 +346,7 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                     );
                   }
                   const dateKey = toDateKey(month.getFullYear(), month.getMonth(), day);
-                  const session = sessionsByDate.get(dateKey);
+                  const session = sessionsByDate.get(dateKey)?.[0];
                   const status = session ? normalizeStatus(session.status) : null;
                   const statusColors = status ? statusPalette[status] : null;
                   const isToday = dateKey === todayKey;
@@ -558,6 +572,35 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                   </Pressable>
                 </View>
 
+                {selectedDaySessions && selectedDaySessions.length > 1 && (
+                  <View style={styles.detailBlock} accessibilityRole="radiogroup">
+                    <Text allowFontScaling style={styles.detailLabel}>{t('journalOccurrences')}</Text>
+                    {selectedDaySessions.map((session, index) => {
+                      const status = normalizeStatus(session.status);
+                      const selected = session === selectedSession;
+                      const label = [
+                        formatTime(session.triageCompletedAt || session.createdAt) || t('journalOccurrenceNumber', { number: index + 1 }),
+                        statusLabel(status),
+                      ].join(' · ');
+                      return (
+                        <Pressable
+                          key={session.occurrenceId ? `archive:${session.occurrenceId}` : `checkin:${session.id ?? index}`}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: selected }}
+                          onPress={() => setSelectedSession(session)}
+                          style={({ pressed }) => [
+                            styles.occurrenceOption,
+                            selected && styles.occurrenceSelected,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text allowFontScaling style={styles.occurrenceLabel}>{label}</Text>
+                          {selected && <Ionicons name="checkmark" size={18} color={colors.primaryText} accessible={false} />}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
                 <View style={styles.statusLine}>
                   <View style={[
                     styles.statusPill,
@@ -571,9 +614,9 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                       {statusLabel(selectedStatus)}
                     </Text>
                   </View>
-                  {formatTime(selectedSession.createdAt) ? (
+                  {formatTime(selectedSession.triageCompletedAt || selectedSession.createdAt) ? (
                     <Text allowFontScaling style={styles.reportedTime}>
-                      {t('journalReportedAt', { time: formatTime(selectedSession.createdAt) })}
+                      {t('journalReportedAt', { time: formatTime(selectedSession.triageCompletedAt || selectedSession.createdAt) })}
                     </Text>
                   ) : null}
                 </View>
@@ -623,6 +666,19 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                   </Text>
                 </View>
               </ScrollView>
+              {canConsult ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    if (!selectedSession.id || !selectedSession.phaseId) return;
+                    setSelectedSession(null);
+                    onConsult(selectedSession.id, selectedSession.phaseId);
+                  }}
+                  style={({ pressed }) => [styles.consultButton, pressed && styles.pressed]}
+                >
+                  <Text allowFontScaling style={styles.consultLabel}>{th('doctorConsultationHeaderTitle')}</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -735,6 +791,13 @@ function createStyles(
     reportedTime: { color: palette.textSecondary, fontSize: 14 },
     detailBlock: { gap: 10 },
     detailLabel: { color: palette.textSecondary, fontSize: 14, fontWeight: '600' },
+    occurrenceOption: { minHeight: 44, flexDirection: 'row', alignItems: 'center',
+      borderColor: palette.border, borderWidth: 1, borderRadius: 12, gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+    occurrenceSelected: { backgroundColor: palette.primaryLight, borderColor: palette.primaryText },
+    occurrenceLabel: { flex: 1, color: palette.textPrimary, fontSize: 15, fontWeight: '600' },
+    consultButton: { minHeight: 48, justifyContent: 'center', marginTop: 8, paddingHorizontal: 16, paddingVertical: 10,
+      borderRadius: 14, backgroundColor: palette.primaryText },
+    consultLabel: { color: isDark ? palette.background : palette.surface, fontSize: 16, fontWeight: '700', textAlign: 'center' },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     detailChip: { backgroundColor: palette.surfaceMuted, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, maxWidth: '100%' },
     detailChipText: { color: palette.textPrimary, fontSize: 14 },

@@ -1488,7 +1488,9 @@ function DoneScreen({
   const isFine = practice && practiceSeverity ? practiceSeverity === 'low'
     : session?.current_status === 'fine' || (!triageSummary && session?.initial_status === 'fine');
 
-  const severity = practice && practiceSeverity ? practiceSeverity : triageSummary?.severity;
+  const severity = practice && practiceSeverity
+    ? practiceSeverity
+    : session?.emergency_triggered ? 'emergency' : triageSummary?.severity;
   const practiceText = practice ? { fontSize: 22, lineHeight: 32, color: guideColors.ink } : undefined;
   const isEmergency = severity === 'emergency';
   const isHigh = severity === 'high';
@@ -1499,10 +1501,6 @@ function DoneScreen({
     if (readOnly) return;
     if (practice) { showToast(tg('guidance.practiceActionNotice'), 'info'); return; }
     if (!isExpertConsultationEnabled) return;
-    if (isEmergency || session?.emergency_triggered) {
-      showToast(t('checkinEmergencyAdvice'), 'error');
-      return;
-    }
     const phase = session && checkinPhaseId(session);
     if (session && phase) router.push({ pathname: '/doctor-consultation',
       params: { checkinId: String(session.id), checkinPhase: phase } });
@@ -1781,7 +1779,8 @@ function DoneScreen({
           </GuideTarget>
 
           {structuredConclusion ? <CheckinConclusion result={structuredConclusion}
-            onConnectExpert={connectConclusionExpert} expertAvailable={isExpertConsultationEnabled} readOnly={readOnly} practice={practice} /> : <>
+            onConnectExpert={connectConclusionExpert} expertAvailable={isExpertConsultationEnabled}
+            readOnly={readOnly} practice={practice} /> : <>
           {!isFine && !isEmergency && shouldReadSummary ? (
             <View testID="checkin-legacy-summary" style={{ gap: 6 }}>
               <Text allowFontScaling style={[{ fontSize: 15, fontWeight: '700', color: '#0F172A' }, practiceText]}>
@@ -1875,7 +1874,7 @@ function DoneScreen({
           </View>
 
           {/* Nút kết nối với chuyên gia */}
-          {isExpertConsultationEnabled && (practice || !isEmergency) && (!isFine || triageSummary?.needsDoctor) && (
+          {isExpertConsultationEnabled && (!isFine || triageSummary?.needsDoctor) && (
             <GuideTarget step="checkin.result_doctor" enabled={practice}>
             <Pressable
               disabled={readOnly}
@@ -1907,7 +1906,7 @@ function DoneScreen({
                   textAlign: 'center',
                 }, practiceText]}
               >
-                {t('checkinConnectDoctor')}
+                {t('doctorConsultationHeaderTitle')}
               </Text>
               <Ionicons
                 name="chevron-forward"

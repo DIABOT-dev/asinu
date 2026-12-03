@@ -491,7 +491,7 @@ export default function HomeScreen() {
   const fetchFromBackend = useNotificationStore(s => s.fetchFromBackend);
   const insets = useSafeAreaInsets();
   const scaledTypography = useScaledTypography();
-  const { isDark } = useThemeColors();
+  const { colors: themeColors, isDark } = useThemeColors();
   const styles = useMemo(() => createStyles(scaledTypography), [scaledTypography, isDark]);
   const padTop = insets.top + (profile ? spacing.sm + 44 + spacing.md : spacing.lg);
 
@@ -858,6 +858,17 @@ export default function HomeScreen() {
           <View style={styles.checkinStack}>
             <DailyCheckinCard />
             <InstantCheckinCard />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/tree')}
+              style={styles.checkinHistoryLink}
+            >
+              <Ionicons name="calendar-outline" size={19} color={themeColors.primaryText} />
+              <Text style={[styles.checkinHistoryLabel, { color: themeColors.primaryText }]}>
+                {tt('checkinHistory')}
+              </Text>
+              <Ionicons name="chevron-forward" size={17} color={themeColors.primaryText} />
+            </Pressable>
             <HomeGiftCard headless />
           </View>
         </Animated.View>
@@ -1088,6 +1099,15 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>) {
   checkinStack: {
     gap: spacing.sm,
   },
+  checkinHistoryLink: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  checkinHistoryLabel: { flex: 1, fontSize: 15, fontWeight: '600' },
   headerActions: {
     position: 'absolute',
     right: spacing.md,
