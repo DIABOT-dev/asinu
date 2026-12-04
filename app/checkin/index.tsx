@@ -1718,7 +1718,7 @@ function DoneScreen({
     || t('checkinAiNoticeBody');
   const aiNoticeBody = aiNoticeDetail.charAt(0).toUpperCase() + aiNoticeDetail.slice(1);
   const aiNotice = [aiNoticeTitle, aiNoticeBody].filter(Boolean).join('. ');
-  const conclusionSpeechText = structuredConclusion ? checkinConclusionSpeech({ ...structuredConclusion, aiNotice }) : [
+  const conclusionSpeechText = structuredConclusion ? checkinConclusionSpeech(structuredConclusion) : [
     t('checkinDoneNoted'),
     pillText,
     showSubtitle ? cleanSubtitle : '',
@@ -1727,7 +1727,6 @@ function DoneScreen({
     `${t('checkinRecordedSymptoms')}: ${recordedSymptoms}`,
     !isEmergency ? `${t('checkinAdvice')}: ${cleanAdvice}` : '',
     !isEmergency ? doctorNoticeText : '',
-    aiNotice,
   ]
     .map((part) => stripEmojis(String(part)).replace(/[.!?]+$/g, '').trim())
     .filter(Boolean)

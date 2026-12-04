@@ -276,10 +276,10 @@ for (const lang of ['vi', 'en']) {
     assert.ok(text(targets[1]).includes('Example next step'));
     assert.ok(nodes(tree).some(node => node.props?.testID === 'checkin-narrative-conclusion'));
   });
-  test(`${lang}: speech contains every visible conclusion block and advice followed by the fixed AI notice`, () => {
+  test(`${lang}: speech contains the conclusion advice and follow-up while the AI notice stays on screen`, () => {
     assert.equal(
       helper.structuredCheckinSpeech(result),
-      [result.personalMessage, result.explanation, ...result.todo, ...result.seeDoctorWhen, result.disclaimer, result.closeMessage, result.aiNotice].join(' '),
+      [result.personalMessage, result.explanation, ...result.todo, ...result.seeDoctorWhen, result.disclaimer, result.closeMessage].join(' '),
     );
     assert.ok(helper.hasStructuredCheckinConclusion(result));
   });
@@ -332,12 +332,13 @@ for (const lang of ['vi', 'en']) {
       assert.ok(!text(collapsed).includes('WARNING TWO'));
     }
   });
-  test(`${lang}: a long narrative reads every paragraph and advice item with the notice at the end`, () => {
-    const value = { ...result, conclusionFormat: 'narrative', narrative: 'A warm first paragraph.\n\n- Please see a health expert if symptoms worsen.\n\n' + Array.from({ length: 150 }, (_, index) => `Some additional explanation ${index}.`).join(' ') };
+  test(`${lang}: a long narrative reads every advice item and skips a duplicate AI notice in saved text`, () => {
+    const value = { ...result, conclusionFormat: 'narrative', narrative: 'A warm first paragraph.\n\n- Please see a health expert if symptoms worsen.\n\n' + Array.from({ length: 150 }, (_, index) => `Some additional explanation ${index}.`).join(' ') + '\n\n' + result.aiNotice };
     const speech = helper.checkinConclusionSpeech(value);
     assert.ok(speech.includes('A warm first paragraph.'));
     assert.ok(speech.includes('health expert'));
-    assert.ok(speech.endsWith(result.aiNotice));
+    assert.ok(speech.endsWith(result.closeMessage));
+    assert.ok(!speech.includes(result.aiNotice));
     assert.ok(speech.length > 1600);
     assert.ok(speech.includes('Some additional explanation 149.'));
     assert.ok(speech.includes(result.disclaimer));
@@ -743,6 +744,8 @@ for (const lang of ['vi', 'en']) {
           const symptoms = displayed.find(n => n.props?.testID === 'checkin-result-symptoms');
           assert.ok(assessment && text(assessment).includes(summary));
           assert.ok(h.calls[0][1].includes(summary));
+          assert.ok(!h.calls[0][1].includes(home.checkinAiNoticeTitle));
+          assert.ok(!h.calls[0][1].includes(home.checkinAiNoticeBody));
           assert.ok(!text(tree).includes(home.checkinEmergencySubtitle));
           assert.ok(!text(tree).includes(home.checkinSeeDoctor));
           assert.ok(displayed.indexOf(assessment) < displayed.indexOf(advice));
@@ -765,6 +768,8 @@ for (const lang of ['vi', 'en']) {
     try {
       assert.ok(loading(h.settle({ ...h.props, session: { ...h.props.session, initial_status: 'fine', current_status: 'fine' }, triageSummary: null })));
       assert.equal(h.calls.length, 1);
+      assert.ok(!h.calls[0][1].includes(home.checkinAiNoticeTitle));
+      assert.ok(!h.calls[0][1].includes(home.checkinAiNoticeBody));
       h.phase('playing'); const tree = h.settle();
       assert.ok(!loading(tree)); assert.ok(text(tree).includes(home.checkinDoneNoted));
       assertAiNotice(tree, localizedAiNotice);
@@ -772,13 +777,15 @@ for (const lang of ['vi', 'en']) {
     const pending = resultHarness(); pending.settle(); assert.equal(pending.timers.size, 1);
     pending.cleanup(); assert.equal(pending.timers.size, 0); assert.equal(pending.stopCalls, 1);
   });
-  test(`${lang}: previously saved results display and read the current AI notice`, () => {
+  test(`${lang}: previously saved results display the current AI notice without reading it`, () => {
     const oldTitle = lang === 'vi' ? 'Asinu là Ai và có thể sai,' : 'Asinu is AI and can make mistakes.';
     const saved = { ...result, aiNotice: `${oldTitle} ${home.checkinAiNoticeBody}` };
     const h = resultHarness();
     try {
       h.settle({ ...h.props, triageSummary: saved });
-      assert.deepEqual(h.calls, [['conclusion', helper.checkinConclusionSpeech({ ...saved, aiNotice: localizedAiNotice })]]);
+      assert.deepEqual(h.calls, [['conclusion', helper.checkinConclusionSpeech(saved)]]);
+      assert.ok(!h.calls[0][1].includes(oldTitle));
+      assert.ok(!h.calls[0][1].includes(home.checkinAiNoticeTitle));
       h.phase('playing');
       assertAiNotice(h.settle(), localizedAiNotice);
     } finally { h.cleanup(); }

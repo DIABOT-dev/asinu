@@ -120,23 +120,24 @@ export function parseCheckinNarrative(value: string): NarrativePart[] {
   return parts;
 }
 
-export function checkinConclusionSpeech(
-  result: DisplayCheckinConclusion,
-  fallbackNotice?: string
-): string {
+export function checkinConclusionSpeech(result: DisplayCheckinConclusion): string {
   if (!hasNarrativeCheckinConclusion(result))
-    return structuredCheckinSpeech(result, fallbackNotice);
+    return structuredCheckinSpeech(result);
   // Derive narration from the visible result so old saved responses carrying an
   // abbreviated speechText also read every explanation and practical action.
   return joinConclusionSpeech(
     parseCheckinNarrative(result.narrative).map(part => part.text),
-    result, fallbackNotice,
+    result,
   );
 }
 
-function joinConclusionSpeech(body: string[], result: TriageSummaryView, fallbackNotice?: string): string {
-  const parts = body.map(text => text.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  for (const value of [result.disclaimer, result.closeMessage, result.aiNotice?.trim() || fallbackNotice || '']) {
+function joinConclusionSpeech(body: string[], result: TriageSummaryView): string {
+  const notice = result.aiNotice?.replace(/\s+/g, ' ').trim();
+  const parts = body
+    .map(text => text.replace(/\s+/g, ' ').trim())
+    .map(text => notice ? text.replaceAll(notice, '').trim() : text)
+    .filter(Boolean);
+  for (const value of [result.disclaimer, result.closeMessage]) {
     const text = value?.replace(/\s+/g, ' ').trim();
     if (text && !parts.some(part => part === text || part.endsWith(' ' + text))) parts.push(text);
   }
@@ -163,16 +164,12 @@ export function hasStructuredCheckinConclusion(
   );
 }
 
-// Read every displayed block in order; the audio service handles provider-sized
-// requests and never relies on excluding advice to fit one TTS submission.
-export function structuredCheckinSpeech(
-  result: StructuredCheckinConclusion,
-  fallbackNotice?: string
-): string {
+// Read the health advice in order. The AI notice is displayed separately.
+export function structuredCheckinSpeech(result: StructuredCheckinConclusion): string {
   return joinConclusionSpeech([
     result.personalMessage,
     result.explanation,
     ...result.todo,
     ...result.seeDoctorWhen,
-  ], result, fallbackNotice);
+  ], result);
 }
