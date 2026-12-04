@@ -141,6 +141,29 @@ test('all 120 orderings of speech results, native end/error and Stop finish once
   }
 });
 
+test('IVR dictation publishes interim words and retains its original recording once', () => {
+  const h = nativeHarness(), previews = [], starts = [], done = [], discarded = [];
+  const dictation = h.createLiveDictation(h.module, { language: 'vi',
+    onInterim: text => previews.push(text), onDone: result => done.push(result),
+    recording: { maxSeconds: 30, onStart: timestamp => starts.push(timestamp), onDiscard: uri => discarded.push(uri) },
+  });
+  dictation.start();
+  assert.equal(h.starts[0].recordingOptions.persist, true);
+  h.emit('audiostart', { uri: 'file:///answer.wav', timestamp: 1000 });
+  h.result('Tôi muốn');
+  h.result('Tôi muốn hỏi', true);
+  h.result('thêm về kết quả', true);
+  assert.deepEqual(starts, [1000]);
+  assert.equal(previews.at(-1), 'Tôi muốn hỏi thêm về kết quả');
+  assert.equal(done.length, 0);
+  dictation.stop();
+  h.emit('audioend', { uri: 'file:///answer.wav', timestamp: 3800 });
+  h.emit('end');
+  assert.deepEqual(done, [{ text: previews.at(-1), audio: { uri: 'file:///answer.wav', seconds: 2.8 } }]);
+  assert.deepEqual(discarded, []);
+  assert.equal(h.listeners, 0);
+});
+
 test('cancellation ignores late words and never commits an answer; a recording ends after 60 seconds', () => {
   const h = nativeHarness(), previews = [], done = [];
   const make = () => h.createLiveDictation(h.module, { language: 'vi', onInterim: text => previews.push(text), onDone: value => done.push(value) });

@@ -41,8 +41,10 @@ export type IvrSession = {
   content: { greeting: string; closing: string; questions: IvrQuestion[] };
   answers: Array<{
     question_id: string;
+    option_id?: string | null;
     answer_type: string;
     stt_status: string;
+    transcript?: string | null;
   }>;
 };
 export const hasDoctorIvrReply = (session: IvrSession) =>
@@ -110,11 +112,13 @@ export const ivrApi = {
     if (Platform.OS === "web") {
       const response = await fetch(uri);
       if (!response.ok) throw new Error("Cannot read saved recording");
-      const webm = uri.endsWith(".webm");
+      const [extension, type] = uri.endsWith(".wav")
+        ? ["wav", "audio/wav"]
+        : uri.endsWith(".webm") ? ["webm", "audio/webm"] : ["m4a", "audio/mp4"];
       form.append("file", new globalThis.File(
         [await response.blob()],
-        webm ? "answer.webm" : "answer.m4a",
-        { type: webm ? "audio/webm" : "audio/mp4" },
+        `answer.${extension}`,
+        { type },
       ));
     } else {
       // Expo Fetch reads the file bytes through File, including on a retry.

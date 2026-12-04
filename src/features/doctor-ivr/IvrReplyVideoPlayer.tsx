@@ -72,6 +72,7 @@ export function IvrReplyVideoPlayer({ sessionId, onClose }: { sessionId: string;
       language: i18n.language,
       play: t("ivr.videoPlay"),
       pause: t("ivr.videoPause"),
+      unmute: t("ivr.videoUnmute"),
       seek: t("ivr.videoSeek"),
       speed: t("ivr.videoSpeed"),
       loading: t("ivr.openingReplyVideo"),
@@ -123,6 +124,7 @@ export function IvrReplyVideoPlayer({ sessionId, onClose }: { sessionId: string;
               title: t("ivr.watchReplyVideo"),
               srcDoc: source.html,
               sandbox: "allow-scripts",
+              allow: "autoplay *",
               style: { display: "block", width: "100%", height: "100%", border: 0 },
             })}
           </View>

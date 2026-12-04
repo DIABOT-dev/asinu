@@ -8,7 +8,7 @@ import { useGuardedRouter } from "../../hooks/useGuardedRouter";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import { hasDoctorIvrReply, ivrApi, type IvrSession } from "./ivr.api";
 import { IvrReplyVideoPlayer } from "./IvrReplyVideoPlayer";
-import { ivrInvitationUnavailable } from "./ivr-state";
+import { canReviewIvrAnswers, ivrInvitationUnavailable } from "./ivr-state";
 import { showToast } from "../../stores/toast.store";
 import { radius, spacing } from "../../styles/theme";
 import { isExpertConsultationEnabled } from "../../lib/appEnv";
@@ -43,7 +43,7 @@ export function DoctorIvrEntry({
                 (s) =>
                   hasDoctorIvrReply(s) ||
                   !["draft", "cancelled", "unreachable", "expired", "closed"].includes(s.status)
-              ) || null
+              ) || value.sessions.find((s) => canReviewIvrAnswers(s.status)) || null
             );
         } catch {}
       };
@@ -65,22 +65,23 @@ export function DoctorIvrEntry({
   const hasReply = hasDoctorIvrReply(session);
   return (
     <>
-      <DoctorIvrInvitation sessionId={session.id} status={session.status} hasReply={hasReply} />
       {session.doctor_reply_video && (
         <Pressable
           accessibilityRole="button"
           onPress={() => setVideoSessionId(session.id)}
           style={({ pressed }) => [
             styles.chatAction,
+            styles.videoAction,
             { backgroundColor: pressed ? colors.surfaceMuted : colors.primaryLight },
           ]}
         >
-          <Ionicons accessible={false} name="play-circle-outline" size={22} color={colors.primary} />
-          <Text style={[styles.chatActionText, { color: colors.textPrimary }]}>
+          <Ionicons accessible={false} name="play-circle" size={28} color={colors.primary} />
+          <Text style={[styles.chatActionText, styles.videoActionText, { color: colors.textPrimary }]}>
             {t("ivr.watchReplyVideo")}
           </Text>
         </Pressable>
       )}
+      <DoctorIvrInvitation sessionId={session.id} status={session.status} hasReply={hasReply} />
       {hasReply && onAskDoctor && (
         <Pressable
           accessibilityRole="button"
@@ -132,31 +133,36 @@ export function DoctorIvrInvitation({
     };
   }, []);
   if (!isExpertConsultationEnabled) return null;
-  const unavailable = hasReply
+  const canReview = canReviewIvrAnswers(status);
+  const unavailable = hasReply || canReview
     ? null
     : (checked?.id === sessionId && checked.status === status ? checked.reason : ivrInvitationUnavailable(status));
   const title = unavailable
     ? t(`ivr.invitationStatus.${unavailable}`)
-    : t(hasReply ? "ivr.result" : "ivr.invitation");
-  const reviewHint = unavailable === "answered" && showReviewHint ? t("ivr.waitDoctor") : undefined;
+    : t(hasReply ? "ivr.result" : canReview ? "ivr.invitationStatus.answered" : "ivr.invitation");
+  const reviewHint = canReview && !hasReply && showReviewHint ? t("ivr.waitDoctor") : undefined;
   const open = async () => {
     if (unavailable || opening.current) return;
     opening.current = true;
     try {
-      if (!hasReply) {
+      let shouldStart = !hasReply && !canReview;
+      if (shouldStart) {
         const session = await ivrApi.get(sessionId);
         if (!mounted.current) return;
-        const expired = session.expires_at && Date.parse(session.expires_at) <= Date.now();
-        const reason = ivrInvitationUnavailable(session.status) || (expired ? "expired" : null);
-        if (reason) {
-          if (reason === "preparing") showToast(t("ivr.preparing"), "info");
-          else setChecked({ id: sessionId, status, reason });
-          return;
+        shouldStart = !hasDoctorIvrReply(session) && !canReviewIvrAnswers(session.status);
+        if (shouldStart) {
+          const expired = session.expires_at && Date.parse(session.expires_at) <= Date.now();
+          const reason = ivrInvitationUnavailable(session.status) || (expired ? "expired" : null);
+          if (reason) {
+            if (reason === "preparing") showToast(t("ivr.preparing"), "info");
+            else setChecked({ id: sessionId, status, reason });
+            return;
+          }
         }
       }
       router.push({
         pathname: "/doctor-interview/[sessionId]",
-        params: { sessionId, ...(hasReply ? {} : { start: "1" }) },
+        params: { sessionId, ...(shouldStart ? { start: "1" } : {}) },
       });
     } catch {
       if (mounted.current) showToast(t("ivr.error"), "error");
@@ -167,7 +173,8 @@ export function DoctorIvrInvitation({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={reviewHint ? `${title}. ${reviewHint}` : title}
+      accessibilityLabel={canReview && !hasReply ? t("ivr.reviewAnswers") : title}
+      accessibilityHint={reviewHint}
       accessibilityState={{ disabled: !!unavailable }}
       disabled={!!unavailable}
       onPress={unavailable ? undefined : () => void open()}
@@ -194,7 +201,7 @@ export function DoctorIvrInvitation({
         </Text>
         {!unavailable && (
           <Text style={[styles.hint, { color: colors.textSecondary }]}>
-            {t(hasReply ? "ivr.openResult" : "ivr.answerQuestions")}
+            {t(hasReply ? "ivr.openResult" : canReview ? "ivr.reviewAnswers" : "ivr.answerQuestions")}
           </Text>
         )}
         {reviewHint && (
@@ -220,6 +227,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   chatActionText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  videoAction: { minHeight: 64 },
+  videoActionText: { fontSize: 17, lineHeight: 23, fontWeight: "700" },
   card: {
     marginHorizontal: spacing.lg,
     marginVertical: spacing.sm,

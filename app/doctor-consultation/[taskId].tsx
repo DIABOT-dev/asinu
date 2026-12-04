@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
   AppState,
+  type AppStateStatus,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -57,6 +58,29 @@ import { showToast } from "../../src/stores/toast.store";
 import { radius, spacing } from "../../src/styles";
 
 const messageReactions = ["👍", "❤️", "😊", "😂", "😆", "😍", "😮", "😕", "😢", "😡", "🙏", "👏"] as const;
+const statusRecheckMs = 5 * 60_000;
+const pendingStatusRecheckMs = 60_000;
+const consultationSupportIntervalMs = 30_000;
+const chatProgressKeys: Readonly<Record<string, string>> = {
+  new: "received",
+  queued: "received",
+  assigned: "assigned",
+  accepted: "accepted",
+  started: "reviewing",
+  in_progress: "reviewing",
+  waiting_approval: "waitingApproval",
+  waiting_doctor: "waitingDoctor",
+};
+
+function chatRetryDelay(attempt: number, maxMs: number) {
+  const delay = Math.min(5_000 * 2 ** attempt, maxMs);
+  return Math.round(delay * (0.8 + Math.random() * 0.4));
+}
+
+function awaitingDoctor(status?: string) {
+  return !status || ["new", "queued", "assigned"].includes(status);
+}
+
 type ReactionEmoji = (typeof messageReactions)[number];
 type MessageQuote = {
   id: string;
@@ -67,6 +91,7 @@ type MessageQuote = {
 
 type TaskMessage = {
   id: string;
+  task_id?: string;
   sender_type: "patient" | "doctor" | "system";
   sender_ref?: string | null;
   ivr_session_id?: string | null;
@@ -101,9 +126,10 @@ type DoctorPresence = {
 };
 type InitialRequest = {
   description: string;
-  answers: Array<{ step: string; question: string; answer: string }>;
-  risk_label: string;
+  answers: Array<{ step: string; question: string; answer: string; selected_options?: string[] }>;
+  risk_label?: string;
 };
+const initialRequestAnchor = "consultation-initial-request";
 const isSystemMessage = (message: TaskMessage) =>
   message.sender_type === "system" ||
   (message.sender_type === "doctor" &&
@@ -169,6 +195,7 @@ type ThreadResponse = {
   ok: boolean;
   data?: {
     task_id: string;
+    task_revision?: string;
     summary: string | null;
     initial_request?: InitialRequest | null;
     messages: TaskMessage[];
@@ -288,10 +315,6 @@ function MedicalBackground({ isDark }: { isDark: boolean }) {
 }
 
 export default function DoctorConsultationThreadScreen() {
-  const { t, i18n } = useTranslation("home");
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const focused = useIsFocused();
   const { taskId: rawTaskId, tenantId: rawTenantId, askDoctor } = useLocalSearchParams<{
     taskId: string;
     tenantId?: string;
@@ -300,6 +323,30 @@ export default function DoctorConsultationThreadScreen() {
   const taskId = Array.isArray(rawTaskId) ? rawTaskId[0] : rawTaskId;
   const tenantId = Array.isArray(rawTenantId) ? rawTenantId[0] : rawTenantId;
   const activeTenantId = tenantId || env.doctorTenantId;
+  if (!taskId) return null;
+  return (
+    <DoctorConsultationThread
+      key={JSON.stringify([activeTenantId, taskId])}
+      taskId={taskId}
+      activeTenantId={activeTenantId}
+      askDoctor={askDoctor}
+    />
+  );
+}
+
+function DoctorConsultationThread({
+  taskId,
+  activeTenantId,
+  askDoctor,
+}: {
+  taskId: string;
+  activeTenantId: string;
+  askDoctor?: string;
+}) {
+  const { t, i18n } = useTranslation("home");
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const { colors, isDark } = useThemeColors();
   const scrollRef = useRef<ScrollView>(null);
   const followLatest = useRef(true);
@@ -357,8 +404,22 @@ export default function DoctorConsultationThreadScreen() {
   const [taskStatus, setTaskStatus] = useState<TaskStatusResponse | null>(null);
   const taskStatusRef = useRef(taskStatus);
   taskStatusRef.current = taskStatus;
-  const threadLoadRef = useRef({ version: 0, pending: false, refreshRequested: false });
-  const messageSyncRef = useRef({ started: 0, applied: 0, pending: false, refreshRequested: false });
+  const threadLoadRef = useRef({
+    version: 0,
+    pending: false,
+    refreshRequested: false,
+    taskRevision: undefined as string | undefined,
+    lastStatusRequestAt: 0,
+    refreshAfterConnect: false,
+  });
+  const messageSyncRef = useRef({
+    started: 0,
+    applied: 0,
+    pending: false,
+    refreshRequested: false,
+    checkStatus: false,
+    needsRecovery: false,
+  });
   const [statusClock, setStatusClock] = useState(() => Date.now());
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [busyModalVisible, setBusyModalVisible] = useState(false);
@@ -371,17 +432,21 @@ export default function DoctorConsultationThreadScreen() {
   const [actionMessage, setActionMessage] = useState<TaskMessage | null>(null);
   const busyModalShownRef = useRef(false);
 
-  const messagesEndpoint = `/api/doctor/tasks/${encodeURIComponent(taskId ?? "")}/messages`;
+  const messagesEndpoint = `/api/doctor/tasks/${encodeURIComponent(taskId)}/messages`;
   const tenantQuery = `tenant_id=${encodeURIComponent(activeTenantId)}`;
+  const belongsToThread = (message: TaskMessage) =>
+    message.task_id === undefined || message.task_id === taskId;
 
   const applyMessages = (data: ThreadResponse["data"], order: number) => {
     if (!data || order <= messageSyncRef.current.applied) return;
+    const caseMessages = data.messages.filter(belongsToThread);
     messageSyncRef.current.applied = order;
+    messageSyncRef.current.needsRecovery = false;
     setSummary(data.summary ?? null);
     setInitialRequest(data.initial_request ?? null);
-    setMessages(data.messages);
+    setMessages(caseMessages);
     setDoctorTyping(data.typing?.is_typing === true);
-    const unread = data.messages
+    const unread = caseMessages
       .filter((message) => message.sender_type !== "patient" &&
         !message.is_deleted_for_me && !isUnsent(message) && !message.read_at)
       .map((message) => message.id);
@@ -393,32 +458,71 @@ export default function DoctorConsultationThreadScreen() {
     }
   };
 
-  const loadMessageUpdates = async () => {
+  const loadMessageUpdates = async (checkStatus = false) => {
     if (!taskId) return;
     const sync = messageSyncRef.current;
     if (sync.pending) {
       sync.refreshRequested = true;
+      sync.checkStatus ||= checkStatus;
       return;
     }
     sync.pending = true;
     const order = ++sync.started;
     const token = tokenStore.getToken();
+    const presenceVersionAtFetch = presenceEventVersion.current;
     const current = () => sync === messageSyncRef.current && token === tokenStore.getToken();
     try {
       const response = await apiClient<ThreadResponse>(`${messagesEndpoint}?${tenantQuery}&view=messages`, {
         retry: { attempts: 2 },
       });
-      if (!current() || !response.data) return;
+      if (!current()) return;
+      if (response.data?.task_id !== taskId) {
+        sync.needsRecovery = true;
+        return;
+      }
       applyMessages(response.data, order);
+      if (
+        response.data.doctor_presence !== undefined &&
+        presenceVersionAtFetch === presenceEventVersion.current
+      ) {
+        setDoctorPresence(response.data.doctor_presence);
+      }
       setLoading(false);
+      if (checkStatus && !threadLoadRef.current.pending) {
+        const thread = threadLoadRef.current;
+        const revision = response.data.task_revision;
+        const recheckMs = awaitingDoctor(taskStatusRef.current?.status)
+          ? pendingStatusRecheckMs
+          : statusRecheckMs;
+        if (
+          revision === undefined ||
+          revision !== thread.taskRevision ||
+          Date.now() - thread.lastStatusRequestAt >= recheckMs
+        ) {
+          // An unavailable Doctor API should not be retried on every message poll.
+          thread.taskRevision = revision;
+          void loadThread();
+        }
+      }
     } catch {
-      if (current()) void loadThread(false, true);
+      if (current()) sync.needsRecovery = true;
     } finally {
       sync.pending = false;
       if (current() && sync.refreshRequested) {
         sync.refreshRequested = false;
-        void loadMessageUpdates();
+        const pendingStatusCheck = sync.checkStatus;
+        sync.checkStatus = false;
+        void loadMessageUpdates(pendingStatusCheck);
       }
+    }
+  };
+
+  const recoverThread = async () => {
+    if (threadLoadRef.current.pending) return;
+    if (threadLoadRef.current.taskRevision === undefined) {
+      await loadThread();
+    } else {
+      await loadMessageUpdates(true);
     }
   };
 
@@ -429,6 +533,7 @@ export default function DoctorConsultationThreadScreen() {
       return;
     }
     const request = ++threadLoadRef.current.version;
+    threadLoadRef.current.lastStatusRequestAt = Date.now();
     const messageOrder = ++messageSyncRef.current.started;
     const presenceVersionAtFetch = presenceEventVersion.current;
     threadLoadRef.current.pending = true;
@@ -445,6 +550,10 @@ export default function DoctorConsultationThreadScreen() {
         }
       );
       if (!current() || token !== tokenStore.getToken()) return;
+      if (response.data?.task_id !== taskId) throw new Error("Consultation mismatch");
+      if (response.data?.task_revision !== undefined) {
+        threadLoadRef.current.taskRevision = response.data.task_revision;
+      }
       applyMessages(response.data, messageOrder);
       if (presenceVersionAtFetch === presenceEventVersion.current) {
         setDoctorPresence(response.data?.doctor_presence ?? null);
@@ -514,6 +623,10 @@ export default function DoctorConsultationThreadScreen() {
         if (thread.refreshRequested) {
           thread.refreshRequested = false;
           void loadThread();
+        } else if (thread.refreshAfterConnect) {
+          thread.refreshAfterConnect = false;
+          if (token === tokenStore.getToken()) void loadMessageUpdates(true);
+          else void loadThread();
         }
       }
     }
@@ -536,26 +649,37 @@ export default function DoctorConsultationThreadScreen() {
     let connecting = false;
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempt = 0;
+    let fallbackAttempt = 0;
     let appState = AppState.currentState;
     setCallingMode(null);
     setCancellingCall(false);
-    const fallbackTimer = setInterval(() => {
-      // A live chat socket does not mean the newly enqueued task is ready yet.
-      if (
-        appState === "active" &&
-        (!connected ||
-          !taskStatusRef.current?.status ||
-          ["new", "queued", "assigned"].includes(taskStatusRef.current.status))
-      )
-        void loadThread();
-    }, 5000);
+    const scheduleFallback = () => {
+      if (disposed || appState !== "active" || fallbackTimer) return;
+      fallbackTimer = setTimeout(async () => {
+        fallbackTimer = null;
+        if (disposed || appState !== "active") return;
+        if (
+          !connected ||
+          messageSyncRef.current.needsRecovery ||
+          awaitingDoctor(taskStatusRef.current?.status)
+        ) {
+          fallbackAttempt++;
+          await recoverThread();
+        } else {
+          fallbackAttempt = 0;
+        }
+        scheduleFallback();
+      }, chatRetryDelay(fallbackAttempt, 30_000));
+    };
 
     const scheduleReconnect = () => {
       if (disposed || appState !== "active" || reconnectTimer) return;
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         void connect();
-      }, 5000);
+      }, chatRetryDelay(reconnectAttempt++, 60_000));
     };
 
     const connect = async () => {
@@ -575,15 +699,21 @@ export default function DoctorConsultationThreadScreen() {
           activeTenantId
         )}&task_id=${encodeURIComponent(taskId)}`;
         const connection = new WebSocket(url, ["asinu-chat", token]);
+        let openedAt: number | null = null;
         socket = connection;
         connection.onopen = () => {
-          if (disposed || appState !== "active" || socket !== connection) {
+          if (disposed || appState !== "active" || socket !== connection || token !== tokenStore.getToken()) {
             connection.close();
             return;
           }
           connected = true;
+          openedAt = Date.now();
           setRealtimeConnected(true);
-          void loadThread(false, true);
+          if (threadLoadRef.current.pending) {
+            threadLoadRef.current.refreshAfterConnect = true;
+          } else {
+            void recoverThread();
+          }
         };
         connection.onmessage = (event) => {
           if (disposed || socket !== connection || token !== tokenStore.getToken()) return;
@@ -639,6 +769,7 @@ export default function DoctorConsultationThreadScreen() {
           socket = null;
           connected = false;
           setRealtimeConnected(false);
+          if (openedAt !== null && Date.now() - openedAt >= 30_000) reconnectAttempt = 0;
           scheduleReconnect();
         };
       } catch {
@@ -655,12 +786,18 @@ export default function DoctorConsultationThreadScreen() {
       setRealtimeConnected(false);
       if (reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer = null;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+      reconnectAttempt = 0;
+      fallbackAttempt = 0;
+      threadLoadRef.current.refreshAfterConnect = false;
       const previous = socket;
       socket = null;
       previous?.close();
     };
     const unsubscribeSession = tokenStore.subscribeSession(() => {
       resetConnection();
+      threadLoadRef.current.taskRevision = undefined;
       releaseVoice();
       setVoicePlayback(null);
       photoAttempt.current++;
@@ -670,7 +807,10 @@ export default function DoctorConsultationThreadScreen() {
       setCancellingCall(false);
       setConsultationCall(null);
       setPendingCall(null);
-      if (appState === "active" && tokenStore.getToken()) void connect();
+      if (appState === "active" && tokenStore.getToken()) {
+        void connect();
+        scheduleFallback();
+      }
     });
     const appStateSubscription = AppState.addEventListener("change", (nextState) => {
       const wasActive = appState === "active";
@@ -682,22 +822,32 @@ export default function DoctorConsultationThreadScreen() {
       if (!wasActive) {
         void loadThread(false, true);
         void connect();
+        scheduleFallback();
       }
     });
 
     setDoctorPresence(null);
     void loadThread(loading);
     void connect();
+    scheduleFallback();
     return () => {
       disposed = true;
       callRequestRef.current = null;
       threadLoadRef.current.version++;
       threadLoadRef.current.pending = false;
       threadLoadRef.current.refreshRequested = false;
-      messageSyncRef.current = { started: 0, applied: 0, pending: false, refreshRequested: false };
+      threadLoadRef.current.taskRevision = undefined;
+      threadLoadRef.current.lastStatusRequestAt = 0;
+      messageSyncRef.current = {
+        started: 0,
+        applied: 0,
+        pending: false,
+        refreshRequested: false,
+        checkStatus: false,
+        needsRecovery: false,
+      };
       unsubscribeSession();
       appStateSubscription.remove();
-      clearInterval(fallbackTimer);
       resetConnection();
     };
   }, [taskId, activeTenantId, focused]);
@@ -913,8 +1063,9 @@ export default function DoctorConsultationThreadScreen() {
     const token = tokenStore.getToken();
     const response = await apiClient<ThreadResponse>(`${messagesEndpoint}?${tenantQuery}&view=messages`);
     if (tokenStore.getToken() !== token) throw new Error("Session changed");
-    const message = response.data?.messages?.find(
-      (message) => message.id === messageId
+    if (response.data?.task_id !== taskId) throw new Error("File is unavailable");
+    const message = response.data?.messages.find(
+      (message) => message.id === messageId && belongsToThread(message)
     );
     const media =
       kind === "voice"
@@ -925,12 +1076,15 @@ export default function DoctorConsultationThreadScreen() {
   };
 
   const openAttachment = async (messageId: string, url: string) => {
+    const sync = messageSyncRef.current;
+    const token = tokenStore.getToken();
+    const current = () => sync === messageSyncRef.current && token === tokenStore.getToken();
     try {
-      await Linking.openURL(
-        await resolveMediaUrl(messageId, url, "attachment")
-      );
+      const uri = await resolveMediaUrl(messageId, url, "attachment");
+      if (!current()) return;
+      await Linking.openURL(uri);
     } catch {
-      showToast(t("doctorConsultationAttachmentError"), "error");
+      if (current()) showToast(t("doctorConsultationAttachmentError"), "error");
     }
   };
 
@@ -1230,6 +1384,47 @@ export default function DoctorConsultationThreadScreen() {
   const statusIsTerminal = Boolean(
     currentStatus && ["completed", ...terminalStatuses].includes(currentStatus)
   );
+  const [supportStep, setSupportStep] = useState(0);
+  const lastChatTurn = visibleMessages.reduce<TaskMessage | null>(
+    (latest, message) => isSystemMessage(message) || message.ivr_session_id || isUnsent(message)
+      ? latest
+      : message,
+    null,
+  );
+  const pendingPatientMessage = lastChatTurn?.sender_type === "patient" ? lastChatTurn : null;
+  const waitingForFollowUp = currentStatus === "completed" && pendingPatientMessage?.message_type === "follow_up";
+  const chatProgressKey = conversationOpen && currentStatus && lastChatTurn?.sender_type !== "doctor"
+    ? chatProgressKeys[currentStatus] ??
+      (pendingPatientMessage && (currentStatus === "waiting_user" || waitingForFollowUp)
+        ? "waitingDoctor"
+        : undefined)
+    : undefined;
+  const pendingPatientMessageId = pendingPatientMessage?.id;
+  const chatSupportKey = supportStep === 0 && pendingPatientMessageId
+    ? "messageReceived"
+    : `support${supportStep}`;
+  useEffect(() => {
+    setSupportStep(0);
+    if (!taskId || !focused || !chatProgressKey) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = () => {
+      timer = setTimeout(() => {
+        setSupportStep((step) => step === 1 ? 2 : 1);
+        next();
+      }, consultationSupportIntervalMs);
+    };
+    const onAppState = (state: AppStateStatus) => {
+      clearTimeout(timer);
+      if (state === "active") next();
+    };
+    onAppState(AppState.currentState);
+    const subscription = AppState.addEventListener("change", onAppState);
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [activeTenantId, chatProgressKey, focused, pendingPatientMessageId, taskId]);
   const statusAppearance = consultationStatusAppearance(currentStatus, isDark);
   useEffect(() => {
     if (statusIsTerminal) {
@@ -1239,6 +1434,10 @@ export default function DoctorConsultationThreadScreen() {
   }, [statusIsTerminal]);
 
   const assignedDoctor = taskStatus?.doctor;
+  const progressDoctorName = assignedDoctor?.name?.trim();
+  const progressCopyKey = progressDoctorName && (chatProgressKey === "accepted" || chatProgressKey === "reviewing")
+    ? `${chatProgressKey}Named`
+    : chatProgressKey;
   const showDoctorPresence = conversationOpen && (Boolean(assignedDoctor) || currentStatus === "waiting_user");
   const headerStatusAppearance = showDoctorPresence ? undefined : statusAppearance;
   const presenceForDoctor = doctorPresence?.doctor_ref === assignedDoctor?.id ? doctorPresence : null;
@@ -1423,6 +1622,17 @@ export default function DoctorConsultationThreadScreen() {
       <View style={[styles.datePill, { backgroundColor: colors.surfaceMuted }]}>
         <Text style={[styles.datePillText, { color: colors.textSecondary }]}>{label}</Text>
       </View>
+    </View>
+  );
+
+  const renderSystemMessage = (content: string, support?: string, testID?: string) => (
+    <View testID={testID} style={[styles.systemMessage, { backgroundColor: colors.surfaceMuted }]}>
+      <View style={styles.systemLabelRow}>
+        <Ionicons accessible={false} name="information-circle-outline" size={16} color={colors.textSecondary} />
+        <Text style={[styles.systemLabel, { color: colors.textSecondary }]}>{t("doctorConsultationSystem")}</Text>
+      </View>
+      <Text style={[styles.systemContent, { color: colors.textPrimary }]}>{content}</Text>
+      {support && <Text style={[styles.systemContent, { color: colors.textSecondary }]}>{support}</Text>}
     </View>
   );
 
@@ -1827,6 +2037,25 @@ export default function DoctorConsultationThreadScreen() {
         </View>}
       </View>
 
+      {!loading && !!initialRequest?.answers.length && (
+        <Pressable
+          accessibilityRole="button"
+          testID="consultation-review-initial-answers"
+          onPress={() => jumpToMessage(initialRequestAnchor)}
+          style={[
+            styles.pinnedMessageBar,
+            { backgroundColor: colors.surfaceMuted, borderBottomColor: colors.border },
+          ]}
+        >
+          <Ionicons accessible={false} name="clipboard-outline" size={20} color={colors.primaryText} />
+          <View style={styles.pinnedMessageContent}>
+            <Text style={[styles.quoteAuthor, { color: colors.textPrimary }]}>
+              {t("doctorConsultationReviewInitialAnswers")}
+            </Text>
+          </View>
+          <Ionicons accessible={false} name="chevron-up" size={18} color={colors.textSecondary} />
+        </Pressable>
+      )}
       <DoctorIvrEntry
         tenantId={activeTenantId}
         taskId={taskId}
@@ -2012,7 +2241,13 @@ export default function DoctorConsultationThreadScreen() {
             ) : null}
 
             {(summary || initialRequest) && (
-              <View style={[styles.bubbleWrapper, styles.patientWrapper]}>
+              <View
+                testID={initialRequestAnchor}
+                onLayout={({ nativeEvent }) => {
+                  messageOffsets.current.set(initialRequestAnchor, nativeEvent.layout.y);
+                }}
+                style={[styles.bubbleWrapper, styles.patientWrapper]}
+              >
                 <View style={[
                   styles.patientCard,
                   { backgroundColor: colors.primaryLight, borderColor: colors.border },
@@ -2028,13 +2263,17 @@ export default function DoctorConsultationThreadScreen() {
                       <Text accessibilityRole="header" style={[styles.initialRequestTag, { color: colors.primaryText }]}>
                         {t("doctorConsultationDeclaredAnswers")}
                       </Text>
-                      {initialRequest.answers.map(({ step, question, answer }) => (
+                      {initialRequest.answers.map(({ step, question, answer, selected_options }) => (
                         <View key={step} style={styles.initialAnswer}>
                           <Text style={[styles.initialQuestion, { color: colors.textPrimary }]}>{question}</Text>
-                          <Text style={[styles.initialAnswerValue, { color: colors.textPrimary }]}>{answer}</Text>
+                          <Text style={[styles.initialAnswerValue, { color: colors.textPrimary }]}>
+                            {selected_options?.length ? selected_options.join("\n") : answer}
+                          </Text>
                         </View>
                       ))}
-                      <Text style={[styles.initialRisk, { color: colors.primaryText }]}>{initialRequest.risk_label}</Text>
+                      {initialRequest.risk_label && (
+                        <Text style={[styles.initialRisk, { color: colors.primaryText }]}>{initialRequest.risk_label}</Text>
+                      )}
                     </>
                   )}
                 </View>
@@ -2085,15 +2324,7 @@ export default function DoctorConsultationThreadScreen() {
 
               if (isSystemMessage(message)) {
                 if (removed) return null;
-                return row(
-                  <View style={[styles.systemMessage, { backgroundColor: colors.surfaceMuted }]}>
-                    <View style={styles.systemLabelRow}>
-                      <Ionicons accessible={false} name="information-circle-outline" size={16} color={colors.textSecondary} />
-                      <Text style={[styles.systemLabel, { color: colors.textSecondary }]}>{t("doctorConsultationSystem")}</Text>
-                    </View>
-                    <Text style={[styles.systemContent, { color: colors.textPrimary }]}>{content}</Text>
-                  </View>
-                );
+                return row(renderSystemMessage(content));
               }
 
               if (fromPatient) {
@@ -2456,6 +2687,11 @@ export default function DoctorConsultationThreadScreen() {
                 </View>
               );
             })}
+            {!!progressCopyKey && renderSystemMessage(
+              t(`doctorConsultationChatProgress.${progressCopyKey}`, { name: progressDoctorName }),
+              t(`doctorConsultationChatProgress.${chatSupportKey}`),
+              "consultation-chat-progress",
+            )}
             {focused && doctorTyping ? (
               <View
                 style={styles.typingIndicator}

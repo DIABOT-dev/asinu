@@ -1,3 +1,5 @@
+import type { IvrSession } from "./ivr.api";
+
 type Snapshot = {
   id: string;
   revision: number;
@@ -12,6 +14,56 @@ export function ivrInvitationUnavailable(status?: string | null) {
   if (status === "expired") return "expired";
   if (status === "completed" || status === "reported") return "answered";
   return "ended";
+}
+
+export function canReviewIvrAnswers(status?: string | null) {
+  return ["completed", "reported", "replied", "closed"].includes(status ?? "");
+}
+
+export function ivrAutomaticNarration(
+  session: IvrSession | null,
+  { ready, pendingRecording, visit, speechRate }: {
+    ready: boolean;
+    pendingRecording: boolean;
+    visit: number;
+    speechRate: number;
+  },
+) {
+  if (!session || !ready) return null;
+  if (session.status === "in_progress" && session.current_question_id) {
+    return {
+      kind: "question" as const,
+      key: JSON.stringify([session.id, session.current_question_id, session.revision, visit, speechRate]),
+    };
+  }
+  if (["replied", "closed"].includes(session.status) && session.doctor_reply?.trim()) {
+    return { kind: "reply" as const, key: `${session.id}:reply` };
+  }
+  if (["completed", "reported"].includes(session.status) && (!pendingRecording || session.safety_notice)) {
+    return { kind: "closing" as const, key: `${session.id}:closing:${Boolean(session.safety_notice)}` };
+  }
+  return null;
+}
+
+export function submittedIvrAnswers(session: IvrSession) {
+  const answers = new Map(session.answers.map((answer) => [answer.question_id, answer]));
+  return session.content.questions.flatMap((question) => {
+    const answer = answers.get(question.id);
+    if (!answer) return [];
+    const statusKey = answer.stt_status === "awaiting_upload"
+      ? "ivr.answerPending"
+      : answer.answer_type === "skip"
+        ? "ivr.answerSkipped"
+        : answer.answer_type === "voice"
+          ? "ivr.voiceAnswerRecorded"
+          : "ivr.answerRecorded";
+    const value = answer.answer_type === "option"
+      ? question.options.find((option) => option.id === answer.option_id)?.label
+      : ["voice", "text"].includes(answer.answer_type)
+        ? answer.transcript?.trim()
+        : undefined;
+    return [{ id: question.id, question: question.text, value, statusKey }];
+  });
 }
 const order: Record<string, number> = {
   draft: 0,

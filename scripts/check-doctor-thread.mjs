@@ -3,7 +3,7 @@ import fs from "node:fs";
 import ts from "typescript";
 
 const read = (file) => fs.readFileSync(file, "utf8");
-const jsx = (type, props) => ({ type, props });
+const jsx = (type, props, key) => ({ type, props, key });
 function evaluate(file, imports = {}, globals = {}) {
   const module = { exports: {} };
   const output = ts.transpileModule(read(file), {
@@ -85,8 +85,9 @@ function hooks() {
   };
 }
 function harness(language = "vi", initialStatus = null, media = {}) {
-  const runtime = hooks(),
-    calls = [],
+  let runtime = hooks();
+  let threadKey;
+  const calls = [],
     navigation = [],
     openedUrls = [],
     scrolls = [],
@@ -96,8 +97,10 @@ function harness(language = "vi", initialStatus = null, media = {}) {
     intervals = new Map(),
     timers = new Map();
   let sequence = 0,
+    taskId = "new-task",
     focused = true,
     status = initialStatus,
+    taskRevision,
     doctorPresence = null,
     messages = [],
     initialRequest = null,
@@ -149,11 +152,13 @@ function harness(language = "vi", initialStatus = null, media = {}) {
     if (url.includes("/messages?")) {
       const response = {
         data: {
+          task_id: decodeURIComponent(url.split("/")[4]),
           summary: "Ca kiểm thử vừa gửi.",
           initial_request: initialRequest,
           messages,
           doctor_presence: doctorPresence,
           task_status: status,
+          task_revision: taskRevision,
         },
       };
       if (!url.includes("view=messages") && heldFull) await heldFull;
@@ -185,7 +190,12 @@ function harness(language = "vi", initialStatus = null, media = {}) {
   const Screen = evaluate(
     "app/doctor-consultation/[taskId].tsx",
     {
-      react: runtime,
+      react: {
+        Fragment: runtime.Fragment,
+        useRef: (...args) => runtime.useRef(...args),
+        useState: (...args) => runtime.useState(...args),
+        useEffect: (...args) => runtime.useEffect(...args),
+      },
       "../../src/features/doctor-ivr/DoctorIvrEntry": {
         DoctorIvrEntry: "IvrEntry",
         DoctorIvrInvitation: "IvrInvitation",
@@ -204,7 +214,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
         Stack: { Screen: "Stack" },
         useIsFocused: () => focused,
         useLocalSearchParams: () => ({
-          taskId: "new-task",
+          taskId,
           tenantId: "clinic-demo",
         }),
       },
@@ -278,6 +288,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
     },
     {
       Date: TestDate,
+      Math: Object.create(Math, { random: { value: media.random ?? (() => 0.5) } }),
       WebSocket: Socket,
       ...(media.FormData ? { FormData: media.FormData } : {}),
       setInterval: (work) => {
@@ -297,7 +308,13 @@ function harness(language = "vi", initialStatus = null, media = {}) {
     }
   ).default;
   const render = () => {
-    const tree = runtime.render(Screen);
+    const route = Screen();
+    if (threadKey !== route.key) {
+      runtime.unmount();
+      runtime = hooks();
+      threadKey = route.key;
+    }
+    const tree = runtime.render(() => route.type(route.props));
     const scroll = nodes(tree).find((node) => node.type === "Scroll");
     if (scroll) {
       scroll.props.ref.current = {
@@ -350,6 +367,9 @@ function harness(language = "vi", initialStatus = null, media = {}) {
     status(value) {
       status = value;
     },
+    revision(value) {
+      taskRevision = value;
+    },
     callStatus(value) {
       callStatus = value;
     },
@@ -362,6 +382,9 @@ function harness(language = "vi", initialStatus = null, media = {}) {
     },
     messages(value) {
       messages = value;
+    },
+    task(nextTaskId) {
+      taskId = nextTaskId;
     },
     initialRequest(value) {
       initialRequest = value;
@@ -382,6 +405,12 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       heldFull = value;
     },
     poll: async () => {
+      now += 36_000;
+      for (const [id, timer] of timers) {
+        if (timer.deadline > now) continue;
+        timers.delete(id);
+        timer.work();
+      }
       intervals.forEach((work) => work());
       return settle();
     },
@@ -390,7 +419,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       return settle();
     },
     lifecycle: async () => {
-      sockets[0].onmessage({
+      sockets.at(-1).onmessage({
         data: JSON.stringify({
           type: "chat.task.status.changed",
           data: { task_id: "new-task", status: status?.status },
@@ -399,7 +428,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       return settle();
     },
     chatChange: async (data, type = "chat.message.changed") => {
-      sockets[0].onmessage({
+      sockets.at(-1).onmessage({
         data: JSON.stringify({ type, data }),
       });
       return settle();
@@ -474,6 +503,74 @@ await test("chat opens private photos in the app and plays voice with progress a
   await h.focus(false);
   assert.equal(events.at(-1), "unload");
   h.cleanup();
+});
+
+await test("opening a new case clears the previous text, draft and photos before its messages load", async () => {
+  const h = harness("vi", { status: "in_progress" });
+  const created_at = "2026-12-02T08:00:00Z";
+  const message = (task_id, kind, content) => ({
+    id: `${task_id}-${kind}`, task_id,
+    sender_type: "patient", created_at, content,
+  });
+  const photo = (taskId) => message(taskId, "photo", `[ASINU_ATTACHMENT]${JSON.stringify({
+    url: `https://media.fixture.invalid/${taskId}.jpg`, name: "same-name.jpg", mime_type: "image/jpeg",
+  })}`);
+  const documentName = "old-case.pdf";
+  const original = [
+    message("new-task", "text", "Tin nhắn từ ca trước"),
+    photo("new-task"),
+    message("new-task", "document", `[ASINU_ATTACHMENT]${JSON.stringify({
+      url: "https://media.fixture.invalid/old-case.pdf?expires_at=1",
+      name: documentName,
+      mime_type: "application/pdf",
+    })}`),
+  ];
+  const photos = (tree) => nodes(tree).filter(
+    (node) => node.props?.accessibilityLabel === h.t("doctorConsultationOpenImage"),
+  );
+  try {
+    h.messages(original);
+    let tree = await h.settle();
+    h.composer(tree).props.onChangeText("Bản nháp ca trước");
+    photos(tree)[0].props.onPress();
+    tree = await h.settle();
+    assert.ok(h.texts(tree).includes("Tin nhắn từ ca trước"));
+    assert.equal(h.composer(tree).props.value, "Bản nháp ca trước");
+    assert.equal(nodes(tree).find((node) => node.type === "PhotoViewer").props.uri,
+      "https://media.fixture.invalid/new-task.jpg");
+
+    let release;
+    h.hold(new Promise((resolve) => { release = resolve; }));
+    const document = nodes(tree).find((node) => node.props?.accessibilityLabel === documentName);
+    assert.ok(document);
+    document.props.onPress();
+    h.messages([
+      ...original,
+      message("second-case", "text", "Tin nhắn của ca mới"),
+      photo("second-case"),
+    ]);
+    h.task("second-case");
+    tree = await h.settle();
+    assert.ok(!h.texts(tree).includes("Tin nhắn từ ca trước"));
+    assert.equal(h.composer(tree), undefined);
+    assert.equal(photos(tree).length, 0);
+    assert.ok(!nodes(tree).some((node) => node.type === "PhotoViewer"));
+    assert.equal(h.sockets[0].closed, true);
+
+    release();
+    tree = await h.settle();
+    assert.ok(h.texts(tree).includes("Tin nhắn của ca mới"));
+    assert.ok(!h.texts(tree).includes("Tin nhắn từ ca trước"));
+    assert.deepEqual(h.openedUrls, []);
+    assert.equal(h.composer(tree).props.value, "");
+    assert.equal(photos(tree).length, 1);
+    photos(tree)[0].props.onPress();
+    tree = await h.settle();
+    assert.equal(nodes(tree).find((node) => node.type === "PhotoViewer").props.uri,
+      "https://media.fixture.invalid/second-case.jpg");
+  } finally {
+    h.cleanup();
+  }
 });
 
 await test("full-screen photo preserves aspect ratio and clamps zoom", () => {
@@ -653,6 +750,65 @@ await test("queued -> assigned still polls while chat is connected, before the e
     );
   } finally {
     h.cleanup();
+  }
+});
+
+await test("fallback backs off and only fetches Doctor status when the task revision changes", async () => {
+  const h = harness("vi", { status: "in_progress", rateable: false });
+  const messageLoads = () => h.calls.filter(({ url }) => url.includes("view=messages")).length;
+  const statusLoads = () => h.calls.filter(({ url }) => url.includes("/messages?") && !url.includes("view=messages")).length;
+  h.revision("accepted");
+  try {
+    await h.settle();
+    await h.advanceTime(4_999);
+    assert.equal(messageLoads(), 0);
+    await h.advanceTime(1);
+    assert.equal(messageLoads(), 1);
+    await h.advanceTime(9_999);
+    assert.equal(messageLoads(), 1);
+    await h.advanceTime(1);
+    assert.equal(messageLoads(), 2);
+    assert.equal(statusLoads(), 1);
+
+    h.revision("completed");
+    h.status({ status: "completed", rateable: true });
+    const tree = await h.advanceTime(20_000);
+    assert.equal(messageLoads(), 3);
+    assert.equal(statusLoads(), 2);
+    assert.equal(h.composer(tree), undefined);
+    assert.ok(h.texts(tree).includes(h.t("doctorConsultationStatus_completed")));
+    await h.advanceTime(30_000);
+    assert.equal(statusLoads(), 2);
+  } finally {
+    h.cleanup();
+  }
+});
+
+await test("repeated short WebSocket connections use increasing, staggered retry delays", async () => {
+  const active = { status: "in_progress", rateable: false };
+  const early = harness("vi", active, { random: () => 0 });
+  const late = harness("vi", active, { random: () => 0.999 });
+  try {
+    await early.settle();
+    await late.settle();
+    early.sockets[0].close();
+    late.sockets[0].close();
+    await early.advanceTime(4_000);
+    await late.advanceTime(4_000);
+    assert.equal(early.sockets.length, 2);
+    assert.equal(late.sockets.length, 1);
+    await late.advanceTime(2_000);
+    assert.equal(late.sockets.length, 2);
+
+    early.sockets[1].onopen();
+    early.sockets[1].close();
+    await early.advanceTime(7_999);
+    assert.equal(early.sockets.length, 2);
+    await early.advanceTime(1);
+    assert.equal(early.sockets.length, 3);
+  } finally {
+    early.cleanup();
+    late.cleanup();
   }
 });
 
@@ -889,6 +1045,57 @@ await test("temporary lifecycle outage preserves a typed reply until the known a
   }
 });
 
+for (const language of ["vi", "en"]) await test(`${language}: chat updates its single system message every 30 seconds while waiting for the specialist`, async () => {
+  const h = harness(language, { status: "queued" });
+  const doctor = { id: "progress-expert", name: "Dr. Nguyen", avatar_url: null };
+  const progress = (tree) => nodes(tree).filter((node) => node.props.testID === "consultation-chat-progress");
+  const copy = (key) => h.t(`doctorConsultationChatProgress.${key}`, { name: doctor.name });
+  const check = (tree, ...keys) => {
+    const cards = progress(tree);
+    assert.equal(cards.length, 1);
+    assert.deepEqual(h.texts(cards[0]).filter(Boolean), [h.t("doctorConsultationSystem"), ...keys.map(copy)]);
+  };
+  try {
+    check(await h.settle(), "received", "support0");
+    check(await h.advanceTime(29_999), "received", "support0");
+    check(await h.advanceTime(1), "received", "support1");
+    check(await h.advanceTime(30_000), "received", "support2");
+    h.status({ status: "accepted", doctor });
+    check(await h.lifecycle(), "acceptedNamed", "support0");
+    h.status({ status: "in_progress" });
+    check(await h.lifecycle(), "reviewing", "support0");
+    await h.appState("background");
+    check(await h.advanceTime(60_000), "reviewing", "support0");
+    await h.appState("active");
+    check(await h.advanceTime(30_000), "reviewing", "support1");
+    h.messages([
+      { id: "system-1", sender_type: "system", content: "Queue update.", created_at: new Date().toISOString() },
+    ]);
+    check(await h.chatChange({}), "reviewing", "support1");
+    const specialistReply = { id: "doctor-1", sender_type: "doctor", content: "I have reviewed your case.", created_at: new Date().toISOString() };
+    h.messages([specialistReply]);
+    assert.equal(progress(await h.chatChange({})).length, 0);
+    assert.equal(progress(await h.advanceTime(60_000)).length, 0);
+    h.status({ status: "waiting_user" });
+    assert.equal(progress(await h.lifecycle()).length, 0);
+    const patientReply = { id: "patient-1", sender_type: "patient", message_type: "reply", content: "I have more to share.", created_at: new Date().toISOString() };
+    h.messages([specialistReply, patientReply]);
+    check(await h.chatChange({}), "waitingDoctor", "messageReceived");
+    check(await h.advanceTime(30_000), "waitingDoctor", "support1");
+    h.messages([specialistReply, patientReply, { ...specialistReply, id: "doctor-2" }]);
+    assert.equal(progress(await h.chatChange({})).length, 0);
+    h.messages([specialistReply, patientReply]);
+    h.status({ status: "completed", follow_up_open: true });
+    assert.equal(progress(await h.lifecycle()).length, 0);
+    h.messages([specialistReply, { ...patientReply, id: "patient-follow-up", message_type: "follow_up" }]);
+    check(await h.chatChange({}), "waitingDoctor", "messageReceived");
+    h.status({ status: "completed", follow_up_open: false });
+    assert.equal(progress(await h.lifecycle()).length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
 console.log(
   `Doctor conversation lifecycle: ${checks} runtime regressions passed.`
 );
@@ -990,6 +1197,17 @@ await test("the initial request renders the original description and screening q
     "Vấn đề này bắt đầu từ khi nào?", "Hôm nay", "Mức cần chú ý: cần theo dõi",
   ]);
   assert.ok(!text.includes("Ca kiểm thử vừa gửi."));
+  const card = nodes(tree).find((node) => node.props.testID === "consultation-initial-request");
+  card.props.onLayout({ nativeEvent: { layout: { y: 240 } } });
+  const review = nodes(tree).find((node) => node.props.testID === "consultation-review-initial-answers");
+  assert.deepEqual(h.texts(review), [h.t("doctorConsultationReviewInitialAnswers")]);
+  review.props.onPress();
+  assert.deepEqual(h.scrolls.at(-1), { y: 240 - theme.spacing.sm, animated: true });
+  h.initialRequest(null);
+  h.task("second-case");
+  const nextCase = await h.settle();
+  assert.ok(!h.texts(nextCase).includes("Vấn đề này bắt đầu từ khi nào?"));
+  assert.ok(!nodes(nextCase).some((node) => node.props.testID === "consultation-review-initial-answers"));
   h.cleanup();
 });
 

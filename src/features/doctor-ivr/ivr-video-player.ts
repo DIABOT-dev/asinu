@@ -2,6 +2,7 @@ type VideoLabels = {
   language: string;
   play: string;
   pause: string;
+  unmute: string;
   seek: string;
   speed: string;
   loading: string;
@@ -37,7 +38,7 @@ export function ivrVideoPlayerHtml(url: string, labels: VideoLabels) {
     .controls { padding: 8px 18px 16px; border-top: 1px solid #334844; background: #1c2e2b; }
     .timeline, .actions { display: flex; align-items: center; gap: 12px; }
     .timeline { min-height: 44px; }
-    .actions { justify-content: space-between; gap: 8px; }
+    .actions { justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .clock { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; color: #c3d7d1; }
     input[type=range] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: #81ddc0; }
     button, select { min-height: 44px; padding: 0 13px; border: 1px solid #4b6660; border-radius: 10px;
@@ -58,7 +59,7 @@ export function ivrVideoPlayerHtml(url: string, labels: VideoLabels) {
 <body>
   <main>
     <div class="stage">
-      <video id="video" src="${escapeHtml(url)}" playsinline preload="metadata"></video>
+      <video id="video" src="${escapeHtml(url)}" autoplay playsinline preload="auto"></video>
       <div class="status" id="loading" role="status">${escapeHtml(labels.loading)}</div>
       <div class="status" id="error" hidden>
         <span role="alert">${escapeHtml(labels.unavailable)}</span>
@@ -75,6 +76,7 @@ export function ivrVideoPlayerHtml(url: string, labels: VideoLabels) {
         <button id="play" type="button" data-play="${escapeHtml(labels.play)}" data-pause="${escapeHtml(labels.pause)}">
           <i aria-hidden="true"></i><span id="playLabel">${escapeHtml(labels.play)}</span>
         </button>
+        <button id="unmute" type="button" hidden>${escapeHtml(labels.unmute)}</button>
         <label class="speed">
           <span>${escapeHtml(labels.speed)}</span>
           <select id="speed" disabled>
@@ -90,6 +92,7 @@ export function ivrVideoPlayerHtml(url: string, labels: VideoLabels) {
     const video = document.getElementById('video');
     const play = document.getElementById('play');
     const playLabel = document.getElementById('playLabel');
+    const unmute = document.getElementById('unmute');
     const seek = document.getElementById('seek');
     const speed = document.getElementById('speed');
     const elapsed = document.getElementById('elapsed');
@@ -129,9 +132,17 @@ export function ivrVideoPlayerHtml(url: string, labels: VideoLabels) {
     for (const event of ['play', 'pause', 'ended']) video.addEventListener(event, syncPlaying);
     video.addEventListener('loadedmetadata', ready);
     video.addEventListener('error', showError);
+    const playError = (error) => {
+      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') showError();
+    };
     play.addEventListener('click', () => {
       if (!video.paused && !video.ended) video.pause();
-      else video.play().catch((error) => { if (error.name !== 'AbortError') showError(); });
+      else video.play().catch(playError);
+    });
+    unmute.addEventListener('click', () => {
+      video.muted = false;
+      unmute.hidden = true;
+      if (video.paused && !video.ended) video.play().catch(playError);
     });
     seek.addEventListener('input', () => { video.currentTime = Number(seek.value); });
     speed.addEventListener('change', () => { video.playbackRate = Number(speed.value); });
@@ -141,7 +152,20 @@ export function ivrVideoPlayerHtml(url: string, labels: VideoLabels) {
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); });
     if (video.error) showError();
-    else if (video.readyState >= 1) ready();
+    else {
+      if (video.readyState >= 1) ready();
+      video.play().catch((error) => {
+        if (error.name !== 'NotAllowedError') return playError(error);
+        if (document.hidden) return;
+        video.muted = true;
+        return video.play().then(() => {
+          unmute.hidden = false;
+        }, (mutedError) => {
+          video.muted = false;
+          playError(mutedError);
+        });
+      });
+    }
   </script>
 </body>
 </html>`;

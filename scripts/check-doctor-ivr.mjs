@@ -189,7 +189,7 @@ console.log(
   "PASS the API preserves authorization and rejects responses after the active account changes"
 );
 
-const { canAcceptIvrSnapshot, ivrInvitationUnavailable } = evaluate(
+const { canAcceptIvrSnapshot, canReviewIvrAnswers, ivrAutomaticNarration, ivrInvitationUnavailable, submittedIvrAnswers } = evaluate(
   "src/features/doctor-ivr/ivr-state.ts",
   {}
 );
@@ -202,6 +202,54 @@ assert.equal(ivrInvitationUnavailable("completed"), "answered");
 assert.equal(ivrInvitationUnavailable("reported"), "answered");
 assert.equal(ivrInvitationUnavailable("closed"), "ended");
 console.log("PASS the invitation can only start or resume a live questionnaire");
+assert.equal(canReviewIvrAnswers("reported"), true);
+assert.equal(canReviewIvrAnswers("closed"), true);
+assert.equal(canReviewIvrAnswers("in_progress"), false);
+assert.equal(canReviewIvrAnswers("cancelled"), false);
+{
+  const ready = { ready: true, pendingRecording: false, visit: 1, speechRate: 0.9 };
+  const afterMic = { id: "session-a", revision: 2, status: "in_progress", current_question_id: "q_final" };
+  assert.equal(ivrAutomaticNarration(afterMic, { ...ready, ready: false }), null);
+  assert.equal(ivrAutomaticNarration(afterMic, ready).kind, "question");
+  assert.notEqual(ivrAutomaticNarration(afterMic, ready).key,
+    ivrAutomaticNarration({ ...afterMic, current_question_id: "q1" }, ready).key);
+  const complete = { ...afterMic, status: "completed", current_question_id: null };
+  const closing = ivrAutomaticNarration(complete, ready);
+  assert.equal(closing.kind, "closing");
+  assert.equal(ivrAutomaticNarration({ ...complete, status: "reported" }, ready).key, closing.key);
+  assert.equal(ivrAutomaticNarration(complete, { ...ready, pendingRecording: true }), null);
+  const reply = { ...complete, status: "replied", doctor_reply: "Đây là kết quả." };
+  assert.equal(ivrAutomaticNarration(reply, ready).kind, "reply");
+  assert.equal(ivrAutomaticNarration({ ...reply, status: "closed" }, ready).key,
+    ivrAutomaticNarration(reply, ready).key);
+  assert.equal(ivrAutomaticNarration({ ...reply, doctor_reply: null, doctor_reply_video: {} }, ready), null);
+  console.log("PASS questions resume after recording and the closing and reply are distinct automatic audio tracks");
+}
+const storedAnswers = submittedIvrAnswers({
+  content: { questions: [
+    { id: "first", text: "Bắt đầu khi nào?", options: [{ id: "today", label: "Hôm nay" }] },
+    { id: "second", text: "Bạn muốn bổ sung gì?", options: [] },
+    { id: "third", text: "Bạn muốn nói gì?", options: [] },
+    { id: "fourth", text: "Bạn có thể nói thêm không?", options: [] },
+    { id: "fifth", text: "Điều gì xảy ra tiếp theo?", options: [] },
+    { id: "sixth", text: "Câu chưa trả lời", options: [] },
+  ] },
+  answers: [
+    { question_id: "third", answer_type: "voice", transcript: "Tôi thức dậy vì đau." },
+    { question_id: "first", answer_type: "option", option_id: "today" },
+    { question_id: "second", answer_type: "text", transcript: "Tôi đã nghỉ ngơi." },
+    { question_id: "fourth", answer_type: "voice", stt_status: "awaiting_upload" },
+    { question_id: "fifth", answer_type: "skip" },
+  ],
+});
+assert.deepEqual(storedAnswers.map(({ question, value, statusKey }) => [question, value || statusKey]), [
+  ["Bắt đầu khi nào?", "Hôm nay"],
+  ["Bạn muốn bổ sung gì?", "Tôi đã nghỉ ngơi."],
+  ["Bạn muốn nói gì?", "Tôi thức dậy vì đau."],
+  ["Bạn có thể nói thêm không?", "ivr.answerPending"],
+  ["Điều gì xảy ra tiếp theo?", "ivr.answerSkipped"],
+]);
+console.log("PASS review pairs the original questions with saved choices, text, voice and skipped answers");
 const snapshot = { id: "session-a", status: "in_progress", revision: 3 };
 assert.equal(
   canAcceptIvrSnapshot(snapshot, { ...snapshot, revision: 2 }),
@@ -288,7 +336,7 @@ function interaction({ voice = false } = {}) {
   const code = ts.transpileModule(
     `const {state,focused,screenEpoch,inFlight,events,requests,response,speech,readbacks,poll,answerAudioKey} = dependencies;
     const id='session-a', busy=false, recording=false, voiceOption=null, pending=[], pendingOption={current:null}, recordingConsented={current:false},validId=true,useCallback=fn=>fn,setLoading=()=>{},getApiErrorMessage=e=>e.message;
-    const setBusy=value=>events.push(['busy',value]),setError=()=>{},setSelectedOption=value=>events.push(['selected',value]),setVoiceOption=value=>events.push(['voice',value]),setAiConsent=value=>events.push(['consent',value]),setConsentVisible=value=>events.push(['recordingConsent',value]);
+    const setBusy=value=>events.push(['busy',value]),setError=()=>{},setSelectedOption=value=>events.push(['selected',value]),setVoiceOption=value=>events.push(['voice',value]),setTextAnswer=()=>{},setLiveTranscript=()=>{};
     const audio={current:{stop:()=>{events.push(['stop']);return new Promise(()=>{});}}};
     const waitForSpeech=async(key,text,limit)=>{readbacks.push({key,text,limit});events.push(['readback',text]);await speech;},t=(key,values)=>'Bạn đã chọn: '+values.answer;
     const ivrApi={get:()=>poll,act:async(id,input)=>{requests.push(input);return response;}},Crypto={randomUUID:()=> 'request-a'};
@@ -410,7 +458,7 @@ const recordingChoice = interaction({ voice: true });
 await recordingChoice.select(recordingChoice.option);
 assert.equal(recordingChoice.requests.length, 0);
 assert.equal(
-  recordingChoice.events.some((e) => e[0] === "consent"),
+  recordingChoice.events.some((e) => e[0] === "voice"),
   true
 );
 assert.equal(
@@ -569,43 +617,42 @@ for (const { language, fail } of [{ language: "vi", fail: false }, { language: "
 console.log("PASS preview confirms the Yes choice with its bundled Tuấn Anh recording in each language");
 
 for (const maximum of [30, 60]) {
-  const recordingState = { option: null, seconds: null, cueKeepsAudioSession: false };
+  const recordingState = { seconds: null };
   const code = ts.transpileModule(`
     const {recordingState,maximum}=dependencies;
     const option={id:'voice',type:'voice',max_record_s:maximum};
-    const pendingOption={current:option},state={current:{current_question_id:maximum===60?'q_final':'q2'}},focused={current:true};
-    const recordingConsented={current:false},voiceStartVersion={current:0},cue={current:null},recorder={current:null},hasMetering={current:false},heardSound={current:false},recordingStart={current:0};
+    const pendingOption={current:option},state={current:{status:'in_progress',current_question_id:maximum===60?'q_final':'q2'}},focused={current:true};
+    const recordingConsented={current:false},voiceStartVersion={current:0},liveRecorder={current:null},requestingMicPermission={current:false},recorder={current:null},hasMetering={current:false},heardSound={current:false},recordingStart={current:0};
     let clock=1000;const Date={now:()=>clock};
-    const setVoiceOption=value=>{recordingState.option=value;},setSeconds=value=>{recordingState.seconds=value;};
-    const setBusy=()=>{},setError=()=>{},setRecording=()=>{},setConsentVisible=()=>{},t=key=>key,waitForSpeech=async()=>{},fail=e=>{throw e;};
-    const require=()=> 'beep.wav',FileSystem={deleteAsync:async()=>{}},audio={current:{stop:async()=>{}}};
-    const Audio={requestPermissionsAsync:async()=>({granted:true}),setAudioModeAsync:async()=>{},RecordingOptionsPresets:{HIGH_QUALITY:{}},Sound:{createAsync:async(source, options)=>{
-      recordingState.cueKeepsAudioSession=options.keepAudioSessionActive;
-      return {sound:{play:()=>{},unloadAsync:async()=>{}}};
-    }},Recording:{createAsync:async()=>{
+    const setSeconds=value=>{recordingState.seconds=value;};
+    const setBusy=()=>{},setError=()=>{},setLiveTranscript=()=>{},setRecording=()=>{},setConsentVisible=()=>{},t=key=>key,fail=e=>{throw e;};
+    const getLiveDictationModule=()=>null,FileSystem={deleteAsync:async()=>{}},audio={current:{stop:async()=>{}}};
+    const Audio={requestPermissionsAsync:async()=>({granted:true}),setAudioModeAsync:async()=>{},RecordingOptionsPresets:{HIGH_QUALITY:{}},Recording:{createAsync:async()=>{
       clock+=2200;return {recording:{stopAndUnloadAsync:async()=>{},getURI:()=> 'file:///voice.m4a'}};
     }}};
     const beginRecording=${handlers.beginRecording};return beginRecording().then(()=>recordingStart.current);
   `, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
-  // The real modal clears voiceOption before Agree invokes this local handler.
   // eslint-disable-next-line no-new-func
   const startedAt = await new Function("dependencies", code)({ recordingState, maximum });
-  assert.equal(recordingState.option.max_record_s, maximum);
   assert.equal(recordingState.seconds, maximum);
   assert.equal(startedAt, 3200, "Microphone setup time must not consume the recording window");
-  assert.equal(recordingState.cueKeepsAudioSession, true, "Ending the beep must not deactivate the iOS recorder's audio session");
 }
-console.log("PASS dismissing recording consent preserves 30-second answers and the 60-second final question");
+console.log("PASS the mic starts without a spoken instruction or beep and preserves the recording window");
 
 const theme = evaluate("src/styles/theme.ts", {});
 {
   let entry = { id: "session-a", task_id: "task-a", status: "closed", doctor_reply_video: { url: null } };
   let videoSessionId = null;
   let slot = 0;
-  const { DoctorIvrEntry } = evaluate("src/features/doctor-ivr/DoctorIvrEntry.tsx", {
+  let renderingInvitation = false;
+  let latestStatus = "sent";
+  const opened = [];
+  const { DoctorIvrEntry, DoctorIvrInvitation } = evaluate("src/features/doctor-ivr/DoctorIvrEntry.tsx", {
     react: {
       useCallback: (callback) => callback,
-      useState: () => slot++ === 0 ? [entry, () => {}] : [videoSessionId, (value) => { videoSessionId = value; }],
+      useEffect: (callback) => callback(),
+      useRef: (current) => ({ current }),
+      useState: () => renderingInvitation ? [null, () => {}] : slot++ === 0 ? [entry, () => {}] : [videoSessionId, (value) => { videoSessionId = value; }],
     },
     "react/jsx-runtime": {
       Fragment: React.Fragment,
@@ -614,17 +661,20 @@ const theme = evaluate("src/styles/theme.ts", {});
     },
     "expo-router": { useFocusEffect: () => {} },
     "react-native": {
+      Image: "Image",
       Pressable: "Button",
       StyleSheet: { create: (styles) => styles },
+      View: "View",
     },
     "@expo/vector-icons": { Ionicons: "Icon" },
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
     "../../components/ScaledText": { ScaledText: "Text" },
-    "../../hooks/useGuardedRouter": {},
+    "../../hooks/useGuardedRouter": { useGuardedRouter: () => ({ push: (route) => opened.push(route) }) },
     "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
-    "./ivr.api": { hasDoctorIvrReply },
+    "./ivr.api": { hasDoctorIvrReply, ivrApi: { get: async () => ({ status: latestStatus }) } },
     "./IvrReplyVideoPlayer": { IvrReplyVideoPlayer: "ReplyVideoPlayer" },
-    "./ivr-state": { ivrInvitationUnavailable },
+    "./ivr-state": { ivrInvitationUnavailable, canReviewIvrAnswers },
+    "../../../assets/icon.png": 1,
     "../../stores/toast.store": { showToast: () => assert.fail("Video should open") },
     "../../styles/theme": theme,
     "../../lib/appEnv": { isExpertConsultationEnabled: true },
@@ -633,7 +683,7 @@ const theme = evaluate("src/styles/theme.ts", {});
     slot = 0;
     return DoctorIvrEntry({ tenantId: "clinic-a", taskId: "task-a", linkedSessionIds: [] });
   };
-  const watch = render().props.children[1];
+  const watch = render().props.children[0];
   assert.equal(watch.props.children[1].props.children, "ivr.watchReplyVideo");
   watch.props.onPress();
   const player = render().props.children.find((child) => child?.type === "ReplyVideoPlayer");
@@ -641,13 +691,31 @@ const theme = evaluate("src/styles/theme.ts", {});
   player.props.onClose();
   assert.ok(!render().props.children.some((child) => child?.type === "ReplyVideoPlayer"));
   entry = { ...entry, doctor_reply_video: undefined, doctor_reply: "Fixture text" };
-  assert.equal(render().props.children[1], undefined);
+  assert.equal(render().props.children[0], undefined);
   console.log("PASS chat opens the selected conclusion in the in-app player, including after chat closes");
+
+  renderingInvitation = true;
+  const visit = (status) => DoctorIvrInvitation({ sessionId: entry.id, status });
+  const answered = visit("reported");
+  assert.equal(answered.props.accessibilityLabel, "ivr.reviewAnswers");
+  answered.props.onPress();
+  assert.deepEqual(opened.at(-1).params, { sessionId: entry.id });
+  latestStatus = "completed";
+  visit("sent").props.onPress();
+  await Promise.resolve();
+  assert.deepEqual(opened.at(-1).params, { sessionId: entry.id });
+  latestStatus = "sent";
+  visit("sent").props.onPress();
+  await Promise.resolve();
+  assert.deepEqual(opened.at(-1).params, { sessionId: entry.id, start: "1" });
+  assert.equal(opened.length, 3);
+  assert.equal(visit("cancelled").props.disabled, true);
+  console.log("PASS submitted questionnaires open for review, including when chat still shows the live invitation");
 }
 {
   const { ivrVideoPlayerHtml, IVR_VIDEO_RETRY } = evaluate("src/features/doctor-ivr/ivr-video-player.ts", {});
   const html = ivrVideoPlayerHtml("https://fixture.invalid/clip.mp4", {
-    language: "vi", play: "Phát", pause: "Tạm dừng", seek: "Tua", speed: "Tốc độ",
+    language: "vi", play: "Phát", pause: "Tạm dừng", unmute: "Bật tiếng", seek: "Tua", speed: "Tốc độ",
     loading: "Đang mở video", unavailable: "Chưa mở được video", retry: "Thử lại",
   });
   assert.doesNotMatch(html.match(/<button id="play"[^>]*>/)[0], /\bdisabled\b/);
@@ -668,13 +736,32 @@ const theme = evaluate("src/styles/theme.ts", {});
     parent: { postMessage: (message) => requests.push(message) },
   };
   new Function("document", "window", html.match(/<script>([\s\S]*?)<\/script>/)[1])(document, window);
+  assert.equal(started, true, "Open starts the video before metadata, without another click");
   document.getElementById("play").dispatchEvent(new Event("click"));
   assert.equal(started, true);
   document.getElementById("retry").dispatchEvent(new Event("click"));
   delete window.ReactNativeWebView;
   document.getElementById("retry").dispatchEvent(new Event("click"));
   assert.deepEqual(requests, [IVR_VIDEO_RETRY, IVR_VIDEO_RETRY]);
-  console.log("PASS video can start before metadata and retry requests the link from the app");
+
+  elements.clear();
+  const blockedVideo = document.getElementById("video");
+  document.getElementById("unmute").hidden = true;
+  let playbackAttempts = 0;
+  Object.assign(blockedVideo, { readyState: 0, muted: false, paused: true, play: async () => {
+    playbackAttempts++;
+    if (!blockedVideo.muted) throw Object.assign(new Error("Restricted autoplay"), { name: "NotAllowedError" });
+    blockedVideo.paused = false;
+  } });
+  new Function("document", "window", html.match(/<script>([\s\S]*?)<\/script>/)[1])(document, window);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(playbackAttempts, 2);
+  assert.equal(blockedVideo.muted, true);
+  assert.equal(document.getElementById("unmute").hidden, false);
+  document.getElementById("unmute").dispatchEvent(new Event("click"));
+  assert.equal(blockedVideo.muted, false);
+  assert.equal(document.getElementById("unmute").hidden, true);
+  console.log("PASS video autoplays before metadata and can retry its link or restore browser-blocked sound");
 }
 function renderQuestion(phase, disabled = false, isDark = false, recording = false) {
   const catalog = JSON.parse(

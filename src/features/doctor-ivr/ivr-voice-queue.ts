@@ -19,7 +19,7 @@ export async function savePendingVoice(
 ): Promise<PendingVoice> {
   await FileSystem.makeDirectoryAsync(folder(), { intermediates: true });
   const uri = `${folder()}${encodeURIComponent(owner)}-${fields.request_id}.${
-    source.endsWith(".webm") ? "webm" : "m4a"
+    source.endsWith(".wav") ? "wav" : source.endsWith(".webm") ? "webm" : "m4a"
   }`;
   await FileSystem.copyAsync({ from: source, to: uri });
   const value = { owner, sessionId, uri, fields, createdAt: Date.now() };

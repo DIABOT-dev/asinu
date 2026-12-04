@@ -27,7 +27,8 @@ import {
   type CallAudioPrompt,
 } from "../checkin-call/checkin-call.audio";
 import { answerAudioKey, type IvrSession, type IvrOption } from "./ivr.api";
-import { ivrAnswerAudio, ivrPreviewAudio, loadIvrAnswerAudio } from "./ivr-answer-audio";
+import { ivrAnswerAudio, ivrPreviewAudio, ivrPromptAudio, loadIvrAnswerAudio } from "./ivr-answer-audio";
+import { ivrAutomaticNarration } from "./ivr-state";
 import { DoctorIvrBackdrop } from "./DoctorIvrBackdrop";
 
 export const DOCTOR_IVR_PREVIEW_SCENARIOS = [
@@ -265,6 +266,8 @@ function PreviewSession({
   } | null>(null);
   const audio = useRef<CheckinCallAudio | null>(null);
   const active = useRef(false);
+  const [visible, setVisible] = useState(false);
+  const lastAutoNarration = useRef<string | null>(null);
   const scroll = useRef<ScrollView | null>(null);
   const language = i18n.resolvedLanguage?.startsWith("en") ? "en" : "vi";
   useEffect(() => {
@@ -275,7 +278,9 @@ function PreviewSession({
         const recordings = ivrPreviewAudio[language];
         const source = clip
           ? ivrAnswerAudio[language][clip]
-          : recordings[prompt.key as keyof typeof recordings];
+          : prompt.key === "closing"
+            ? ivrPromptAudio[language].closing
+            : recordings[prompt.key as keyof typeof recordings];
         if (source == null) throw new Error("No preview recording");
         return loadIvrAnswerAudio(source);
       },
@@ -316,8 +321,10 @@ function PreviewSession({
   useFocusEffect(
     useCallback(() => {
       active.current = true;
+      setVisible(true);
       return () => {
         active.current = false;
+        setVisible(false);
         epoch.current++;
         void stopAudio();
       };
@@ -327,18 +334,20 @@ function PreviewSession({
     const subscription = AppState.addEventListener("change", (status) => {
       if (status !== "active") {
         active.current = false;
+        setVisible(false);
         epoch.current++;
         void stopAudio();
         setState((s) => ({ ...s, recording: false, voiceOption: null }));
       } else {
         active.current = true;
+        setVisible(true);
         if (!selecting.current)
           setState((s) => ({ ...s, busy: false, selectedOption: null }));
       }
     });
     return () => subscription.remove();
   }, [stopAudio]);
-  const play = async (prompt: CallAudioPrompt) => {
+  const play = useCallback(async (prompt: CallAudioPrompt) => {
     const player = audio.current;
     if (!active.current || !player) return;
     promptWaiter.current?.finish();
@@ -364,7 +373,39 @@ function PreviewSession({
       };
       void player.play(prompt).catch(finish);
     });
-  };
+  }, [stopAudio]);
+  const listenClosing = useCallback(() => {
+    const closing = currentState.current.session?.content.closing;
+    if (closing) void play({ key: "closing", text: closing, language });
+  }, [play, language]);
+  const listenResult = useCallback(async () => {
+    const reply = currentState.current.session?.doctor_reply;
+    if (reply) await play({ key: "reply", text: reply, language });
+  }, [play, language]);
+  const replay = useCallback(() => {
+    const session = currentState.current.session;
+    const question = session?.content.questions.find((item) => item.id === session.current_question_id);
+    if (question) void play({
+      key: question.id,
+      text: question.text,
+      language,
+    });
+  }, [play, language]);
+  const narration = ivrAutomaticNarration(state.session, {
+    ready: visible && !state.busy && !state.recording && !state.voiceOption,
+    pendingRecording: false,
+    visit: 0,
+    speechRate: state.speechRate ?? 0.9,
+  });
+  const narrationKey = narration?.key;
+  const narrationKind = narration?.kind;
+  useEffect(() => {
+    if (!narrationKey || lastAutoNarration.current === narrationKey) return;
+    lastAutoNarration.current = narrationKey;
+    if (narrationKind === "question") replay();
+    if (narrationKind === "closing") listenClosing();
+    if (narrationKind === "reply") void listenResult();
+  }, [listenClosing, listenResult, narrationKey, narrationKind, replay]);
   const advance = (
     current: DoctorInterviewViewState,
     answerType: string
@@ -442,22 +483,9 @@ function PreviewSession({
     setAiConsent: set("aiConsent"),
     setConsentVisible: set("consentVisible"),
     audio: { current: { play, stop: stopAudio } },
-    listenResult: async () => {
-      const reply = currentState.current.session?.doctor_reply;
-      if (reply) await play({ key: "reply", text: reply, language: "vi" });
-    },
-    replay: () => {
-      const q = state.session!.content.questions.find(
-        (q) => q.id === state.session!.current_question_id
-      )!;
-      void play({
-        key: q.id,
-        language: "vi",
-        text: `${q.text} ${q.options
-          .map((o) => `${o.key}. ${o.label}`)
-          .join(". ")}`,
-      });
-    },
+    listenResult,
+    listenClosing,
+    replay,
     act: async (input) => {
       void stopAudio();
       setState((s) => {
