@@ -15,7 +15,7 @@ export function recordedCheckinSymptoms({
 
   const isSymptomAnswer = ({ step, question }: TriageAnswer) => {
     if (step) return ['symptoms', 'associated', 'followup_detail'].includes(step)
-      || /^detail_.+_associated$/.test(step);
+      || /^compact_(?:symptoms|associated)(?:_q\d+)?$|^detail_.+_associated$/.test(step);
     // Older clients saved question text without a step. Exclude other facts
     // before checking symptom wording, since onset questions also say "khó chịu".
     if (/khi nào|bao lâu|bắt đầu|từ lúc|thời điểm|mức độ|ở đâu|vùng nào|đỡ hơn|nặng hơn|thay đổi thế nào|diễn biến|dễ chịu|đã thử|đã làm|how long|when|where|severity|better|worse|progress|reliev/iu.test(question || '')) return false;

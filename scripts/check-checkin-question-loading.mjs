@@ -158,12 +158,12 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
     },
     {
       Date: { now: () => now },
-      setInterval: (callback, delay) => {
+      setTimeout: (callback, delay) => {
         const key = ++nextTimer;
-        timers.set(key, { callback, delay });
+        timers.set(key, { callback, deadline: now + delay });
         return key;
       },
-      clearInterval: (key) => timers.delete(key),
+      clearTimeout: (key) => timers.delete(key),
     },
   );
   const settle = () => {
@@ -186,7 +186,11 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
     theme,
     advance(ms) {
       now += ms;
-      [...timers.values()].forEach((timer) => timer.callback());
+      for (const [key, timer] of timers) {
+        if (timer.deadline > now) continue;
+        timers.delete(key);
+        timer.callback();
+      }
       return settle();
     },
     motion(value) {
@@ -211,15 +215,6 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
   };
 }
 
-test('request progress is an estimate, monotonic and never reaches completion before the response', () => {
-  const h = harness();
-  const values = [-10, 0, 250, 1000, 5000, 15000, 90000].map(h.estimatedQuestionProgress);
-  assert.equal(values[0], 12);
-  assert.equal(values.at(-1), 94);
-  assert.ok(values.every((value, i) => value < 100 && (!i || value >= values[i - 1])));
-  assert.equal(h.estimatedQuestionProgress(NaN), 12);
-});
-
 for (const language of ['vi', 'en'])
   for (const first of [true, false]) {
     test(`${language}/${first ? 'first' : 'next'}: real loader renders the mascot, circular progress and honest clear copy`, () => {
@@ -230,19 +225,20 @@ for (const language of ['vi', 'en'])
           (node) => node.props?.accessibilityRole === 'progressbar',
         );
         assert.equal(progress.props.accessibilityState.busy, true);
-        assert.equal(progress.props.accessibilityValue.now, 12);
-        assert.match(
-          progress.props.accessibilityValue.text,
-          language === 'vi' ? /ước tính/ : /Estimated/,
-        );
+        if (first) {
+          assert.equal(progress.props.accessibilityValue.now, 5);
+          assert.equal(progress.props.accessibilityValue.text, catalogEstimate(language, 5));
+          assert.match(text(tree), /5%/u);
+        } else {
+          assert.equal(progress.props.accessibilityValue, undefined);
+          assert.doesNotMatch(text(tree), /\d+%/u);
+        }
         assert.ok(
           nodes(tree).some(
             (node) => node.type === 'Image' && node.props.source === 'asinu-run-still',
           ),
         );
-        assert.ok(nodes(tree).some((node) => node.type === 'AnimatedCircle'));
-        assert.ok(text(tree).includes('12%'));
-        assert.ok(!text(progress).includes('12%'), 'The percentage sits below the runner instead of covering its feet');
+        assert.equal(nodes(tree).filter((node) => node.type === 'Circle').length, 2);
         assert.ok(!/chẩn đoán|diagnos|đang suy luận|reasoning/i.test(text(tree)));
         const heading = nodes(tree).find((node) => node.props?.accessibilityRole === 'header');
         assert.equal(flatten(heading.props.style).fontSize, 22);
@@ -254,12 +250,9 @@ for (const language of ['vi', 'en'])
           contrast(h.theme.lightColors.primaryText, h.theme.lightColors.primaryLight) >= 4.5,
         );
         tree = h.advance(13000);
-        assert.match(text(tree), language === 'vi' ? /ước tính/ : /Estimated/);
         assert.match(text(tree), language === 'vi' ? /chờ (?:một )?chút/ : /please wait/);
-        assert.ok(
-          nodes(tree).find((node) => node.props?.accessibilityRole === 'progressbar').props
-            .accessibilityValue.now < 100,
-        );
+        if (first) assert.ok(nodes(tree).find(node => node.props?.accessibilityRole === 'progressbar').props.accessibilityValue.now > 5);
+        else assert.doesNotMatch(text(tree), /\d+%/u);
       } finally {
         h.cleanup();
         assert.equal(h.timers.size, 0);
@@ -267,6 +260,10 @@ for (const language of ['vi', 'en'])
       }
     });
   }
+
+function catalogEstimate(language, percent) {
+  return language === 'vi' ? `Tiến độ ước tính ${percent}%` : `Estimated progress ${percent}%`;
+}
 
 test('Reduce Motion is honored before its query resolves and changing it stops mascot animation', () => {
   const h = harness();
@@ -301,7 +298,7 @@ test('a long AI wait keeps the mascot and ring moving without claiming completio
     assert.ok(h.repeats.every(([, count]) => count === -1));
     const progress = nodes(tree).find(node => node.props?.accessibilityRole === 'progressbar');
     assert.equal(progress.props.accessibilityState.busy, true);
-    assert.ok(progress.props.accessibilityValue.now < 100);
+    assert.equal(progress.props.accessibilityValue, undefined);
     assert.match(text(tree), /vẫn đang xử lý/);
   } finally { h.cleanup(); }
 });
@@ -312,34 +309,46 @@ test('server stages update the visible and accessible title while the runner kee
     h.settle();
     h.queries[0](false);
     const generating = h.showStage('generating_questions');
+    h.advance(120000);
     const reviewing = h.showStage('reviewing_questions');
     assert.match(text(generating), /Asinu đang tạo bộ câu hỏi/u);
     assert.match(text(reviewing), /Asinu đang rà soát lại câu hỏi/u);
     const group = nodes(reviewing).find(node => node.props?.accessibilityRole === 'progressbar');
     assert.equal(group.props.accessibilityLabel, 'Asinu đang rà soát lại câu hỏi');
+    assert.equal(group.props.accessibilityValue.now, 72);
+    assert.match(text(reviewing), /72%.*Tiến độ ước tính/u);
     assert.ok(nodes(reviewing).find(node => node.props?.testID === 'checkin-question-runner').props.autoplay);
-    assert.equal(h.repeats.length, 1);
+    assert.equal(h.repeats.length, 0, 'The arc represents the estimate and the mascot handles motion');
+    const value = tree => nodes(tree).find(node => node.props?.accessibilityRole === 'progressbar').props.accessibilityValue.now;
+    const later = value(h.advance(300000));
+    assert.ok(later > 72 && later < 100);
+    assert.equal(value(h.showStage('generating_questions')), later, 'A generation retry must not rewind the estimate');
+    const summary = h.showStage('generating_conclusion');
+    assert.match(text(summary), /Asinu đang tổng hợp kết quả check-in/u);
+    assert.doesNotMatch(text(summary), /\d+%/u);
+    const summaryProgress = nodes(summary).find(node => node.props?.accessibilityRole === 'progressbar');
+    assert.equal(summaryProgress.props.accessibilityValue, undefined);
+    assert.equal(summaryProgress.props.accessibilityLabel, 'Asinu đang tổng hợp kết quả check-in');
   } finally { h.cleanup(); }
 });
 
-test('background and unfocused screens pause all timers and do not consume simulated progress', () => {
+test('background and unfocused screens pause the long-wait timer', () => {
   const h = harness();
   try {
     h.settle();
-    const before = h.advance(500);
-    const value = (tree) =>
-      nodes(tree).find((node) => node.props?.accessibilityRole === 'progressbar').props
-        .accessibilityValue.now;
+    h.advance(500);
     h.app('background');
     assert.equal(h.timers.size, 0);
-    assert.equal(value(h.advance(60000)), value(before));
+    assert.doesNotMatch(text(h.advance(60000)), /vẫn đang xử lý/u);
     h.app('active');
     assert.equal(h.timers.size, 1);
-    assert.ok(value(h.advance(500)) > value(before));
+    assert.doesNotMatch(text(h.advance(11499)), /vẫn đang xử lý/u);
     h.focus(false);
     assert.equal(h.timers.size, 0);
     h.focus(true);
     assert.equal(h.timers.size, 1);
+    assert.match(text(h.advance(1)), /vẫn đang xử lý/u);
+    assert.equal(h.timers.size, 0);
   } finally {
     h.cleanup();
     assert.equal(h.timers.size, 0);

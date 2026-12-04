@@ -850,6 +850,52 @@ await test('a local position draft exposes Continue before a session is created'
 });
 
 const homeAst = ts.createSourceFile('home.tsx', read('app/(tabs)/home/index.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+await test('Home reset is development-only and sends only the confirmed session for the current account', async () => {
+  assert.match(homeAst.text, /\{__DEV__ && <HomeCheckinReset/);
+  const catalog = JSON.parse(read('src/i18n/locales/vi/home.json'));
+  const session = { id: 123, user_id: 7 };
+  const events = [];
+  let dialog;
+  let account = { profile: { id: '7' }, token: 'signed-in-token' };
+  const useAuthStore = Object.assign(select => select(account), { getState: () => account });
+  const { HomeCheckinReset } = evaluate(read('src/features/checkin/HomeCheckinReset.tsx'), {
+    react: { useRef: value => ({ current: value }), useState: value => [value, () => {}] },
+    'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    '@expo/vector-icons': { Ionicons: 'Icon' },
+    'react-i18next': { useTranslation: () => ({ t: key => catalog[key] || key }) },
+    'react-native': { Pressable: 'Pressable', StyleSheet: { create: value => value } },
+    '../../components/AppAlertModal': {
+      AppAlertModal: 'Modal',
+      useAppAlert: () => ({ alertState: {}, showAlert: (_title, _message, buttons) => { dialog = buttons; }, dismissAlert: () => {} }),
+    },
+    '../../components/ScaledText': { ScaledText: 'Text' },
+    '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: { danger: '#B91C1C' } }) },
+    '../../stores/toast.store': { useToastStore: { getState: () => ({ show: (_message, status) => events.push(status) }) } },
+    '../auth/auth.store': { useAuthStore },
+    './checkin.api': { checkinApi: {
+      getToday: async () => ({ ok: true, session }),
+      resetToday: async (...args) => { events.push(args); return { ok: true, reset: true }; },
+    } },
+    './checkin-card-cache': { invalidateCheckinCard: (id, next) => events.push(['card', id, next]) },
+    './checkin-progress': {
+      checkinPhaseId: () => 'confirmed-phase',
+      clearLocationDraft: async id => events.push(['location', id]),
+      clearPendingAnswers: async (id, value) => events.push(['answers', id, value.id]),
+    },
+  });
+  const button = HomeCheckinReset({ onReset: () => events.push('refreshed') }).props.children[0];
+  await button.props.onPress();
+  assert.deepEqual(events, []);
+  assert.equal(dialog[1].style, 'destructive');
+  account = { profile: { id: '8' }, token: 'another-token' };
+  await dialog[1].onPress();
+  assert.deepEqual(events, []);
+  account = { profile: { id: '7' }, token: 'signed-in-token' };
+  await button.props.onPress();
+  await dialog[1].onPress();
+  assert.deepEqual(events, [[123, 'confirmed-phase'], ['location', '7'], ['answers', '7', 123], ['card', '7', null], 'refreshed', 'success']);
+});
+
 let goToCheckinDeclaration;
 const findEntry = node => {
   if (ts.isVariableStatement(node) && node.declarationList.declarations.some(d => d.name.getText(homeAst) === 'goToCheckin')) goToCheckinDeclaration = node.getText(homeAst);

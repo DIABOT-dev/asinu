@@ -771,6 +771,7 @@ function CheckinScreen() {
             measurementInputs={measurementInputs}
             answers={answers}
             loading={loading || cancellation.busy}
+            waitingForQuestion={loading && !cancellation.busy}
             onAnswer={handleAnswer}
             empathy={currentEmpathy}
             continuity={currentContinuity}
@@ -941,6 +942,7 @@ function TriageScreen({
   measurementInputs = [],
   answers,
   loading,
+  waitingForQuestion = loading,
   onAnswer,
   onBeforeAi,
   empathy,
@@ -968,6 +970,7 @@ function TriageScreen({
   measurementInputs?: MeasurementInput[];
   answers: TriageAnswer[];
   loading: boolean;
+  waitingForQuestion?: boolean;
   onAnswer: (a: string) => void | Promise<void>;
   onBeforeAi: () => Promise<boolean>;
   empathy?: { text: string; templateId: string } | null;
@@ -1009,11 +1012,13 @@ function TriageScreen({
     } catch (error) { handleVoiceBusy(id, false); throw error; }
   };
   const [otherActive, setOtherActive] = useState(false);
+  const [regionReplies, setRegionReplies] = useState<Record<string, { unknown?: boolean; expanded?: boolean; text?: string }>>({});
   const [measurementAnswers, setMeasurementAnswers] = useState<Record<string, string | null>>({});
   useEffect(() => {
     if (!readOnly) {
       setOtherActive(false);
       setCustom('');
+      setRegionReplies({});
       setSelected(new Set());
       setMeasurementAnswers({});
       recorderOwner.current = null;
@@ -1022,6 +1027,17 @@ function TriageScreen({
   }, [question, questionStep, readOnly]);
   const [showHistory, setShowHistory] = useState(false);
   useEffect(() => { if (!readOnly) setShowHistory(false); }, [question, questionStep, readOnly]);
+  const [longWait, setLongWait] = useState(false);
+  const hasQuestion = Boolean(question.trim());
+  useEffect(() => {
+    if (readOnly) return;
+    if (!waitingForQuestion || !hasQuestion) {
+      setLongWait(false);
+      return;
+    }
+    const timer = setTimeout(() => setLongWait(true), 600);
+    return () => clearTimeout(timer);
+  }, [waitingForQuestion, hasQuestion, readOnly]);
   const answering = useRef(false);
   const submitAnswer = (answer: string) => {
     if (answering.current) return;
@@ -1029,7 +1045,11 @@ function TriageScreen({
     void Promise.resolve(onAnswer(answer)).finally(() => { answering.current = false; }).catch(() => {});
   };
 
-  const progressCurrent = questionProgress && questionGroup?.kind === 'topic' ? questionGroup.index : questionProgress?.current || answers.length + 1;
+  const presentingLoader = !hasQuestion || (waitingForQuestion && (longWait || Boolean(questionStage)));
+  const pending = answers.at(-1);
+  const visibleAnswers = waitingForQuestion && pending?.question === question && pending.step === questionStep
+    ? answers.slice(0, -1) : answers;
+  const progressCurrent = questionProgress && questionGroup?.kind === 'topic' ? questionGroup.index : questionProgress?.current || visibleAnswers.length + 1;
   const progressTotal = questionProgress && questionGroup?.kind === 'topic' ? questionGroup.total : questionProgress?.total;
   const progress = progressTotal ? progressCurrent / progressTotal : 0;
   const groupedAlternatives = Boolean(freeTextOption && optionsGrouped?.some(group => group.key === 'other' && group.items.includes(freeTextOption)) &&
@@ -1037,13 +1057,17 @@ function TriageScreen({
       optionsGrouped?.some(group => ['onset', 'progression', 'medication_today', 'huyet_ap', 'duong_huyet'].includes(group.key))));
   // Older APIs also used "other" for a real measurement section. Hide only
   // the escape group containing the free-answer option, never required data.
-  const visibleOptionGroups = optionsGrouped?.filter(group => !groupedAlternatives ||
+  const hasRegionalReplies = Boolean(optionsGrouped?.some(group => group.regionLabel));
+  const visibleOptionGroups = optionsGrouped?.filter(group => !(groupedAlternatives || hasRegionalReplies) ||
     group.key !== 'other' || !freeTextOption || !group.items.includes(freeTextOption));
   const answerChoiceGroups = groupedAlternatives ? visibleOptionGroups?.map(group => group.items).filter(group => group.length) || [] : exclusiveOptionGroups;
   const singleChoiceGroup = (items: string[]) => exclusiveOptionGroups.some(group => items.length > 0 && items.every(item => group.includes(item)));
 
-  const handleOptionTap = (opt: string) => {
+  const handleOptionTap = (opt: string, group?: TriageOptionGroup) => {
     if (readOnly || loading || isTranscribing) return;
+    if (group?.regionLabel && regionReplies[group.key]?.unknown) {
+      setRegionReplies(previous => ({ ...previous, [group.key]: { ...previous[group.key], unknown: false } }));
+    }
     if (freeTextOption && opt === freeTextOption) {
       setOtherActive(!otherActive);
       if (otherActive) setCustom('');
@@ -1092,20 +1116,31 @@ function TriageScreen({
     onChange={value => setMeasurementAnswers(previous => ({ ...previous, [input.type]: value }))} />;
   const measurementsComplete = activeMeasurements.every(input => Boolean(measurementAnswers[input.type]));
   const groupsComplete = requiredAnswersComplete(selected, requiredOptionGroups, exclusiveOptions, custom);
+  const regionalAnswer = hasRegionalReplies ? [
+    composeTriageAnswer(selected, '', exclusiveOptions),
+    ...(visibleOptionGroups || []).flatMap(group => {
+      const reply = regionReplies[group.key];
+      const value = reply?.unknown ? skipAnswerLabel : reply?.text?.replace(/[\r\n]+/gu, ' ').trim();
+      return group.regionLabel && value ? [`${group.regionLabel}: ${value}`] : [];
+    }),
+  ].filter(Boolean).join('\n') : '';
+  const regionalAnswerTooLong = regionalAnswer.length > 2000;
   const handleConfirm = () => {
     if (readOnly || loading || isTranscribing) return;
-    if (!practice && (!measurementsComplete || !groupsComplete)) return;
+    if (!practice && (!measurementsComplete || !groupsComplete || regionalAnswerTooLong)) return;
     const readings = activeMeasurements.map(input => t('checkinMeasurementReport', { label: input.label, value: measurementAnswers[input.type] }));
-    const combined = practice ? '__practice_next__' : composeTriageAnswer(selected, [custom, ...readings].filter(Boolean).join(', '), exclusiveOptions);
+    const combined = practice ? '__practice_next__' : hasRegionalReplies ? regionalAnswer
+      : composeTriageAnswer(selected, [custom, ...readings].filter(Boolean).join(', '), exclusiveOptions);
     if (!combined) return;
     submitAnswer(combined);
     setSelected(new Set());
     setCustom('');
+    setRegionReplies({});
   };
 
-  const hasSelection = !loading && !isTranscribing && measurementsComplete && groupsComplete &&
-    (practice || selected.size > 0 || custom.trim().length > 0 || activeMeasurements.length > 0);
-  const firstOptionGroupIndex = optionsGrouped?.findIndex(group => group.items.length > 0) ?? -1;
+  const hasSelection = !loading && !isTranscribing && measurementsComplete && groupsComplete && !regionalAnswerTooLong &&
+    (practice || selected.size > 0 || custom.trim().length > 0 || activeMeasurements.length > 0 || Boolean(regionalAnswer));
+  const firstOptionGroupIndex = visibleOptionGroups?.findIndex(group => group.items.length > 0) ?? -1;
   const hasAnswerChoices = firstOptionGroupIndex >= 0 || options.length > 0;
   const hasSkipChoice = skipAnswerLabel &&
     [...options, ...(optionsGrouped?.flatMap(group => group.items) || [])].some(
@@ -1118,10 +1153,94 @@ function TriageScreen({
     (empathy && answers.length > 0 ? empathy.text : null) ||
     t('checkinTriageMascotBubble');
 
-  const confirmLabel = practice ? tg('guidance.practiceNext') : activeMeasurements.length ? t('checkinConfirmMeasurement') : selected.size > 0 && multiSelect && !groupedAlternatives
+  const showConfirmButton = practice || multiSelect || activeMeasurements.length > 0 || options.length === 0 ||
+    (allowFreeText && custom.trim().length > 0) || selected.size > 0 || (readOnly && !multiSelect);
+  const confirmLabel = waitingForQuestion ? t('checkinQuestionSubmitting')
+    : practice ? tg('guidance.practiceNext') : activeMeasurements.length ? t('checkinConfirmMeasurement') : selected.size > 0 && multiSelect && !groupedAlternatives
     ? `${t('checkinLocationContinue')} (${selected.size})`
     : t('checkinLocationContinue');
-  const showQuestionHeader = !loading && Boolean(question.trim());
+  const showQuestionHeader = !presentingLoader;
+  const renderRegionalReply = (group: TriageOptionGroup) => {
+    if (!group.regionLabel) {
+      return null;
+    }
+    const reply = regionReplies[group.key] || {};
+    const disabled = readOnly || loading || isTranscribing;
+    const recorder = `region:${group.key}`;
+    const toggleLabel = t(reply.expanded ? 'checkinCloseAnswerInput' : reply.text?.trim() ? 'checkinEditRegionAnswer' : 'checkinEnterRegionAnswer');
+    return (
+      <View style={styles.triageOptionRows}>
+        {skipAnswerLabel && <Pressable
+          testID={`checkin-region-unknown-${group.key}`}
+          accessibilityRole="checkbox"
+          accessibilityLabel={`${skipAnswerLabel} (${group.regionLabel})`}
+          accessibilityState={{ checked: Boolean(reply.unknown), disabled }}
+          disabled={disabled}
+          onPress={() => {
+            setSelected(previous => new Set([...previous].filter(value => !group.items.includes(value))));
+            setRegionReplies(previous => ({
+              ...previous,
+              [group.key]: { unknown: !previous[group.key]?.unknown },
+            }));
+          }}
+          style={({ pressed }) => [
+            styles.triageOptionCard,
+            reply.unknown && styles.triageOptionCardSelected,
+            (pressed || loading) && { opacity: 0.85 },
+          ]}
+        >
+          <View style={[styles.triageCheckbox, reply.unknown && styles.triageCheckboxSelected]}>
+            {reply.unknown && <Ionicons name="checkmark" size={13} color="#ffffff" />}
+          </View>
+          <Ionicons name="help-circle-outline" size={24} color={colors.primary} accessible={false} />
+          <Text allowFontScaling style={[styles.triageOptionTitle, reply.unknown && styles.triageOptionTitleSelected]}>
+            {skipAnswerLabel}
+          </Text>
+        </Pressable>}
+        {freeTextOption && <Pressable
+          testID={`checkin-region-alternative-${group.key}`}
+          accessibilityRole="button"
+          accessibilityLabel={`${toggleLabel} (${group.regionLabel})`}
+          accessibilityState={{ expanded: Boolean(reply.expanded), disabled }}
+          disabled={disabled}
+          onPress={() => setRegionReplies(previous => ({
+            ...previous,
+            [group.key]: { ...previous[group.key], expanded: !previous[group.key]?.expanded },
+          }))}
+          style={({ pressed }) => [
+            styles.triageOptionCard,
+            reply.expanded && styles.triageOptionCardSelected,
+            (pressed || loading) && { opacity: 0.85 },
+          ]}
+        >
+          <Ionicons name="create-outline" size={24} color={colors.primary} accessible={false} />
+          <Text allowFontScaling style={[styles.triageOptionTitle, reply.expanded && styles.triageOptionTitleSelected]}>
+            {toggleLabel}
+          </Text>
+          <Ionicons name={reply.expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primary} accessible={false} />
+        </Pressable>}
+        {reply.expanded && (
+          <View style={styles.triageInputCard}>
+            <VoiceAnswerInput
+              value={reply.text || ''}
+              onChangeText={text => setRegionReplies(previous => ({
+                ...previous,
+                [group.key]: { ...previous[group.key], text, unknown: text.trim() ? false : previous[group.key]?.unknown },
+              }))}
+              onBeforeAi={() => beforeVoice(recorder)}
+              onProcessingChange={busy => handleVoiceBusy(recorder, busy)}
+              disabled={loading || (isTranscribing && !busyRecorders.has(recorder))}
+              readOnly={readOnly}
+              maxLength={2000}
+              placeholder={t('checkinAnswerPlaceholder')}
+              style={styles.regionVoiceInput}
+              inputStyle={styles.triageTextInput}
+            />
+          </View>
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={styles.section}>
@@ -1145,15 +1264,15 @@ function TriageScreen({
       </Text>}
 
       {/* Answered history if any */}
-      {!practice && answers.length > 0 && (
+      {!practice && visibleAnswers.length > 0 && (
         <View style={{ marginBottom: 12 }}>
           <Pressable disabled={readOnly} onPress={() => { if (!readOnly) setShowHistory(value => !value); }}
             accessibilityRole="button" accessibilityState={{ expanded: showHistory }}
             style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={styles.historyQuestionText}>{t('checkinAnsweredCount', { count: answers.length })}</Text>
+            <Text style={styles.historyQuestionText}>{t('checkinAnsweredCount', { count: visibleAnswers.length })}</Text>
             <Ionicons name={showHistory ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textSecondary} />
           </Pressable>
-          {showHistory && answers.map((a, i) => (
+          {showHistory && visibleAnswers.map((a, i) => (
             <View key={i} style={styles.historyAnswerRow}>
               <View style={styles.historyQuestionTag}>
                 <Text style={styles.historyQuestionText}>{formatTriageQuestionLabel(a.question, a.step, answers.slice(0, i), t('checkinWarningContinuationQuestion'))}</Text>
@@ -1167,8 +1286,8 @@ function TriageScreen({
         </View>
       )}
 
-      {loading ? (
-        <CheckinQuestionLoading key={`question-${answers.length}`} first={answers.length === 0} active={!readOnly} stage={questionStage} />
+      {presentingLoader ? (
+        <CheckinQuestionLoading key={`question-${answers.length}`} first={answers.length === 0} active={!readOnly && waitingForQuestion} stage={questionStage} />
       ) : (
         <>
           {/* Companion Mascot sticker + Speech bubble */}
@@ -1188,11 +1307,12 @@ function TriageScreen({
             <View style={styles.questionHeaderRow}>
               <MaterialCommunityIcons name="pulse" size={26} color="#08b8a2" style={styles.questionPulseIcon} />
               <Text allowFontScaling style={[styles.questionHeaderTitle, practice && { fontSize: 22, lineHeight: 30 }]}>
-                {formatTriageQuestionLabel(question, questionStep, answers, t('checkinWarningContinuationQuestion'))}
+                {formatTriageQuestionLabel(question, questionStep, visibleAnswers, t('checkinWarningContinuationQuestion'))}
               </Text>
             </View>
-            <Text style={styles.questionSubtitle}>
-              {groupedAlternatives ? t('checkinSelectPerGroupHint') : multiSelect ? t('checkinSelectHint') : t('checkinSelectSingleHint')}
+            <Text accessibilityLiveRegion="polite" style={styles.questionSubtitle}>
+              {waitingForQuestion && !showConfirmButton ? t('checkinQuestionSubmitting')
+                : groupedAlternatives ? t('checkinSelectPerGroupHint') : multiSelect ? t('checkinSelectHint') : t('checkinSelectSingleHint')}
             </Text>
           </Animated.View>
 
@@ -1200,7 +1320,7 @@ function TriageScreen({
           {optionsGrouped && firstOptionGroupIndex >= 0 ? (
             <Animated.View entering={FadeInDown.delay(120).duration(400)} style={styles.triageOptionsList}>
               {visibleOptionGroups?.map((group, groupIndex) => (
-                <View key={group.key} testID={`checkin-answer-group-${group.key}`} style={{ marginBottom: spacing.sm }}>
+                <View key={group.key} testID={`checkin-answer-group-${group.key}`} style={[styles.triageOptionRows, { marginBottom: spacing.sm }]}>
                   {!!group.label && <View style={styles.groupHeaderRow}>
                     <Text style={styles.groupHeaderText}>{group.label}</Text>
                     <View style={styles.groupHeaderLine} />
@@ -1220,7 +1340,7 @@ function TriageScreen({
                               (pressed || loading) && { opacity: 0.85 },
                             ]}
                             disabled={readOnly || loading || isTranscribing}
-                            onPress={() => handleOptionTap(opt)}
+                            onPress={() => handleOptionTap(opt, group)}
                             accessibilityRole={multiSelect && !radio ? 'checkbox' : 'radio'}
                             accessibilityLabel={formatTriageOptionLabel(opt)}
                             accessibilityState={{ checked: isSelected, disabled: readOnly || loading || isTranscribing }}
@@ -1245,6 +1365,7 @@ function TriageScreen({
                       </View>
                     );
                   })}
+                  {renderRegionalReply(group)}
                 </View>
               ))}
             </Animated.View>
@@ -1315,7 +1436,7 @@ function TriageScreen({
             !visibleOptionGroups?.some(group => group.items.includes(input.whenSelected!))).map(input => renderMeasurement(input))}
 
           {/* Custom text input + mic */}
-          {!(answerInput === 'measurement' && activeMeasurements.length) && (multiSelect || allowFreeText || !hasAnswerChoices) && (!freeTextOption || otherActive || !hasAnswerChoices) && (
+          {!hasRegionalReplies && !(answerInput === 'measurement' && activeMeasurements.length) && (multiSelect || allowFreeText || !hasAnswerChoices) && (!freeTextOption || otherActive || !hasAnswerChoices) && (
             <GuideTarget step="checkin.other" enabled={practice && !loading} withoutChoices={!hasAnswerChoices}>
               <Animated.View entering={FadeInDown.delay(180).duration(400)} style={styles.triageInputCard}>
                 <VoiceAnswerInput key={question} value={custom} onChangeText={text => {
@@ -1337,12 +1458,16 @@ function TriageScreen({
             </GuideTarget>
           )}
 
+          {regionalAnswerTooLong && <Text accessibilityLiveRegion="polite" style={styles.triageAnswerError}>
+            {t('checkinRegionalAnswerTooLong')}
+          </Text>}
           {/* Confirm / Continue button */}
-          {(practice || multiSelect || activeMeasurements.length > 0 || options.length === 0 || (allowFreeText && custom.trim().length > 0) || selected.size > 0 || (readOnly && !multiSelect)) && (
+          {showConfirmButton && (
             <GuideTarget step="checkin.confirm" enabled={practice && hasSelection && !loading}>
               <Animated.View entering={FadeInDown.delay(220).duration(400)}>
                 <Pressable
                   testID={practice ? 'checkin-practice-next' : undefined}
+                  accessibilityState={{ disabled: !hasSelection || readOnly, busy: waitingForQuestion }}
                   style={({ pressed }) => [
                     styles.triagePillBtn,
                     !hasSelection && styles.triagePillBtnDisabled,
@@ -1496,14 +1621,13 @@ function DoneScreen({
   audioStateRef.current = conclusionAudio;
   const audioBeforeSpeechRef = useRef<typeof conclusionAudio | null>(null);
   const isSpeakingConclusion = ['loading', 'playing'].includes(conclusionAudio.phase);
-  const isFine = practice && practiceSeverity ? practiceSeverity === 'low'
-    : session?.current_status === 'fine' || (!triageSummary && session?.initial_status === 'fine');
-
   const severity = practice && practiceSeverity
     ? practiceSeverity
     : session?.emergency_triggered ? 'emergency' : triageSummary?.severity;
   const practiceText = practice ? { fontSize: 22, lineHeight: 32, color: guideColors.ink } : undefined;
   const isEmergency = severity === 'emergency';
+  const isFine = !isEmergency && (practice && practiceSeverity ? practiceSeverity === 'low'
+    : session?.current_status === 'fine' || (!triageSummary && session?.initial_status === 'fine'));
   const isHigh = severity === 'high';
   const isMedium = severity === 'medium';
   const structuredConclusion = !isEmergency && !isFine && triageSummary?.conclusionVersion === 2
@@ -1573,14 +1697,15 @@ function DoneScreen({
   );
 
   const doctorNoticeText = stripEmojis(
-    isEmergency || isHigh || triageSummary?.needsDoctor
+    isHigh || triageSummary?.needsDoctor
       ? t('checkinSeeDoctor')
       : isFine
       ? t('checkinDoctorNoticeFine')
       : t('checkinDoctorNoticeDefault')
   );
   const cleanSummary = stripEmojis(triageSummary?.summary || '');
-  const shouldReadSummary = cleanSummary && cleanSummary !== recordedSymptoms;
+  const showSummary = !isFine && Boolean(cleanSummary) && cleanSummary !== recordedSymptoms;
+  const showSubtitle = !structuredConclusion && !(isEmergency && showSummary);
 
   const localizedNoticeTitle = t('checkinAiNoticeTitle');
   const noticePrefix = `${localizedNoticeTitle}.`;
@@ -1596,11 +1721,12 @@ function DoneScreen({
   const conclusionSpeechText = structuredConclusion ? checkinConclusionSpeech({ ...structuredConclusion, aiNotice }) : [
     t('checkinDoneNoted'),
     pillText,
-    cleanSubtitle,
-    shouldReadSummary ? `${t('checkinResultSummaryLabel')}: ${cleanSummary}` : '',
+    showSubtitle ? cleanSubtitle : '',
+    showSummary ? `${t('checkinResultSummaryLabel')}: ${cleanSummary}` : '',
+    isEmergency ? cleanAdvice : '',
     `${t('checkinRecordedSymptoms')}: ${recordedSymptoms}`,
-    `${t('checkinAdvice')}: ${cleanAdvice}`,
-    doctorNoticeText,
+    !isEmergency ? `${t('checkinAdvice')}: ${cleanAdvice}` : '',
+    !isEmergency ? doctorNoticeText : '',
     aiNotice,
   ]
     .map((part) => stripEmojis(String(part)).replace(/[.!?]+$/g, '').trim())
@@ -1665,6 +1791,39 @@ function DoneScreen({
   if (forceLoading || (waitForAudio && !audioReady)) {
     return <ConclusionLoadingView key={conclusionIdentity} />;
   }
+
+  const advice = (
+    <GuideTarget step="checkin.result_advice" enabled={practice}>
+      <View
+        testID="checkin-result-advice"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          gap: 12,
+          backgroundColor: isEmergency ? '#FFF5F5' : isFine ? '#F8FDFB' : '#FFFDF7',
+          borderRadius: 16,
+          padding: 14,
+          borderWidth: 1.5,
+          borderColor: isEmergency ? '#FECACA' : isFine ? '#E2F4F0' : '#FEF3C7',
+        }}
+      >
+        <Ionicons
+          name={isEmergency ? 'warning-outline' : 'bulb-outline'}
+          size={22}
+          color={isEmergency ? '#B91C1C' : isFine ? '#08b8a2' : '#D97706'}
+          style={{ marginTop: 1 }}
+        />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text allowFontScaling style={[{ flexShrink: 1, fontSize: 14, fontWeight: '700', color: isEmergency ? '#991B1B' : isFine ? '#0F766E' : '#92400E' }, practiceText]}>
+            {t('checkinAdvice')}
+          </Text>
+          <Text allowFontScaling style={[{ fontSize: 13.5, color: isEmergency ? '#7F1D1D' : isFine ? '#334155' : '#78350F', lineHeight: 20 }, practiceText]}>
+            {cleanAdvice}
+          </Text>
+        </View>
+      </View>
+    </GuideTarget>
+  );
 
   return (
     <View style={{ gap: 18 }}>
@@ -1746,7 +1905,7 @@ function DoneScreen({
         <Text style={{ fontSize: 24, fontWeight: '800', color: '#0F172A', textAlign: 'center', letterSpacing: -0.3 }}>
           {practice ? tg('guidance.practiceResultTitle') : t('checkinDoneNoted')}
         </Text>
-        {!structuredConclusion && <Text allowFontScaling style={[{ fontSize: 14, color: '#475569', textAlign: 'center', lineHeight: 21, marginTop: 6, maxWidth: 330 }, practiceText]}>
+        {showSubtitle && <Text allowFontScaling style={[{ fontSize: 14, color: '#475569', textAlign: 'center', lineHeight: 21, marginTop: 6, maxWidth: 330 }, practiceText]}>
           {cleanSubtitle}
         </Text>}
       </Animated.View>
@@ -1789,10 +1948,10 @@ function DoneScreen({
           </View>
           </GuideTarget>
 
-          {structuredConclusion ? <CheckinConclusion result={structuredConclusion}
+          {structuredConclusion ? <CheckinConclusion key={conclusionIdentity} result={structuredConclusion}
             onConnectExpert={connectConclusionExpert} expertAvailable={isExpertConsultationEnabled}
             readOnly={readOnly} practice={practice} /> : <>
-          {!isFine && !isEmergency && shouldReadSummary ? (
+          {showSummary ? (
             <View testID="checkin-legacy-summary" style={{ gap: 6 }}>
               <Text allowFontScaling style={[{ fontSize: 15, fontWeight: '700', color: '#0F172A' }, practiceText]}>
                 {t('checkinResultSummaryLabel')}
@@ -1802,9 +1961,10 @@ function DoneScreen({
               </Text>
             </View>
           ) : null}
+          {isEmergency && advice}
           {/* Triệu chứng đã ghi nhận */}
           <GuideTarget step="checkin.result_symptoms" enabled={practice}>
-          <View style={{ gap: 6 }}>
+          <View testID="checkin-result-symptoms" style={{ gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons
                 name="pulse"
@@ -1821,68 +1981,39 @@ function DoneScreen({
           </View>
           </GuideTarget>
 
-          {/* Lời khuyên box */}
-          <GuideTarget step="checkin.result_advice" enabled={practice}>
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'flex-start',
-              gap: 12,
-              backgroundColor: isFine ? '#F8FDFB' : '#FFFDF7',
-              borderRadius: 16,
-              padding: 14,
-              borderWidth: 1.5,
-              borderColor: isFine ? '#E2F4F0' : '#FEF3C7',
-            }}
-          >
-            <Ionicons
-              name="bulb-outline"
-              size={22}
-              color={isFine ? '#08b8a2' : '#D97706'}
-              style={{ marginTop: 1 }}
-            />
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text allowFontScaling style={[{ flexShrink: 1, fontSize: 14, fontWeight: '700', color: isFine ? '#0F766E' : '#92400E' }, practiceText]}>
-                {t('checkinAdvice')}
-              </Text>
-              <Text allowFontScaling style={[{ fontSize: 13.5, color: isFine ? '#334155' : '#78350F', lineHeight: 20 }, practiceText]}>
-                {cleanAdvice}
-              </Text>
-            </View>
-          </View>
-          </GuideTarget>
+          {!isEmergency && advice}
 
           {/* Specialist recommendation prompt */}
-          <View
+          {!isEmergency && <View
             style={{
               flexDirection: 'row',
               alignItems: 'center',
               gap: 10,
-              backgroundColor: isEmergency || isHigh ? '#FFF8F8' : isFine ? '#F8FDFB' : '#FFFDF7',
+              backgroundColor: isHigh ? '#FFF8F8' : isFine ? '#F8FDFB' : '#FFFDF7',
               borderRadius: 14,
               paddingVertical: 12,
               paddingHorizontal: 14,
               borderWidth: 1.5,
-              borderColor: isEmergency || isHigh ? '#FEE2E2' : isFine ? '#E0F2EE' : '#FEF3C7',
+              borderColor: isHigh ? '#FEE2E2' : isFine ? '#E0F2EE' : '#FEF3C7',
             }}
           >
             <Ionicons
               name="person-outline"
               size={18}
-              color={isEmergency || isHigh ? '#DC2626' : '#08b8a2'}
+              color={isHigh ? '#DC2626' : '#08b8a2'}
             />
             <Text
               style={{
                 flex: 1,
                 fontSize: 13.5,
                 fontWeight: '600',
-                color: isEmergency || isHigh ? '#B91C1C' : isFine ? '#0F766E' : '#92400E',
+                color: isHigh ? '#B91C1C' : isFine ? '#0F766E' : '#92400E',
                 lineHeight: 19,
               }}
             >
               {doctorNoticeText}
             </Text>
-          </View>
+          </View>}
 
           {/* Nút kết nối với chuyên gia */}
           {isExpertConsultationEnabled && (!isFine || triageSummary?.needsDoctor) && (
@@ -2503,9 +2634,24 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>) {
       marginTop: 4,
       paddingLeft: 36,
     },
+    triageAnswerError: {
+      borderWidth: 1,
+      borderColor: '#FECACA',
+      borderRadius: 14,
+      backgroundColor: '#FFF5F5',
+      color: '#7F1D1D',
+      fontSize: 15,
+      lineHeight: 22,
+      fontWeight: '600',
+      padding: 12,
+      marginBottom: 12,
+    },
     triageOptionsList: {
-      gap: 10,
+      gap: spacing.sm,
       marginBottom: 14,
+    },
+    triageOptionRows: {
+      gap: spacing.sm,
     },
     triageOptionCard: {
       minHeight: 60,
@@ -2580,6 +2726,11 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>) {
       fontSize: 12.5,
       color: '#64748b',
       marginTop: 2,
+    },
+    regionVoiceInput: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
     },
     groupHeaderRow: {
       flexDirection: 'row',

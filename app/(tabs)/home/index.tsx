@@ -16,6 +16,7 @@ import { HomeCoinBalance } from '../../../src/features/v21/HomeCoinBalance';
 import { EarlySignalDialog } from '../../../src/features/early-signal/EarlySignalDialog';
 import { RippleRefreshScrollView } from '../../../src/components/RippleRefresh';
 import { checkinApi } from '../../../src/features/checkin/checkin.api';
+import { HomeCheckinReset } from '../../../src/features/checkin/HomeCheckinReset';
 import { isUnfinishedCheckin, readLocationDraft } from '../../../src/features/checkin/checkin-progress';
 import { HomeGiftCard } from '../../../src/features/checkin-rewards/HomeGiftCard';
 import { HealthFeedThumbnail } from '../../../src/features/health-feed/HealthFeedThumbnail';
@@ -869,6 +870,12 @@ export default function HomeScreen() {
               </Text>
               <Ionicons name="chevron-forward" size={17} color={themeColors.primaryText} />
             </Pressable>
+            {__DEV__ && <HomeCheckinReset key={profileId} onReset={() => {
+              setShowAlreadyDoneModal(false);
+              setShowEarlySignal(false);
+              void refreshAll();
+              void fetchFromBackend();
+            }} />}
             <HomeGiftCard headless />
           </View>
         </Animated.View>

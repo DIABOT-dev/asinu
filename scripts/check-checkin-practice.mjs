@@ -756,7 +756,13 @@ for (const language of ['vi', 'en']) {
     assert.ok(nodes(firstWait).some(n => n.type === 'QuestionLoading'));
     assert.ok(!nodes(firstWait).some(n => n.type === 'Text' && n.props.children === tr.t('checkinQuestionNumber', { count: 1 })));
     const nextWait = await runtime.settle(() => component({ ...props, loading: true }));
-    assert.ok(!nodes(nextWait).some(n => n.type === 'Text' && n.props.children === '14/26'));
+    assert.ok(nodes(nextWait).some(n => n.type === 'Text' && n.props.children === '14/26'));
+    assert.ok(nodes(nextWait).some(n => n.type === 'Text' && n.props.children === tr.t('checkinQuestionSubmitting')));
+    assert.ok(nodes(nextWait).find(n => n.props?.accessibilityLabel === nausea).props.disabled);
+    assert.ok(!nodes(nextWait).some(n => n.type === 'QuestionLoading'));
+    const reviewWait = await runtime.settle(() => component({ ...props, loading: true, questionStage: 'reviewing_questions' }));
+    assert.ok(nodes(reviewWait).some(n => n.type === 'QuestionLoading' && n.props.stage === 'reviewing_questions'));
+    assert.ok(!nodes(reviewWait).some(n => n.type === 'Text' && n.props.children === '14/26'));
     let tree;
     const settle = async () => { tree = await runtime.settle(() => component(props)); return tree; };
     await settle();
@@ -1409,6 +1415,54 @@ await test('questions for two selected areas appear together and send one combin
   confirm.props.onPress();
   await tick();
   assert.deepEqual(sent, ['Khó ngủ, Đau đầu']);
+});
+await test('each area has spaced cards for uncertainty and a scoped typed or spoken answer', async () => {
+  const runtime = hooks(), tr = translations('vi'), sent = [];
+  const component = evaluate(`${extract('TriageScreen')}\nmodule.exports=TriageScreen;`, {
+    ...native, ...runtime, ...tr, ...triageOptionDisplay, ...triageSelection,
+    VoiceAnswerInput: 'VoiceAnswerInput', spacing: { sm: 8 }, useGuideAcknowledgement: () => () => {},
+  });
+  const card = { borderRadius: 20 };
+  const rows = { gap: 8 };
+  const props = { styles: { triageOptionCard: card, triageOptionRows: rows },
+    question: 'Bạn đang khó chịu thế nào?', questionStep: 'compact_symptoms',
+    options: ['Đau đầu', 'Khó thở', 'Không rõ', 'Khác'],
+    optionsGrouped: [
+      { key: 'head', label: 'Ở đầu thì sao?', regionLabel: 'Đầu', items: ['Đau đầu'] },
+      { key: 'chest', label: 'Ở ngực thì sao?', regionLabel: 'Ngực', items: ['Khó thở'] },
+      { key: 'other', label: '', items: ['Không rõ', 'Khác'] },
+    ], freeTextOption: 'Khác', skipAnswerLabel: 'Không rõ', exclusiveOptions: ['Không rõ'],
+    multiSelect: true, allowFreeText: true, answers: [], loading: false,
+    onAnswer: answer => sent.push(answer), onBeforeAi: async () => true };
+  const render = () => runtime.settle(() => component(props));
+  let tree = await render();
+  const control = id => nodes(tree).find(n => n.props?.testID === id);
+  const confirm = () => nodes(tree).find(n => n.type === 'Pressable' && nodes(n).some(child => child.type === 'Icon' && child.props.name === 'arrow-forward'));
+  assert.equal(control('checkin-answer-group-other'), undefined);
+  for (const region of ['head', 'chest']) {
+    const group = control(`checkin-answer-group-${region}`);
+    const unknown = control(`checkin-region-unknown-${region}`);
+    const alternative = control(`checkin-region-alternative-${region}`);
+    assert.ok(group.props.style.includes(rows));
+    assert.ok(unknown.props.style({ pressed: false }).includes(card));
+    assert.ok(alternative.props.style({ pressed: false }).includes(card));
+    assert.equal(alternative.props.accessibilityRole, 'button');
+  }
+  control('checkin-region-unknown-head').props.onPress();
+  tree = await render();
+  nodes(tree).find(n => n.props?.accessibilityLabel === 'Khó thở').props.onPress();
+  tree = await render();
+  assert.equal(control('checkin-region-unknown-head').props.accessibilityState.checked, true);
+  control('checkin-region-alternative-chest').props.onPress();
+  tree = await render();
+  const voice = nodes(control('checkin-answer-group-chest')).find(n => n.type === 'VoiceAnswerInput');
+  assert.ok(voice);
+  assert.ok(!nodes(control('checkin-answer-group-head')).some(n => n.type === 'VoiceAnswerInput'));
+  voice.props.onChangeText('Chỉ khi đi nhanh');
+  tree = await render();
+  confirm().props.onPress();
+  await tick();
+  assert.deepEqual(sent, ['Khó thở\nĐầu: Không rõ\nNgực: Chỉ khi đi nhanh']);
 });
 for (const language of ['vi', 'en']) {
   await test(`${language}: a custom combined answer supplements the selected replies and scopes whole-question uncertainty`, async () => {

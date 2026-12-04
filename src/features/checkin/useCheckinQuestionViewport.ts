@@ -25,6 +25,11 @@ export function useCheckinQuestionViewport(
     if (!enabled) {
       return;
     }
+    if (loading) {
+      // Keep the submitted choice in view until the next question is ready.
+      if (Keyboard.isVisible?.()) Keyboard.dismiss();
+      return;
+    }
     pending.current = true;
     keyboardPending.current = Keyboard.isVisible?.() || false;
     Keyboard.dismiss();

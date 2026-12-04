@@ -7,7 +7,6 @@ import Svg, { Circle } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
   Easing,
-  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -20,17 +19,12 @@ import { lightColors as colors } from '../../styles/theme';
 
 const RUN_CYCLE = require('../../../assets/images/checkin/asinu-run-cycle.webp');
 const RUN_STILL = require('../../../assets/images/checkin/asinu-running.webp');
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const SIZE = 164;
 const RADIUS = 70;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-// This endpoint has no streaming progress. Keep the estimate below completion
-// and replace the loader immediately when the actual response arrives.
-export function estimatedQuestionProgress(elapsedMs: number) {
-  const elapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
-  return Math.min(94, Math.round(12 + 82 * (1 - Math.exp(-elapsed / 10000))));
-}
+const LONG_WAIT_MS = 12_000;
+const ESTIMATE_TICK_MS = 500;
 
 export function CheckinQuestionLoading({
   first = false,
@@ -45,16 +39,20 @@ export function CheckinQuestionLoading({
   const focused = useIsFocused();
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [reducedMotion, setReducedMotion] = useState(true);
-  const [elapsed, setElapsed] = useState(0);
+  const [longWait, setLongWait] = useState(false);
+  const [percent, setPercent] = useState(5);
   const elapsedRef = useRef(0);
+  const stageStart = useRef({ stage, elapsed: 0 });
   const spin = useSharedValue(0);
-  const ring = useSharedValue(12);
   const playing = active && foreground && focused;
-  const percent = estimatedQuestionProgress(elapsed);
   const animateMascot = playing && !reducedMotion;
-  const title = t(stage === 'generating_questions' ? 'checkinQuestionGenerating'
-    : stage === 'reviewing_questions' ? 'checkinQuestionReviewingQuestions'
-      : first ? 'checkinQuestionPreparingFirst' : 'checkinQuestionReviewingAnswer');
+  const summarizing = stage === 'generating_conclusion';
+  const showEstimate = active && !summarizing && (first || Boolean(stage));
+  const spinRing = animateMascot && !showEstimate;
+  const title = t(summarizing ? 'checkinGeneratingConclusion'
+    : stage === 'generating_questions' ? 'checkinQuestionGenerating'
+      : stage === 'reviewing_questions' ? 'checkinQuestionReviewingQuestions'
+        : first ? 'checkinQuestionPreparingFirst' : 'checkinQuestionReviewingAnswer');
 
   useEffect(() => {
     if (!active) {
@@ -87,37 +85,46 @@ export function CheckinQuestionLoading({
     }
     const started = Date.now();
     const previous = elapsedRef.current;
-    const timer = setInterval(() => {
-      elapsedRef.current = previous + Date.now() - started;
-      setElapsed(elapsedRef.current);
-    }, 250);
-    return () => {
-      elapsedRef.current = previous + Date.now() - started;
-      clearInterval(timer);
+    if (stageStart.current.stage !== stage) {
+      stageStart.current = { stage, elapsed: previous };
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const update = () => {
+      const elapsed = previous + Date.now() - started;
+      setLongWait(elapsed >= LONG_WAIT_MS);
+      if (showEstimate) {
+        // The backend reports stages, so the time within each stage is an
+        // estimate. A review retry must not move the visible estimate back.
+        const reviewing = stage === 'reviewing_questions';
+        const stageElapsed = reviewing ? elapsed - stageStart.current.elapsed : elapsed;
+        const from = reviewing ? 72 : 5;
+        const to = reviewing ? 96 : 70;
+        const estimate = Math.round(from + (to - from) * (1 - Math.exp(-stageElapsed / (reviewing ? 16_000 : 35_000))));
+        setPercent(current => Math.max(current, estimate));
+        timer = setTimeout(update, ESTIMATE_TICK_MS);
+      } else if (elapsed < LONG_WAIT_MS) {
+        timer = setTimeout(update, LONG_WAIT_MS - elapsed);
+      }
     };
-  }, [playing]);
+
+    update();
+    return () => {
+      elapsedRef.current += Date.now() - started;
+      clearTimeout(timer);
+    };
+  }, [playing, showEstimate, stage]);
 
   useEffect(() => {
-    if (animateMascot) {
+    if (spinRing) {
       spin.value = withRepeat(withTiming(360, { duration: 2600, easing: Easing.linear }), -1, false);
     } else {
       spin.value = 0;
     }
     return () => cancelAnimation(spin);
-  }, [spin, animateMascot]);
-
-  useEffect(() => {
-    ring.value =
-      playing && !reducedMotion
-        ? withTiming(percent, { duration: 220, easing: Easing.out(Easing.cubic) })
-        : percent;
-    return () => cancelAnimation(ring);
-  }, [ring, percent, playing, reducedMotion]);
+  }, [spin, spinRing]);
 
   const ringRotation = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }));
-  const ringMotion = useAnimatedProps(() => ({
-    strokeDashoffset: CIRCUMFERENCE * (1 - ring.value / 100),
-  }));
 
   return (
     <View style={styles.container} testID="checkin-question-loading">
@@ -127,37 +134,36 @@ export function CheckinQuestionLoading({
         accessible
         accessibilityLabel={title}
         accessibilityState={{ busy: active }}
-        accessibilityValue={{
+        accessibilityValue={showEstimate ? {
           min: 0,
           max: 100,
           now: percent,
           text: t('checkinQuestionLoadingPercent', { percent }),
-        }}
+        } : undefined}
       >
         <Animated.View style={ringRotation} testID="checkin-waiting-ring" accessible={false}>
-        <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} accessible={false}>
-          <Circle
-            cx={SIZE / 2}
-            cy={SIZE / 2}
-            r={RADIUS}
-            stroke={colors.border}
-            strokeWidth={4}
-            fill="none"
-          />
-          <AnimatedCircle
-            cx={SIZE / 2}
-            cy={SIZE / 2}
-            r={RADIUS}
-            stroke={colors.primaryText}
-            strokeWidth={4}
-            fill="none"
-            strokeLinecap="round"
-            strokeDasharray={`${CIRCUMFERENCE} ${CIRCUMFERENCE}`}
-            rotation={-90}
-            origin={`${SIZE / 2}, ${SIZE / 2}`}
-            animatedProps={ringMotion}
-          />
-        </Svg>
+          <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} accessible={false}>
+            <Circle
+              cx={SIZE / 2}
+              cy={SIZE / 2}
+              r={RADIUS}
+              stroke={colors.border}
+              strokeWidth={4}
+              fill="none"
+            />
+            <Circle
+              cx={SIZE / 2}
+              cy={SIZE / 2}
+              r={RADIUS}
+              stroke={colors.primaryText}
+              strokeWidth={4}
+              fill="none"
+              strokeLinecap="round"
+              strokeDasharray={`${CIRCUMFERENCE * (showEstimate ? percent / 100 : 0.72)} ${CIRCUMFERENCE}`}
+              rotation={-90}
+              origin={`${SIZE / 2}, ${SIZE / 2}`}
+            />
+          </Svg>
         </Animated.View>
         <View style={styles.mascot} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Image
@@ -172,10 +178,12 @@ export function CheckinQuestionLoading({
           />
         </View>
       </View>
-      <View style={[styles.percent, { backgroundColor: colors.primaryLight }]}
-        accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Text style={[styles.number, { color: colors.primaryText }]}>{percent}%</Text>
-      </View>
+      {showEstimate && (
+        <View style={[styles.percent, { backgroundColor: colors.primaryLight }]}
+          accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.number, { color: colors.primaryText }]}>{percent}%</Text>
+        </View>
+      )}
       <Text
         accessibilityRole="header"
         accessibilityLiveRegion="polite"
@@ -183,10 +191,10 @@ export function CheckinQuestionLoading({
       >
         {title}
       </Text>
-      <Text style={[styles.estimate, { color: colors.textSecondary }]}>
-        {t('checkinQuestionLoadingEstimate')}
-        {elapsed >= 12000 ? `\n${t('checkinQuestionLoadingLonger')}` : ''}
-      </Text>
+      {(showEstimate || longWait) && <Text style={[styles.detail, { color: colors.textSecondary }]}>
+        {[showEstimate && t('checkinQuestionLoadingEstimate'), longWait && t('checkinQuestionLoadingLonger')]
+          .filter(Boolean).join('\n')}
+      </Text>}
     </View>
   );
 }
@@ -208,13 +216,8 @@ const styles = StyleSheet.create({
   },
   mascot: { position: 'absolute', top: 20, alignSelf: 'center' },
   image: { width: 124, height: 124 },
-  percent: {
-    alignSelf: 'center',
-    borderRadius: 24,
-    paddingVertical: 4,
-    paddingHorizontal: 14,
-  },
+  percent: { borderRadius: 24, paddingVertical: 4, paddingHorizontal: 14 },
   number: { fontSize: 22, lineHeight: 30, fontWeight: '700', fontVariant: ['tabular-nums'] },
   title: { width: '100%', fontSize: 22, lineHeight: 30, fontWeight: '700', textAlign: 'center' },
-  estimate: { width: '100%', fontSize: 15, lineHeight: 23, textAlign: 'center' },
+  detail: { width: '100%', fontSize: 15, lineHeight: 23, textAlign: 'center' },
 });

@@ -9,7 +9,7 @@ export function subscribeHealthAction(listener: () => void) {
 export function notifyHealthAction(path: string, method: string) {
   if (
     method !== "POST" ||
-    !/^\/api\/mobile\/(?:checkin\/(?:start|followup|triage)|logs(?:\/|$)|gifts?\/.*open|gift\/open|med-doses\/[^/]+\/(?:answer|checkin))/.test(
+    !/^\/api\/mobile\/(?:checkin\/(?:start|followup|triage|reset-today)|logs(?:\/|$)|gifts?\/.*open|gift\/open|med-doses\/[^/]+\/(?:answer|checkin))/.test(
       path,
     )
   )

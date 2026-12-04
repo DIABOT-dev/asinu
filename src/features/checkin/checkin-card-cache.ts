@@ -25,10 +25,11 @@ export function cacheCheckinCardSession(
   return true;
 }
 
-export function invalidateCheckinCard(account: string | number | undefined) {
+export function invalidateCheckinCard(account: string | number | undefined, session?: CheckinSession | null) {
   const key = keyOf(account);
   revisions.set(key, checkinCardRevision(account) + 1);
-  if (cached?.account === key) cached = undefined;
+  if (session !== undefined) cached = { account: key, session };
+  else if (cached?.account === key) cached = undefined;
   for (const listener of listeners) {
     try {
       listener(key);

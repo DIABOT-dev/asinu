@@ -49,6 +49,20 @@ const checkinApi = health.exports.checkinApi;
 checkinApi.getToday();
 expectCall(health.calls, { path: '/api/mobile/checkin/today' });
 
+checkinApi.resetToday(123, 'current-interview-phase');
+expectCall(health.calls, {
+  path: '/api/mobile/checkin/reset-today',
+  method: 'POST',
+  body: { checkin_id: 123, phase_id: 'current-interview-phase' },
+});
+
+checkinApi.resetToday(null);
+expectCall(health.calls, {
+  path: '/api/mobile/checkin/reset-today',
+  method: 'POST',
+  body: { checkin_id: null },
+});
+
 checkinApi.start('fine');
 expectCall(health.calls, {
   path: '/api/mobile/checkin/start',

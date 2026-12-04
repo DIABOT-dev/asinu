@@ -182,20 +182,21 @@ test('a deliberate user drag cancels automatic correction and its pending frames
     h.cleanup();
   }
 });
-test('loading, retry and a new question each get a fresh layout reset', () => {
+test('sending preserves the current scroll position and the next question resets it', () => {
   const h = harness();
   try {
-    for (const [question, loading] of [
-      ['q1', false],
-      ['q1', true],
-      ['q2', false],
-      ['q2', true],
-    ]) {
-      h.render(question, true, loading);
-      h.layoutFrame();
-      h.layoutFrame();
-    }
-    assert.equal(h.scrolls.length, 8);
+    h.render('q1');
+    h.layoutFrame();
+    h.layoutFrame();
+    const waiting = h.render('q1', true, true);
+    waiting.onContentSizeChange();
+    h.keyboardHidden();
+    assert.equal(h.frames.size, 0);
+    assert.equal(h.scrolls.length, 2);
+    h.render('q2');
+    h.layoutFrame();
+    h.layoutFrame();
+    assert.equal(h.scrolls.length, 4);
     assert.ok(h.scrolls.every((s) => s.y === 0));
   } finally {
     h.cleanup();

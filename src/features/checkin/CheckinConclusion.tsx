@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "../../components/ScaledText";
@@ -38,6 +38,8 @@ export function CheckinConclusion({
   practice?: boolean;
 }) {
   const { t } = useTranslation("home");
+  const [expanded, setExpanded] = useState(false);
+  const showFullResult = expanded || practice;
   if (result.severity === "emergency") {
     return null;
   }
@@ -45,6 +47,15 @@ export function CheckinConclusion({
     ? parseCheckinNarrative(result.narrative)
     : null;
   const structured = hasStructuredCheckinConclusion(result) ? result : null;
+  const preview = (narrative?.find((part) => part.type === "paragraph") || narrative?.[0])?.text ||
+    [structured?.personalMessage, structured?.explanation].filter(Boolean).join(" ");
+  const warnings = Array.isArray(result.seeDoctorWhen)
+    ? result.seeDoctorWhen.filter(
+        (warning) => typeof warning === "string" && warning.trim() &&
+          !narrative?.some((part) => part.text === warning.trim()),
+      )
+    : [];
+  const adviceIndex = narrative?.findIndex((item) => item.type === "bullet") ?? -1;
   const section = (title: string, content: string | string[]) => (
     <View style={styles.section}>
       <Text
@@ -80,7 +91,15 @@ export function CheckinConclusion({
   const linkAt = result.disclaimer.indexOf(linkText);
   return (
     <View style={styles.content} testID="checkin-structured-conclusion">
-      {narrative ? (
+      {!showFullResult ? (
+        <Text
+          testID="checkin-conclusion-preview"
+          numberOfLines={3}
+          style={[styles.body, { color: resultPalette.body }]}
+        >
+          {preview}
+        </Text>
+      ) : narrative ? (
         <View style={styles.narrative} testID="checkin-narrative-conclusion">
           {narrative.map((part, index) => {
             const content =
@@ -121,9 +140,6 @@ export function CheckinConclusion({
                   {part.text}
                 </Text>
               );
-            const adviceIndex = narrative.findIndex(
-              (item) => item.type === "bullet"
-            );
             const step =
               index === 0
                 ? "checkin.result_symptoms"
@@ -145,9 +161,24 @@ export function CheckinConclusion({
             {section(t("checkinConclusionMessage"), structured.personalMessage)}
             {section(t("checkinConclusionExplanation"), structured.explanation)}
             {section(t("checkinConclusionTodo"), structured.todo)}
-            {section(t("checkinConclusionWarning"), structured.seeDoctorWhen)}
           </>
         )
+      )}
+      {showFullResult && warnings.length > 0
+        ? section(t("checkinConclusionWarning"), warnings)
+        : null}
+      {!practice && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          testID="checkin-conclusion-expand"
+          onPress={() => setExpanded((value) => !value)}
+          style={({ pressed }) => [styles.expand, pressed && styles.pressed]}
+        >
+          <Text style={styles.expandText}>
+            {t(expanded ? "checkinConclusionCollapse" : "viewAll")}
+          </Text>
+        </Pressable>
       )}
       <View
         style={[
@@ -233,6 +264,9 @@ const styles = StyleSheet.create({
   disclaimer: { padding: 14, borderRadius: 14 },
   disclaimerText: { fontSize: 15, lineHeight: 23 },
   link: { textDecorationLine: "underline" },
+  expand: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
+  expandText: { color: resultPalette.action, fontSize: 16, lineHeight: 22, fontWeight: "700" },
+  pressed: { opacity: 0.7 },
   followup: { borderTopWidth: 1, paddingTop: 16, gap: 8 },
   button: {
     minHeight: 56,

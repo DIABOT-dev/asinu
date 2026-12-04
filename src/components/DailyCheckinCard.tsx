@@ -88,7 +88,7 @@ export const DailyCheckinCard = React.memo(function DailyCheckinCard() {
   const [session, setSession] = useState<CheckinSession | null | undefined>(() => readCheckinCardCache(accountId));
   const [hasDraft, setHasDraft] = useState(false);
   useEffect(() => subscribeCheckinCardInvalidation(accountId, () => {
-    setSession(undefined);
+    setSession(readCheckinCardCache(accountId));
     setHasDraft(false);
   }), [accountId]);
 

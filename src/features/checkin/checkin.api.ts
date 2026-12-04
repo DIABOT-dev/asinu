@@ -44,6 +44,7 @@ export interface TriageOptionGroup {
   label: string;
   icon: string;        // backend trả emoji, FE map sang vector icon nếu cần
   items: string[];
+  regionLabel?: string;
 }
 
 export interface TriageResult {
@@ -205,6 +206,10 @@ export const checkinApi = {
   }),
   getToday: () =>
     apiClient<{ ok: boolean; session: CheckinSession | null }>('/api/mobile/checkin/today'),
+  resetToday: (checkinId: number | null, phaseId?: string) =>
+    apiClient<{ ok: boolean; reset: boolean }>('/api/mobile/checkin/reset-today', {
+      method: 'POST', body: { checkin_id: checkinId, ...(phaseId ? { phase_id: phaseId } : {}) },
+    }),
 
   start: (
     status: CheckinStatus,

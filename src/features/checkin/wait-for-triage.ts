@@ -1,4 +1,4 @@
-export type CheckinQuestionStage = 'generating_questions' | 'reviewing_questions';
+export type CheckinQuestionStage = 'generating_questions' | 'reviewing_questions' | 'generating_conclusion';
 
 type Processing = { ok: true; processing: true; stage?: CheckinQuestionStage };
 
@@ -35,7 +35,9 @@ export async function waitForTriage<T>(
       if (!('processing' in (result as Processing)) || (result as Processing).processing !== true)
         return result as T;
       const { stage } = result as Processing;
-      if (stage === 'generating_questions' || stage === 'reviewing_questions') onStage?.(stage);
+      if (stage === 'generating_questions' || stage === 'reviewing_questions' || stage === 'generating_conclusion') {
+        onStage?.(stage);
+      }
     } catch (error: any) {
       checkAborted(signal);
       // A proxy/client time limit does not mean the AI operation has failed.

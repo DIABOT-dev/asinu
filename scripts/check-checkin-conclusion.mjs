@@ -88,6 +88,9 @@ test('recorded symptoms exclude timing and negative warning-sign choices from th
   ];
   assert.equal(helper.recordedCheckinSymptoms({ session: null, answers }), 'Đầy hơi, Khó tiêu');
   assert.equal(helper.recordedCheckinSymptoms({ session: { triage_messages: answers } }), 'Đầy hơi, Khó tiêu');
+  assert.equal(helper.recordedCheckinSymptoms({
+    session: null, answers: answers.map((entry) => ({ ...entry, step: `compact_${entry.step}` })),
+  }), 'Đầy hơi, Khó tiêu');
   assert.equal(helper.recordedCheckinSymptoms({ session: null, answers: answers.map(({ step, ...rest }) => rest) }), 'Đầy hơi, Khó tiêu');
 });
 test('authoritative symptoms take precedence over stale client answers and preserve inability symptoms', () => {
@@ -181,11 +184,12 @@ for (const lang of ['vi', 'en']) {
     aiNotice: localizedAiNotice,
     closeMessage: 'FOLLOW UP AFTER 3 HOURS',
   };
+  let expandedResult = false;
   const { CheckinConclusion } = evaluate(
     'src/features/checkin/CheckinConclusion.tsx',
     {
       './checkin-conclusion': helper,
-      react: {},
+      react: { useState: () => [expandedResult, update => { expandedResult = update(expandedResult); }] },
       'react-native': {
         View: 'View',
         Pressable: 'Button',
@@ -215,8 +219,16 @@ for (const lang of ['vi', 'en']) {
       },
     },
   );
+  const renderExpanded = (props) => {
+    expandedResult = true;
+    try { return CheckinConclusion(props); }
+    finally { expandedResult = false; }
+  };
+  const expertButton = (tree) => nodes(tree).find(
+    (node) => node.type === 'Button' && text(node) === home.doctorConsultationHeaderTitle
+  );
   test(`${lang}: structured result shows six blocks in order without duplicating legacy content`, () => {
-    const tree = CheckinConclusion({
+    const tree = renderExpanded({
       result,
       onConnectExpert() {},
       expertAvailable: true,
@@ -272,14 +284,14 @@ for (const lang of ['vi', 'en']) {
     assert.ok(helper.hasStructuredCheckinConclusion(result));
   });
   test(`${lang}: a free narrative uses paragraphs and bullets without the old fixed section titles`, () => {
-    const value = { ...result, conclusionFormat: 'narrative', narrative: 'A caring personal paragraph.\n\n- First useful action.\n- Second useful action.\n  A wrapped continuation.\n\nA final personal paragraph.',
+    const value = { ...result, seeDoctorWhen: undefined, conclusionFormat: 'narrative', narrative: 'A caring personal paragraph.\n\n- First useful action.\n- Second useful action.\n  A wrapped continuation.\n\nA final personal paragraph.',
       speechText: `A caring personal paragraph. ${result.closeMessage} ${result.aiNotice}` };
     assert.ok(helper.hasNarrativeCheckinConclusion(value));
     assert.ok(helper.hasDisplayCheckinConclusion(value));
     const parts = helper.parseCheckinNarrative(value.narrative);
     assert.deepEqual(parts.map(p => p.type), ['paragraph', 'bullet', 'bullet', 'paragraph']);
     assert.equal(parts[2].text, 'Second useful action. A wrapped continuation.');
-    const tree = CheckinConclusion({ result: value, onConnectExpert() {}, expertAvailable: true });
+    const tree = renderExpanded({ result: value, onConnectExpert() {}, expertAvailable: true });
     const rendered = text(tree);
     for (const part of parts) assert.ok(rendered.includes(part.text));
     for (const key of ['checkinConclusionMessage','checkinConclusionExplanation','checkinConclusionTodo','checkinConclusionWarning','checkinConclusionFollowup']) assert.ok(!rendered.includes(home[key]));
@@ -289,6 +301,36 @@ for (const lang of ['vi', 'en']) {
     for (const part of parts) assert.ok(helper.checkinConclusionSpeech(value).includes(part.text));
     assert.notEqual(helper.checkinConclusionSpeech(value), value.speechText, 'Old abbreviated transcripts cannot drop visible advice');
     assert.ok(!helper.hasNarrativeCheckinConclusion({ ...value, severity: 'emergency' }));
+  });
+  test(`${lang}: preview folds the details and when to seek care into the same expandable section`, () => {
+    const narrative = 'Opening explanation.\n\nSecond paragraph with further details.\n\n- A practical suggestion.\n- WARNING ONE';
+    for (const value of [result, { ...result, conclusionFormat: 'narrative', narrative }]) {
+      const props = { result: value, onConnectExpert() {}, expertAvailable: false };
+      const preview = tree => nodes(tree).find(node => node.props?.testID === 'checkin-conclusion-preview');
+      const toggle = tree => nodes(tree).find(node => node.props?.testID === 'checkin-conclusion-expand');
+      let tree = CheckinConclusion(props);
+      assert.equal(preview(tree).props.numberOfLines, 3);
+      assert.ok(!text(tree).includes('WARNING ONE'));
+      assert.ok(!text(tree).includes(home.checkinConclusionWarning));
+      const hiddenDetail = value.conclusionFormat === 'narrative' ? 'Second paragraph with further details.' : 'ACTIVITY ONE';
+      assert.ok(!text(tree).includes(hiddenDetail));
+      assert.equal(text(toggle(tree)), home.viewAll);
+      assert.equal(toggle(tree).props.accessibilityState.expanded, false);
+      toggle(tree).props.onPress();
+      tree = CheckinConclusion(props);
+      assert.ok(!preview(tree));
+      assert.ok(text(tree).includes(hiddenDetail));
+      assert.equal(text(tree).split('WARNING ONE').length - 1, 1);
+      assert.ok(text(tree).includes('WARNING TWO'));
+      assert.ok(text(tree).includes(home.checkinConclusionWarning));
+      assert.equal(text(toggle(tree)), home.checkinConclusionCollapse);
+      assert.equal(toggle(tree).props.accessibilityState.expanded, true);
+      toggle(tree).props.onPress();
+      const collapsed = CheckinConclusion(props);
+      assert.ok(preview(collapsed));
+      assert.ok(!text(collapsed).includes(home.checkinConclusionWarning));
+      assert.ok(!text(collapsed).includes('WARNING TWO'));
+    }
   });
   test(`${lang}: a long narrative reads every paragraph and advice item with the notice at the end`, () => {
     const value = { ...result, conclusionFormat: 'narrative', narrative: 'A warm first paragraph.\n\n- Please see a health expert if symptoms worsen.\n\n' + Array.from({ length: 150 }, (_, index) => `Some additional explanation ${index}.`).join(' ') };
@@ -312,7 +354,7 @@ for (const lang of ['vi', 'en']) {
       seeDoctorWhen: ['V3 WARNING ONE', 'V3 WARNING TWO', 'V3 WARNING THREE', 'V3 WARNING FOUR'],
     };
     assert.ok(helper.hasStructuredCheckinConclusion(v3));
-    const tree = CheckinConclusion({ result: v3, onConnectExpert() {}, expertAvailable: true });
+    const tree = renderExpanded({ result: v3, onConnectExpert() {}, expertAvailable: true });
     const rendered = text(tree);
     for (const value of [v3.personalMessage, v3.explanation, ...v3.todo, ...v3.seeDoctorWhen]) {
       assert.ok(rendered.includes(value), value);
@@ -332,7 +374,7 @@ for (const lang of ['vi', 'en']) {
     const disclaimer = nodes(tree).find(
       (node) => node.props?.testID === 'checkin-conclusion-disclaimer',
     );
-    const button = nodes(tree).find((node) => node.type === 'Button');
+    const button = expertButton(tree);
     const disclaimerNodes = new Set(nodes(disclaimer));
     const buttonNodes = new Set(nodes(button));
     const disclaimerBackground = flattenStyle(
@@ -373,17 +415,12 @@ for (const lang of ['vi', 'en']) {
     assert.ok(link);
     link.props.onPress();
     assert.equal(opened, 1);
-    assert.equal(nodes(tree).filter((n) => n.type === 'Button').length, 1);
-    assert.equal(
-      nodes(
-        CheckinConclusion({
-          result: { ...result, needsDoctor: false },
-          onConnectExpert: () => opened++,
-          expertAvailable: true,
-        }),
-      ).filter((n) => n.type === 'Button').length,
-      1,
-    );
+    assert.ok(expertButton(tree));
+    assert.ok(expertButton(CheckinConclusion({
+      result: { ...result, needsDoctor: false },
+      onConnectExpert: () => opened++,
+      expertAvailable: true,
+    })));
   });
   test(`${lang}: read-only preview and disabled expert feature cannot navigate`, () => {
     for (const options of [
@@ -399,9 +436,8 @@ for (const lang of ['vi', 'en']) {
         (n) => n.props?.accessibilityRole === 'link',
       );
       assert.ok(!link?.props?.onPress);
-      for (const button of nodes(tree).filter((n) => n.type === 'Button')) {
-        assert.equal(button.props.disabled, true);
-      }
+      const button = expertButton(tree);
+      if (button) assert.equal(button.props.disabled, true);
     }
   });
   test(`${lang}: emergencies omit new blocks and disclaimer`, () => {
@@ -690,14 +726,27 @@ for (const lang of ['vi', 'en']) {
     } finally { h.cleanup(); assert.equal(h.timers.size, 0); }
   });
   test(`${lang}: emergency, preview and practice results bypass the audio gate`, () => {
-    for (const variant of [{ triageSummary: { ...result, severity: 'emergency' } }, { readOnly: true }, { practice: true }]) {
+    const summary = lang === 'vi' ? 'Kết quả sàng lọc ghi nhận dấu hiệu cần xử trí ngay.'
+      : 'The check-in detected signs that need immediate attention.';
+    for (const variant of [{ triageSummary: { ...result, severity: 'emergency', summary } }, { readOnly: true }, { practice: true }]) {
       const h = resultHarness();
       try {
-        const tree = h.settle({ ...h.props, ...variant });
+        const session = variant.triageSummary ? { ...h.props.session, current_status: 'fine' } : h.props.session;
+        const tree = h.settle({ ...h.props, ...variant, session });
         assert.ok(!loading(tree)); assert.equal(h.timers.size, 0);
         assertAiNotice(tree, result.aiNotice);
         if (variant.readOnly || variant.practice) assert.equal(h.calls.length, 0);
         if (variant.triageSummary) {
+          const displayed = nodes(tree);
+          const assessment = displayed.find(n => n.props?.testID === 'checkin-legacy-summary');
+          const advice = displayed.find(n => n.props?.testID === 'checkin-result-advice');
+          const symptoms = displayed.find(n => n.props?.testID === 'checkin-result-symptoms');
+          assert.ok(assessment && text(assessment).includes(summary));
+          assert.ok(h.calls[0][1].includes(summary));
+          assert.ok(!text(tree).includes(home.checkinEmergencySubtitle));
+          assert.ok(!text(tree).includes(home.checkinSeeDoctor));
+          assert.ok(displayed.indexOf(assessment) < displayed.indexOf(advice));
+          assert.ok(displayed.indexOf(advice) < displayed.indexOf(symptoms));
           assert.ok(!nodes(tree).some(n => n.type === 'Pressable' && nodes(n).some(child => child.type === 'Text' && child.props.children === home.checkinCallEmergency)));
           assert.ok(text(tree).includes(home.checkinEmergencyAdvice), 'Emergency advice remains visible without a call CTA');
           const consult = nodes(tree).find(n => n.type === 'Button' && text(n) === home.doctorConsultationHeaderTitle);
