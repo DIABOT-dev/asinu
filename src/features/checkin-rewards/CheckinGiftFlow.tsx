@@ -5,7 +5,7 @@ import { useGuardedRouter } from '../../hooks/useGuardedRouter';
 import { NoInternetModal } from '../../components/NoInternetModal';
 import { useAuthStore } from '../auth/auth.store';
 import { CheckinGiftModal, type CheckinGiftReceipt } from './CheckinGiftModal';
-import { checkinGiftsApi, type CheckinGift } from './checkin-gifts.api';
+import { checkinGiftsApi, type CheckinGift, type GiftToday } from './checkin-gifts.api';
 import { giftPrizeImage } from './gift-prize-assets';
 import { canReplayCheckinGift, loadCheckinGiftDay, previewCheckinGift } from './checkin-gift-replay';
 
@@ -37,7 +37,8 @@ function AccountGiftFlow({
   const { t, i18n } = useTranslation('home');
   const router = useGuardedRouter();
   const replayOpening = reviewExisting && canReplayCheckinGift(account);
-  const [gift, setGift] = useState<CheckinGift | null>(null);
+  const [day, setDay] = useState<GiftToday | null>(null);
+  const gift = day?.gift;
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [retry, setRetry] = useState(0);
   const [focused, setFocused] = useState(true);
@@ -78,7 +79,7 @@ function AccountGiftFlow({
           (unavailableRef.current || closeRef.current)();
           return;
         }
-        setGift(result.gift);
+        setDay(result);
         setState('ready');
       })
       .catch(() => {
@@ -136,6 +137,7 @@ function AccountGiftFlow({
     <ReadyGift
       key={`${gift.id}:${i18n.language}`}
       gift={gift}
+      activeDraw={day?.activeDraw}
       account={account}
       replayOpening={replayOpening}
       display={display}
@@ -168,6 +170,7 @@ function ReadyGift({
   ...props
 }: {
   gift: CheckinGift;
+  activeDraw?: GiftToday['activeDraw'];
   account: string;
   replayOpening: boolean;
   display: (value: CheckinGift) => CheckinGiftReceipt;

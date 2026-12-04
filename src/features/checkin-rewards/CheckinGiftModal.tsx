@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QueuedModal } from '../../components/QueuedModal';
 import { ScaledText as Text } from '../../components/ScaledText';
 import { useThemeColors } from '../../hooks/useThemeColors';
+import type { GiftToday } from './checkin-gifts.api';
 
 const giftImage = require('../../../assets/images/rewards/checkin-gift.png');
 const phonePrizeImage = require('../../../assets/iphone-18-pro-01_5-1.webp');
@@ -66,6 +67,7 @@ type Props = {
   notice?: string;
   onRules?: (period: string) => void;
   preview?: boolean;
+  activeDraw?: GiftToday['activeDraw'];
 };
 
 const otherRewardCatalog = [
@@ -90,6 +92,7 @@ export function CheckinGiftModal({
   notice,
   onRules,
   preview,
+  activeDraw,
 }: Props) {
   const { t } = useTranslation('home');
   const { colors, isDark } = useThemeColors();
@@ -99,6 +102,7 @@ export function CheckinGiftModal({
   const [phase, setPhase] = useState<'choosing' | 'opening' | 'reward' | 'complete'>(initialReceipt ? 'complete' : 'choosing');
   const busy = phase === 'opening';
   const othersOpened = phase === 'complete';
+  const draw = !demo && !preview && !readOnly ? activeDraw : null;
   const [receipt, setReceipt] = useState<CheckinGiftReceipt | null>(initialReceipt);
   const [error, setError] = useState(false);
   const [presented, setPresented] = useState(false);
@@ -497,6 +501,7 @@ export function CheckinGiftModal({
   // The other slots reveal the existing preview catalogue, never another award.
   const otherRewardsToShow = receipt
     ? otherRewardCatalog.filter(item => {
+        if (item.key === 'phone' && !demo && !preview && !readOnly) return false;
         if (receipt.kind === 'ticket' && item.key === 'ticket') return false;
         if (receipt.kind === 'coupon' && item.key === 'coupon') return false;
         if (receipt.kind === 'proverb' && item.key === 'proverb') return false;
@@ -577,6 +582,23 @@ export function CheckinGiftModal({
         contentContainerStyle={styles.content}
         bounces={false}
       >
+        {draw && (phase === 'choosing' || busy) && (
+          <View
+            testID="gift-draw-promotion"
+            style={[styles.drawPromotion, { backgroundColor: isDark ? colors.surfaceMuted : '#eaf9f3' }]}
+          >
+            <Text accessibilityRole="header" style={[styles.drawTitle, { color: ink }]}>
+              {t('checkinGift.drawOpenTitle', { prize: draw.prize })}
+            </Text>
+            <Text style={[styles.drawHint, { color: subInk }]}>{t('checkinGift.drawOpenHint')}</Text>
+            {onRules && (
+              <Pressable accessibilityRole="button" disabled={busy}
+                onPress={() => onRules(draw.periodId)} style={styles.rulesButton}>
+                <Text style={[styles.rulesText, { color: primaryBrand }]}>{t('checkinGift.rules')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
         {notice && (
           <Text style={[styles.notice, { color: colors.warning, backgroundColor: colors.surfaceMuted }]}>
             {notice}
@@ -841,6 +863,9 @@ const styles = StyleSheet.create({
   subtitleSpace: { minHeight: 32 },
   openedSubtitle: { minHeight: 0 },
   previewLabel: { fontSize: 12, lineHeight: 18, textAlign: 'center', marginBottom: 6 },
+  drawPromotion: { borderRadius: 14, padding: 12, marginBottom: 12, gap: 4, alignItems: 'center' },
+  drawTitle: { fontSize: 18, lineHeight: 25, fontWeight: '800', textAlign: 'center' },
+  drawHint: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
   notice: {
     fontSize: 16,
     lineHeight: 24,

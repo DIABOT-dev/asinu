@@ -22,6 +22,7 @@ export type CheckinGift = {
 export type GiftToday = {
   enabled: boolean;
   gift: CheckinGift | null;
+  activeDraw?: { periodId: string; prize: string } | null;
   streak: number;
   offerOnAppOpen?: boolean;
   checkinStatus?: string | null;

@@ -573,9 +573,9 @@ await test('each selected gift returns to its original cell in the same six-slot
     const chosen = grid.props.children[box];
     assert.equal(chosen.props.testID, `gift-received-${box}`);
     assert.ok(chosen.props.accessibilityLabel.startsWith('Đã nhận: Chúc bạn bình yên.'));
-    assert.equal(nodes(grid).filter(node => /^gift-other-\d+$/.test(node.props.testID || '')).length, 5);
+    assert.equal(nodes(grid).filter(node => /^gift-other-\d+$/.test(node.props.testID || '')).length, 4);
     assert.equal(nodes(chosen).filter(node => node.type === 'Text' && node.props.children === 'Đã nhận').length, 1);
-    assert.equal(nodes(grid).filter(node => node.type === 'Image' && node.props.source === 180018).length, 1);
+    assert.equal(nodes(grid).filter(node => node.type === 'Image' && node.props.source === 180018).length, 0);
     assert.ok(!nodes(tree).some(node => node.props.testID === 'gift-fortune'), 'The grid does not repeat the full wish below the boxes');
     assert.deepEqual(h.calls.opens, [], 'Review never claims another gift');
   }
@@ -601,7 +601,7 @@ await test('completed wish and proverb grids omit the repeated fortune underneat
     assert.ok(!nodes(tree).some(node => node.type === 'Text' && node.props.children === title));
     const grid = nodes(tree).find(node => node.props.testID === 'gift-result-grid');
     assert.equal(grid.props.children.length, 6);
-    assert.equal(nodes(grid).filter(node => /^gift-other-\d+$/.test(node.props.testID || '')).length, 5);
+    assert.equal(nodes(grid).filter(node => /^gift-other-\d+$/.test(node.props.testID || '')).length, 4);
     assert.ok(nodes(tree).some(node => node.type === 'Text' && node.props.children === 'Đóng'));
     assert.deepEqual(h.calls.opens, []);
   }
@@ -1273,7 +1273,7 @@ await test('ticket prize details still require a server ticket and never mean th
   const ticket = productionFlowHarness({open:({receipt})=>({gift:{...receipt,extra:'ticket',ticket:{number:'A1049',periodId:'7',prize:'iPhone 18',drawAt:'2026-10-31T10:00:00Z'}}})});
   const receipt = await (await ticket.settle()).props.onOpen(0);
   assert.equal(receipt.prizeImage,180018);
-  assert.match(receipt.description,/cơ hội trúng iPhone 18/);
+  assert.match(receipt.description,/phiếu A1049 dự thưởng iPhone 18/);
   const normal=modalHarness({props:{demo:false,initialReceipt:{id:'fortune',title:'Lời chúc'}}});
   const normalTree = await normal.settle();
   assert.ok(!nodes(normalTree).some(node=>node.props.testID==='gift-prize-details'));
@@ -1283,5 +1283,23 @@ await test('ticket prize details still require a server ticket and never mean th
   const shownTree = await shown.settle();
   const details = nodes(shownTree).find(node => node.props.testID === 'gift-prize-details');
   assert.ok(nodes(details).some(node=>node.type==='Image'&&node.props.source===180018));
+});
+await test('the gift chooser promotes the server’s open draw and links to its rules', async () => {
+  const activeDraw = { periodId: '12', prize: 'iPhone 18 Pro Max' };
+  const flow = productionFlowHarness({ today: ({ gift }) => ({ enabled: true, gift, activeDraw }) });
+  const rules = [];
+  const modal = modalHarness({
+    props: { demo: false, activeDraw: (await flow.settle()).props.activeDraw, onRules: id => rules.push(id) },
+  });
+  const choosing = await modal.settle();
+  const promotion = nodes(choosing).find(node => node.props.testID === 'gift-draw-promotion');
+  assert.ok(nodes(promotion).some(node => node.props.children === 'Cuộc săn iPhone 18 Pro Max đã bắt đầu!'));
+  assert.ok(nodes(promotion).some(node => node.props.children?.includes?.('phiếu dự thưởng')));
+  nodes(promotion).find(node => node.type === 'Button').props.onPress();
+  assert.deepEqual(rules, ['12']);
+  for (const props of [{ demo: false, activeDraw: null }, { demo: true, activeDraw }]) {
+    const tree = await modalHarness({ props }).settle();
+    assert.ok(!nodes(tree).some(node => node.props.testID === 'gift-draw-promotion'));
+  }
 });
 console.log(`Check-in gifts: ${count} runtime regressions passed.`);
