@@ -377,7 +377,18 @@ for (const severity of ['high', 'emergency']) await test(`${severity}: finishing
   try {
     await h.settle(); h.phase('finished'); const result = await h.settle();
     assert.equal(result.gift, undefined); assert.ok(!h.calls.includes('stop result'));
-    assert.ok(nodes(result.tree).some(node => node.type === 'Text' && node.props.children === h.t(severity === 'high' ? 'checkinHighSubtitle' : 'checkinEmergencySubtitle')));
+    const displayed = nodes(result.tree);
+    if (severity === 'emergency') {
+      const summary = displayed.find(node => node.props.testID === 'checkin-legacy-summary');
+      const advice = displayed.find(node => node.props.testID === 'checkin-result-advice');
+      const symptoms = displayed.find(node => node.props.testID === 'checkin-result-symptoms');
+      assert.ok(summary && advice && symptoms);
+      assert.ok(nodes(summary).some(node => node.type === 'Text' && node.props.children === 'Recorded symptoms'));
+      assert.ok(nodes(advice).some(node => node.type === 'Text' && String(node.props.children).includes('115')));
+      assert.ok(displayed.indexOf(advice) < displayed.indexOf(symptoms));
+    } else {
+      assert.ok(displayed.some(node => node.type === 'Text' && node.props.children === h.t('checkinHighSubtitle')));
+    }
   } finally { h.cleanup(); }
 });
 
