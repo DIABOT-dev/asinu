@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Image, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, AppState, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useIsFocused } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import Svg, { Circle } from 'react-native-svg';
@@ -10,14 +11,15 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { ScaledText as Text } from '../../components/ScaledText';
+import type { CheckinQuestionStage } from './wait-for-triage';
 // The interview keeps its light mint surface in both app themes.
 import { lightColors as colors } from '../../styles/theme';
 
-const MASCOT = require('../../../assets/asinu_chat_sticker.png');
+const RUN_CYCLE = require('../../../assets/images/checkin/asinu-run-cycle.webp');
+const RUN_STILL = require('../../../assets/images/checkin/asinu-running.webp');
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const SIZE = 164;
 const RADIUS = 70;
@@ -33,9 +35,11 @@ export function estimatedQuestionProgress(elapsedMs: number) {
 export function CheckinQuestionLoading({
   first = false,
   active = true,
+  stage,
 }: {
   first?: boolean;
   active?: boolean;
+  stage?: CheckinQuestionStage;
 }) {
   const { t } = useTranslation('home');
   const focused = useIsFocused();
@@ -43,12 +47,14 @@ export function CheckinQuestionLoading({
   const [reducedMotion, setReducedMotion] = useState(true);
   const [elapsed, setElapsed] = useState(0);
   const elapsedRef = useRef(0);
-  const lift = useSharedValue(0);
   const spin = useSharedValue(0);
   const ring = useSharedValue(12);
   const playing = active && foreground && focused;
   const percent = estimatedQuestionProgress(elapsed);
-  const title = t(first ? 'checkinQuestionPreparingFirst' : 'checkinQuestionReviewingAnswer');
+  const animateMascot = playing && !reducedMotion;
+  const title = t(stage === 'generating_questions' ? 'checkinQuestionGenerating'
+    : stage === 'reviewing_questions' ? 'checkinQuestionReviewingQuestions'
+      : first ? 'checkinQuestionPreparingFirst' : 'checkinQuestionReviewingAnswer');
 
   useEffect(() => {
     if (!active) {
@@ -92,23 +98,13 @@ export function CheckinQuestionLoading({
   }, [playing]);
 
   useEffect(() => {
-    if (playing && !reducedMotion) {
-      const easing = Easing.inOut(Easing.quad);
-      lift.value = withRepeat(
-        withSequence(
-          withTiming(-4, { duration: 900, easing }),
-          withTiming(0, { duration: 900, easing }),
-        ),
-        -1,
-        false,
-      );
+    if (animateMascot) {
       spin.value = withRepeat(withTiming(360, { duration: 2600, easing: Easing.linear }), -1, false);
     } else {
-      lift.value = 0;
       spin.value = 0;
     }
-    return () => { cancelAnimation(lift); cancelAnimation(spin); };
-  }, [lift, spin, playing, reducedMotion]);
+    return () => cancelAnimation(spin);
+  }, [spin, animateMascot]);
 
   useEffect(() => {
     ring.value =
@@ -118,7 +114,6 @@ export function CheckinQuestionLoading({
     return () => cancelAnimation(ring);
   }, [ring, percent, playing, reducedMotion]);
 
-  const mascotMotion = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }] }));
   const ringRotation = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }));
   const ringMotion = useAnimatedProps(() => ({
     strokeDashoffset: CIRCUMFERENCE * (1 - ring.value / 100),
@@ -164,12 +159,22 @@ export function CheckinQuestionLoading({
           />
         </Svg>
         </Animated.View>
-        <Animated.View style={[styles.mascot, mascotMotion]} pointerEvents="none">
-          <Image source={MASCOT} style={styles.image} resizeMode="contain" accessible={false} />
-        </Animated.View>
-        <View style={[styles.percent, { backgroundColor: colors.primaryLight }]}>
-          <Text style={[styles.number, { color: colors.primaryText }]}>{percent}%</Text>
+        <View style={styles.mascot} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Image
+            key={animateMascot ? 'running' : 'still'}
+            testID="checkin-question-runner"
+            source={animateMascot ? RUN_CYCLE : RUN_STILL}
+            style={styles.image}
+            contentFit="contain"
+            autoplay={animateMascot}
+            useAppleWebpCodec={false}
+            accessible={false}
+          />
         </View>
+      </View>
+      <View style={[styles.percent, { backgroundColor: colors.primaryLight }]}
+        accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={[styles.number, { color: colors.primaryText }]}>{percent}%</Text>
       </View>
       <Text
         accessibilityRole="header"
@@ -200,13 +205,10 @@ const styles = StyleSheet.create({
     height: SIZE,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
   },
-  mascot: { position: 'absolute', top: 30, alignSelf: 'center' },
-  image: { width: 98, height: 104 },
+  mascot: { position: 'absolute', top: 20, alignSelf: 'center' },
+  image: { width: 124, height: 124 },
   percent: {
-    position: 'absolute',
-    bottom: -4,
     alignSelf: 'center',
     borderRadius: 24,
     paddingVertical: 4,

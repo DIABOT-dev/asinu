@@ -1,5 +1,7 @@
 {
   "checkinQuestionPreparingFirst": "Asinu is preparing your question",
+  "checkinQuestionGenerating": "Asinu is creating your questions",
+  "checkinQuestionReviewingQuestions": "Asinu is reviewing your questions",
   "checkinQuestionReviewingAnswer": "Asinu is reviewing your answer",
   "checkinQuestionLoadingPercent": "Estimated progress {{percent}}%",
   "checkinQuestionLoadingEstimate": "Estimated progress",

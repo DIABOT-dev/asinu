@@ -26,6 +26,9 @@ function evaluate(file, imports = {}, globals = {}) {
   return module.exports;
 }
 const theme = evaluate("src/styles/theme.ts");
+const statusAppearance = evaluate("src/features/doctor-consultation/consultation-status-appearance.ts", {
+  "../../styles/theme": theme,
+});
 const appFlags = evaluate("src/lib/appEnv.ts", {}, { process: { env: {} } });
 const consultationCall = evaluate("src/features/doctor-consultation/consultation-call.ts");
 const nodes = (tree) =>
@@ -192,6 +195,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       },
       "../../src/features/doctor-consultation/ConsultationCallScreen": { ConsultationCallScreen: "ConsultationCall" },
       "../../src/features/doctor-consultation/ConsultationPhotoViewer": { ConsultationPhotoViewer: "PhotoViewer" },
+      "../../src/features/doctor-consultation/consultation-status-appearance": statusAppearance,
       "../../src/features/doctor-consultation/consultation-call": consultationCall,
       "@expo/vector-icons": { Ionicons: "Icon" },
       "expo-file-system": { File: media.File, Paths: { cache: "file:///cache" } },
@@ -236,7 +240,10 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       },
       "../../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
       "../../src/hooks/useThemeColors": {
-        useThemeColors: () => ({ colors: theme.lightColors, isDark: false }),
+        useThemeColors: () => ({
+          colors: media.isDark ? theme.darkColors : theme.lightColors,
+          isDark: Boolean(media.isDark),
+        }),
       },
       "../../src/hooks/useGuardedRouter": {
         useGuardedRouter: () => ({
@@ -733,6 +740,26 @@ for (const status of [
       h.cleanup();
     }
   });
+
+await test("completed and expired consultation banners match their status in light and dark mode", async () => {
+  for (const isDark of [false, true]) {
+    for (const status of ["completed", "expired"]) {
+      const h = harness("vi", { status, rateable: false }, { isDark });
+      try {
+        const tree = nodes(await h.settle());
+        const appearance = statusAppearance.consultationStatusAppearance(status, isDark);
+        const labels = tree.filter((node) => node.type === "Text" && node.props.children === h.t(`doctorConsultationStatus_${status}`));
+        assert.equal(labels.length, 2);
+        assert.ok(labels.every((node) => Object.assign({}, ...node.props.style).color === appearance.color));
+        assert.ok(tree.some((node) => node.type === "Icon" && node.props.name === appearance.icon && node.props.color === appearance.color));
+        assert.ok(tree.some((node) => node.type === "View" && Array.isArray(node.props.style) &&
+          Object.assign({}, ...node.props.style).backgroundColor === appearance.surface.backgroundColor));
+      } finally {
+        h.cleanup();
+      }
+    }
+  }
+});
 
 await test("completed follow-up stays messageable only within the server-approved window", async () => {
   const h = harness("vi", {

@@ -42,6 +42,7 @@ import { CHECKIN_STATUS_CHOICES, CheckinStatusChoice } from '../../src/features/
 import { CheckinConclusion } from '../../src/features/checkin/CheckinConclusion';
 import { CheckinConclusionLoading } from '../../src/features/checkin/CheckinConclusionLoading';
 import { CheckinQuestionLoading } from '../../src/features/checkin/CheckinQuestionLoading';
+import type { CheckinQuestionStage } from '../../src/features/checkin/wait-for-triage';
 import { useCheckinQuestionViewport } from '../../src/features/checkin/useCheckinQuestionViewport';
 import { hasDisplayCheckinConclusion, checkinConclusionSpeech, recordedCheckinSymptoms } from '../../src/features/checkin/checkin-conclusion';
 import { formatTriageOptionLabel, formatTriageQuestionLabel, getTriageOptionIcon } from '../../src/features/checkin/triage-option-display';
@@ -139,6 +140,7 @@ function CheckinScreen() {
 
   const [screen, setScreen] = useState<Screen>(isResultPreview ? 'done' : 'status');
   const [loading, setLoading] = useState(!isPractice && !isResultPreview);
+  const [questionStage, setQuestionStage] = useState<CheckinQuestionStage>();
   useCheckinPresentationPriority(!isPractice && (loading || screen === 'done'));
   const [session, setSession] = useState<CheckinSession | null>(() =>
     isResultPreview
@@ -434,6 +436,7 @@ function CheckinScreen() {
       setLoading(false);
       return;
     }
+    setQuestionStage(undefined);
     setLoading(true);
     setTriageError(false);
     setTriageConflict(false);
@@ -445,7 +448,10 @@ function CheckinScreen() {
       if (!isPractice) await savePendingAnswers(userId, sess, prevAnswers);
       if (epoch !== requestEpoch.current) return;
       const result = await checkinClient.triage(sess.id, prevAnswers,
-        isPractice ? undefined : checkinPhaseId(sess), request.signal);
+        isPractice ? undefined : checkinPhaseId(sess), request.signal, stage => {
+          if (epoch === requestEpoch.current && triageRequest.current === request && !request.signal.aborted)
+            setQuestionStage(stage);
+        });
       if (epoch !== requestEpoch.current) return;
       if (__DEV__) console.log('[Checkin] triage completed:', {
         isDone: result.isDone, step: result.step,
@@ -749,6 +755,7 @@ function CheckinScreen() {
             styles={styles}
             question={currentQ}
             questionStep={currentStep}
+            questionStage={questionStage}
             options={currentOpts}
             optionsGrouped={currentOptsGrouped}
             questionProgress={questionProgress}
@@ -918,6 +925,7 @@ function TriageScreen({
   styles,
   question,
   questionStep,
+  questionStage,
   options,
   optionsGrouped,
   questionProgress,
@@ -944,6 +952,7 @@ function TriageScreen({
   styles: Styles;
   question: string;
   questionStep?: string;
+  questionStage?: CheckinQuestionStage;
   options: string[];
   optionsGrouped?: TriageOptionGroup[] | null;
   questionProgress?: { current: number; total: number };
@@ -1112,11 +1121,12 @@ function TriageScreen({
   const confirmLabel = practice ? tg('guidance.practiceNext') : activeMeasurements.length ? t('checkinConfirmMeasurement') : selected.size > 0 && multiSelect && !groupedAlternatives
     ? `${t('checkinLocationContinue')} (${selected.size})`
     : t('checkinLocationContinue');
+  const showQuestionHeader = !loading && Boolean(question.trim());
 
   return (
     <View style={styles.section}>
       {/* Slim progress bar & step counter */}
-      <View style={styles.triageProgressRow}>
+      {showQuestionHeader && <View style={styles.triageProgressRow}>
         {progressTotal ? <View style={styles.triageProgressTrack}>
           <Animated.View
             entering={FadeIn.duration(300)}
@@ -1128,9 +1138,9 @@ function TriageScreen({
             ? t('checkinTopicProgress', { current: progressCurrent, total: progressTotal })
             : `${progressCurrent}/${progressTotal}` : t('checkinQuestionNumber', { count: progressCurrent })}
         </Text>
-      </View>
+      </View>}
 
-      {questionGroup && <Text allowFontScaling style={styles.groupHeaderText}>
+      {showQuestionHeader && questionGroup && <Text allowFontScaling style={styles.groupHeaderText}>
         {questionGroup.kind === 'topic' ? questionGroup.label : t('checkinQuestionRegion', { region: questionGroup.label, current: questionGroup.index, total: questionGroup.total })}
       </Text>}
 
@@ -1158,7 +1168,7 @@ function TriageScreen({
       )}
 
       {loading ? (
-        <CheckinQuestionLoading key={`question-${answers.length}`} first={answers.length === 0} active={!readOnly} />
+        <CheckinQuestionLoading key={`question-${answers.length}`} first={answers.length === 0} active={!readOnly} stage={questionStage} />
       ) : (
         <>
           {/* Companion Mascot sticker + Speech bubble */}
@@ -1191,10 +1201,10 @@ function TriageScreen({
             <Animated.View entering={FadeInDown.delay(120).duration(400)} style={styles.triageOptionsList}>
               {visibleOptionGroups?.map((group, groupIndex) => (
                 <View key={group.key} testID={`checkin-answer-group-${group.key}`} style={{ marginBottom: spacing.sm }}>
-                  <View style={styles.groupHeaderRow}>
+                  {!!group.label && <View style={styles.groupHeaderRow}>
                     <Text style={styles.groupHeaderText}>{group.label}</Text>
                     <View style={styles.groupHeaderLine} />
-                  </View>
+                  </View>}
                   {group.items.map((opt, optionIndex) => {
                     const isSelected = selected.has(opt) || (opt === freeTextOption && otherActive);
                     const radio = groupedAlternatives || singleChoiceGroup(group.items);

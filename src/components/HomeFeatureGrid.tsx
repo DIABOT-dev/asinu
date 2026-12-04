@@ -33,7 +33,7 @@ const actions = [
   {
     id: 'expert',
     route: '/doctor-consultation',
-    image: require('../../assets/images/care-circle/expert-consultation-cutout.png'),
+    image: require('../../assets/images/care-circle/expert-consultation-portrait-v2.png'),
     expertOnly: true,
   },
   {

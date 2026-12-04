@@ -192,7 +192,7 @@ await test('expert consultation shows an unframed portrait and opens the consult
   const nodes = h.nodes(group);
   const expert = nodes.find(n => n.props?.testID === 'home-feature-expert');
   const portrait = h.nodes(expert).find(n => n.type === 'Image');
-  assert.ok(portrait.props.source.endsWith('expert-consultation-cutout.png'));
+  assert.ok(portrait.props.source.endsWith('expert-consultation-portrait-v2.png'));
   const frameStyle = (tile) => flatten(tile.props.children({ pressed: false }).props.children[0].props.style);
   assert.equal(frameStyle(expert).borderWidth, undefined);
   assert.equal(frameStyle(expert).backgroundColor, undefined);

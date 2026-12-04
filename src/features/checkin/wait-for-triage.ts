@@ -1,4 +1,6 @@
-type Processing = { ok: true; processing: true };
+export type CheckinQuestionStage = 'generating_questions' | 'reviewing_questions';
+
+type Processing = { ok: true; processing: true; stage?: CheckinQuestionStage };
 
 function checkAborted(signal?: AbortSignal) {
   if (signal?.aborted) throw Object.assign(new Error('Check-in request cancelled'), { name: 'AbortError' });
@@ -20,7 +22,11 @@ function pause(signal?: AbortSignal) {
 
 // Poll the same request, not the next question. The server coalesces pending
 // work and persists its accepted result before returning it.
-export async function waitForTriage<T>(request: () => Promise<T | Processing>, signal?: AbortSignal): Promise<T> {
+export async function waitForTriage<T>(
+  request: () => Promise<T | Processing>,
+  signal?: AbortSignal,
+  onStage?: (stage: CheckinQuestionStage) => void,
+): Promise<T> {
   for (;;) {
     checkAborted(signal);
     try {
@@ -28,6 +34,8 @@ export async function waitForTriage<T>(request: () => Promise<T | Processing>, s
       checkAborted(signal);
       if (!('processing' in (result as Processing)) || (result as Processing).processing !== true)
         return result as T;
+      const { stage } = result as Processing;
+      if (stage === 'generating_questions' || stage === 'reviewing_questions') onStage?.(stage);
     } catch (error: any) {
       checkAborted(signal);
       // A proxy/client time limit does not mean the AI operation has failed.

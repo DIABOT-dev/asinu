@@ -21,8 +21,7 @@ export function HomeConnections() {
           {
             label: t("connectionExpert"),
             route: "/doctor-consultation",
-            // Stock photo by Tima Miroshnichenko, Pexels photo 8376280.
-            image: require("../../assets/images/care-circle/expert-consultation-cutout.png"),
+            image: require("../../assets/images/care-circle/expert-consultation-portrait-v2.png"),
           },
         ]
       : []),

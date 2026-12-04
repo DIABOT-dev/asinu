@@ -1,5 +1,7 @@
 {
   "checkinQuestionPreparingFirst": "Asinu đang chuẩn bị câu hỏi",
+  "checkinQuestionGenerating": "Asinu đang tạo bộ câu hỏi",
+  "checkinQuestionReviewingQuestions": "Asinu đang rà soát lại câu hỏi",
   "checkinQuestionReviewingAnswer": "Asinu đang xem câu trả lời",
   "checkinQuestionLoadingPercent": "Tiến độ ước tính {{percent}}%",
   "checkinQuestionLoadingEstimate": "Tiến độ ước tính",

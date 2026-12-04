@@ -752,6 +752,11 @@ for (const language of ['vi', 'en']) {
       multiSelect: true, exclusiveOptions: [none, unknown], answers: [], loading: false,
       onAnswer: answer => calls.push(answer), onBeforeAi: async () => true,
       questionProgress: { current: 14, total: 26 }, questionGroup: { label: language === 'vi' ? 'Tay chân' : 'Limbs', index: 2, total: 2 } };
+    const firstWait = await runtime.settle(() => component({ ...props, loading: true, question: '', questionProgress: undefined, questionGroup: undefined }));
+    assert.ok(nodes(firstWait).some(n => n.type === 'QuestionLoading'));
+    assert.ok(!nodes(firstWait).some(n => n.type === 'Text' && n.props.children === tr.t('checkinQuestionNumber', { count: 1 })));
+    const nextWait = await runtime.settle(() => component({ ...props, loading: true }));
+    assert.ok(!nodes(nextWait).some(n => n.type === 'Text' && n.props.children === '14/26'));
     let tree;
     const settle = async () => { tree = await runtime.settle(() => component(props)); return tree; };
     await settle();
@@ -969,14 +974,20 @@ for (const language of ['vi', 'en']) {
     assert.equal(question.props.loading, false); assert.equal(question.props.question, 'Example question');
   });
 }
-await test('a question response replaces the processing state immediately without adding a timer or AI request', async () => {
-  let complete;
+await test('question preparation shows the reported stage and replaces the loader as soon as the question arrives', async () => {
+  let complete, reportStage;
   const entry = { session: { id: 500, user_id: 7, initial_status: 'tired', current_status: 'tired',
     triage_completed_at: null, triage_messages: [], triage_state: {} },
-    api: { triage: () => new Promise(resolve => { complete = resolve; }) } };
+    api: { triage: (_id, _answers, _phase, _signal, onStage) => new Promise(resolve => {
+      complete = resolve;
+      reportStage = onStage;
+    }) } };
   const h = routeHarness('vi', { mode: 'resume', checkin_id: '500' }, {}, entry);
   let tree = await h.settle(); assert.equal(nodes(tree).find(n => n.type === 'Question').props.loading, true);
   assert.deepEqual(h.calls.network.map(call => call[0]), ['getToday', 'triage']);
+  reportStage('reviewing_questions');
+  tree = await h.settle();
+  assert.equal(nodes(tree).find(n => n.type === 'Question').props.questionStage, 'reviewing_questions');
   complete({ ok: true, isDone: false, step: 'symptoms', question: 'Example question', options: ['First', 'Second'], multiSelect: true });
   tree = await h.settle(); const question = nodes(tree).find(n => n.type === 'Question');
   assert.equal(question.props.loading, false); assert.deepEqual(question.props.options, ['First', 'Second']);
@@ -1370,6 +1381,34 @@ await test('an idle sibling microphone cannot unlock Continue while another meas
   field('huyet_ap').props.onProcessingChange('huyet_ap', false); tree = await render();
   assert.equal(field('duong_huyet').props.disabled, false); assert.equal(confirm().props.disabled, false);
   assert.equal(consent.length, 1);
+});
+await test('questions for two selected areas appear together and send one combined answer', async () => {
+  const runtime = hooks(), tr = translations('vi'), sent = [];
+  const component = evaluate(`${extract('TriageScreen')}\nmodule.exports=TriageScreen;`, {
+    ...native, ...runtime, ...tr, ...triageOptionDisplay, ...triageSelection,
+    MeasurementAnswerFields: 'MeasurementFields', VoiceAnswerInput: 'VoiceAnswerInput', spacing: { sm: 8 }, useGuideAcknowledgement: () => () => {},
+  });
+  const props = { styles: {}, question: 'Hôm nay bạn đang khó chịu thế nào?', questionStep: 'compact_symptoms',
+    options: ['Khó ngủ', 'Lo âu', 'Đau đầu', 'Chóng mặt', 'Khác'],
+    optionsGrouped: [
+      { key: 'mental', label: 'Tinh thần và giấc ngủ của bạn thế nào?', items: ['Khó ngủ', 'Lo âu'] },
+      { key: 'head', label: 'Bạn thấy thế nào ở đầu?', items: ['Đau đầu', 'Chóng mặt'] },
+      { key: 'other', label: '', items: ['Khác'] },
+    ], freeTextOption: 'Khác', multiSelect: true, allowFreeText: true,
+    answers: [], loading: false, onAnswer: answer => sent.push(answer), onBeforeAi: async () => true };
+  const render = () => runtime.settle(() => component(props));
+  let tree = await render();
+  for (const group of props.optionsGrouped.slice(0, 2)) {
+    assert.ok(nodes(tree).some(n => n.type === 'Text' && n.props.children === group.label));
+    const pick = nodes(tree).find(n => n.props?.accessibilityLabel === group.items[0]);
+    assert.equal(pick.props.accessibilityRole, 'checkbox');
+    pick.props.onPress();
+    tree = await render();
+  }
+  const confirm = nodes(tree).find(n => n.type === 'Pressable' && nodes(n).some(child => child.type === 'Icon' && child.props.name === 'arrow-forward'));
+  confirm.props.onPress();
+  await tick();
+  assert.deepEqual(sent, ['Khó ngủ, Đau đầu']);
 });
 for (const language of ['vi', 'en']) {
   await test(`${language}: a custom combined answer supplements the selected replies and scopes whole-question uncertainty`, async () => {

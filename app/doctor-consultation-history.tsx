@@ -18,6 +18,7 @@ import {
   listConsultationTasks,
   type ConsultationTask,
 } from "../src/features/doctor-consultation/consultation-tasks";
+import { consultationStatusAppearance } from "../src/features/doctor-consultation/consultation-status-appearance";
 import { useThemeColors } from "../src/hooks/useThemeColors";
 import { useGuardedRouter as useRouter } from "../src/hooks/useGuardedRouter";
 import { env } from "../src/lib/env";
@@ -68,7 +69,7 @@ export default function DoctorConsultationHistoryScreen() {
   const { t: tHome, i18n } = useTranslation("home");
   const { t: tSettings } = useTranslation("settings");
   const { t: tCommon } = useTranslation("common");
-  const { colors } = useThemeColors();
+  const { colors, isDark } = useThemeColors();
   const insets = useSafeAreaInsets();
   const [tasks, setTasks] = useState<ConsultationTask[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,6 +118,7 @@ export default function DoctorConsultationHistoryScreen() {
         : null;
       const active = !TERMINAL_STATUSES.has(status) || Boolean(followup);
       const urgent = status === "emergency_referred";
+      const appearance = consultationStatusAppearance(status, isDark);
       const [subject, ...summary] = (item.summary ?? "")
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -195,13 +197,18 @@ export default function DoctorConsultationHistoryScreen() {
                 styles.status,
                 active && styles.statusActive,
                 urgent && styles.statusUrgent,
+                appearance && [styles.statusEmphasized, appearance.surface],
               ]}
             >
+              {appearance && (
+                <Ionicons name={appearance.icon} size={15} color={appearance.color} accessible={false} />
+              )}
               <Text
                 style={[
                   styles.statusText,
                   active && styles.statusTextActive,
                   urgent && styles.statusTextUrgent,
+                  appearance && { color: appearance.color, fontWeight: "700" },
                 ]}
               >
                 {statusLabel}
@@ -216,6 +223,7 @@ export default function DoctorConsultationHistoryScreen() {
       colors,
       i18n.language,
       i18n.resolvedLanguage,
+      isDark,
       router,
       styles,
       tHome,
@@ -410,7 +418,10 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
       fontSize: textSize.xs,
     },
     status: {
+      alignItems: "center",
+      flexDirection: "row",
       flexShrink: 1,
+      gap: spacing.xs,
       borderRadius: radius.full,
       backgroundColor: colors.surfaceMuted,
       paddingHorizontal: spacing.md,
@@ -424,7 +435,11 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
       borderColor: colors.danger,
       borderWidth: StyleSheet.hairlineWidth,
     },
+    statusEmphasized: {
+      borderWidth: 1,
+    },
     statusText: {
+      flexShrink: 1,
       color: colors.textSecondary,
       fontSize: textSize.xs,
       fontWeight: "600",

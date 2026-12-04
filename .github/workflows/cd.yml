@@ -71,6 +71,7 @@ jobs:
           npm run test:guidance
           npm run test:health-tree-status
           npm run test:checkin-practice
+          npm run test:checkin-ai-wait
           npm run test:checkin-gifts
           npm run test:security
           npm run test:api-contract

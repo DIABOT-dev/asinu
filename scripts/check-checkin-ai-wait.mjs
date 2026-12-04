@@ -44,6 +44,21 @@ test('many processing responses keep one caller waiting until its actual questio
   assert.equal(h.timers.size, 0);
 });
 
+test('the waiting client reports the actual question stages from processing responses', async () => {
+  const h = harness(), stages = [];
+  const expected = { ok: true, isDone: false, question: 'Synthetic accepted question' };
+  const responses = [
+    { ok: true, processing: true, stage: 'generating_questions' },
+    { ok: true, processing: true, stage: 'reviewing_questions' },
+    expected,
+  ];
+  const pending = h.waitForTriage(async () => responses.shift(), undefined, stage => stages.push(stage));
+  await h.tick();
+  assert.deepEqual(stages, ['generating_questions', 'reviewing_questions']);
+  await h.tick();
+  assert.deepEqual(await pending, expected);
+});
+
 for (const error of [Object.assign(new Error('synthetic client timeout'), { name: 'RequestTimeoutError' }), { statusCode: 504 }])
   test(`a transport timeout retries the same request: ${error.name || error.statusCode}`, async () => {
     const h = harness();

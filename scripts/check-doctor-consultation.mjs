@@ -108,6 +108,9 @@ const deferred = () => {
   return { promise, resolve };
 };
 const theme = load("src/styles/theme.ts");
+const statusAppearance = load("src/features/doctor-consultation/consultation-status-appearance.ts", {
+  "../../styles/theme": theme,
+});
 // API response fixtures keep mobile state tests independent of a backend checkout.
 function evaluateConsultationScreening({ answers = [], locale = "vi" }) {
   const catalog = JSON.parse(read(`src/i18n/locales/${locale}/home.json`));
@@ -217,11 +220,12 @@ async function historyHarness(tasks, isDark = false) {
     "../src/components/ScaledText": { ScaledText: "Text" },
     "../src/components/Screen": { Screen: "Screen" },
     "../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
-    "../src/hooks/useThemeColors": { useThemeColors: () => ({ colors }) },
+    "../src/hooks/useThemeColors": { useThemeColors: () => ({ colors, isDark }) },
     "../src/hooks/useGuardedRouter": {
       useGuardedRouter: () => ({ push: (route) => navigation.push(route) }),
     },
     "../src/features/doctor-consultation/consultation-tasks": taskService,
+    "../src/features/doctor-consultation/consultation-status-appearance": statusAppearance,
     "../src/lib/env": environment,
     "../src/styles": theme,
   }).default;
@@ -280,6 +284,28 @@ await test("history cards keep closed cases and follow-ups legible when later me
   assert.ok(testText(followup).includes("Có thể trao đổi thêm"));
   assert.ok(testText(followup).includes(JSON.parse(read("src/i18n/locales/vi/home.json")).doctorConsultationVoiceMessage));
   assert.ok(!testText(followup).some((text) => String(text).includes("private attachment metadata")));
+});
+
+await test("history distinguishes completed and expired requests in both themes", async () => {
+  const tasks = ["completed", "expired"].map((status) => ({
+    task_id: status,
+    status,
+    summary: "Tư vấn sức khỏe",
+    created_at: "2026-11-19T08:27:00Z",
+  }));
+  for (const isDark of [false, true]) {
+    const { list, colors } = await historyHarness(tasks, isDark);
+    for (const [index, item] of tasks.entries()) {
+      const card = nodes(list.renderItem({ item }));
+      const [icon, background] = index === 0
+        ? ["checkmark-circle", colors.emeraldLight]
+        : ["time-outline", colors.premiumLight];
+      const badgeIcon = card.find((node) => node.type === "Ionicons" && node.props.name === icon && node.props.size === 15);
+      assert.ok(badgeIcon);
+      assert.ok(card.some((node) => node.type === "View" && Array.isArray(node.props.style) &&
+        node.props.style.flat().some((style) => style?.backgroundColor === background)));
+    }
+  }
 });
 
 function harness(language = "vi", platform = "ios") {

@@ -1,0 +1,27 @@
+{
+  "tool": "built-in image_gen",
+  "use": "Asinu check-in question loading animation",
+  "references": [
+    "Doctor portal Asinu running mascot for visual identity",
+    "Eight-pose side-view gait diagram for limb positions and timing"
+  ],
+  "spriteSheet": {
+    "columns": 4,
+    "rows": 2
+  },
+  "outputs": [
+    "asinu-run-cycle.webp",
+    "asinu-running.webp"
+  ],
+  "frameDurationsMs": [
+    96,
+    93,
+    90,
+    89,
+    96,
+    93,
+    90,
+    89
+  ],
+  "prompt": "Create a transparent 8-frame sprite sheet for a character animator. Two reference images are supplied. Reference A (Asinu teal mascot image) is the character likeness and 3D materials only, not the action pose. Reference B (numbered running diagram) is the exact action keyframe sequence, exact view, and cell order only. Repose the mascot in each cell, following the diagram closely. Match the foot positions, especially which leg is forward. The blue limb in the diagram represents the far limb, rendered in slightly darker teal like a limb naturally in shade; the green limb represents the near limb rendered in the regular teal. Never render colored lines, numbers, labels or the diagram grid. Use a restrained three-quarter side perspective identical for all 8 sprites, all facing right, so foot contact and which leg leads are unambiguous, with slight forward lean from the body. Arms counter-swing. In the first row the near foot starts in front, then the far foot progressively swings across and is ahead by the end of the row. At the start of the second row the far foot is in front and the nearer foot must be behind; they trade roles again by the end of the second row. Show separation between shoes when the foot positions differ. These must be successive temporal poses of ONE running gait.\n\nUse a strict 4-column by 2-row regular grid with each mascot present once, in row-major order. Output a single square image in the same spirit as a game sprite atlas. Match Asinu's big googly eyes, friendly smile, smooth teal egg-shaped body, olive pith helmet with red round badge and a gold five-point star, and white heart chest pin. Keep head and face placement at identical scale, same eyes, framing and lighting in every pose. Keep the same torso/hip center x and a common implied ground y; a gentle vertical rise on flight poses only. Each cell's entire character must be visible, with generous 10% clear margins on each side and clean separations between sprites. The space around each mascot must have clean fully transparent alpha. No glowing outline, fragments, colored haze, fringing, flecks, floor, water, speed lines or drop shadows. Pristine smooth shaded character only."
+}

@@ -643,7 +643,7 @@ test("Home hides Asinu by default, keeps both connections, and supports re-enabl
     },
     "../lib/appEnv": featureFlags,
     "../../assets/images/care-circle/family_3d_art.png": "family",
-    "../../assets/images/care-circle/expert-consultation-cutout.png": "expert",
+    "../../assets/images/care-circle/expert-consultation-portrait-v2.png": "expert",
   });
   const tree = HomeConnections();
   assert.ok(!nodes(tree).some((node) => node.type === "AssistantEntry"));

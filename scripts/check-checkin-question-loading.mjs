@@ -67,7 +67,8 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
   let index = 0,
     now = 0,
     nextTimer = 0,
-    focused = true;
+    focused = true,
+    stage;
   const hooks = {
     useState(initial) {
       const key = index++;
@@ -107,7 +108,6 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
       react: hooks,
       'react-native': {
         View: 'View',
-        Image: 'Image',
         StyleSheet: { create: (value) => value },
         AppState: {
           currentState: 'active',
@@ -124,6 +124,7 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
         },
       },
       'expo-router': { useIsFocused: () => focused },
+      'expo-image': { Image: 'Image' },
       'react-i18next': {
         useTranslation: () => ({
           t: (key, values = {}) => {
@@ -152,7 +153,8 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
       },
       '../../styles/theme': theme,
       '../../components/ScaledText': { ScaledText: 'Text' },
-      '../../../assets/asinu_chat_sticker.png': 'existing-asinu-mascot',
+      '../../../assets/images/checkin/asinu-run-cycle.webp': 'asinu-run-cycle',
+      '../../../assets/images/checkin/asinu-running.webp': 'asinu-run-still',
     },
     {
       Date: { now: () => now },
@@ -168,7 +170,7 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
     let tree;
     for (let i = 0; i < 3; i++) {
       index = 0;
-      tree = component.CheckinQuestionLoading({ first, active });
+      tree = component.CheckinQuestionLoading({ first, active, stage });
       effects.splice(0).forEach((work) => work());
     }
     return tree;
@@ -197,6 +199,10 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
     },
     focus(value) {
       focused = value;
+      return settle();
+    },
+    showStage(value) {
+      stage = value;
       return settle();
     },
     cleanup() {
@@ -231,11 +237,12 @@ for (const language of ['vi', 'en'])
         );
         assert.ok(
           nodes(tree).some(
-            (node) => node.type === 'Image' && node.props.source === 'existing-asinu-mascot',
+            (node) => node.type === 'Image' && node.props.source === 'asinu-run-still',
           ),
         );
         assert.ok(nodes(tree).some((node) => node.type === 'AnimatedCircle'));
         assert.ok(text(tree).includes('12%'));
+        assert.ok(!text(progress).includes('12%'), 'The percentage sits below the runner instead of covering its feet');
         assert.ok(!/chẩn đoán|diagnos|đang suy luận|reasoning/i.test(text(tree)));
         const heading = nodes(tree).find((node) => node.props?.accessibilityRole === 'header');
         assert.equal(flatten(heading.props.style).fontSize, 22);
@@ -263,13 +270,14 @@ for (const language of ['vi', 'en'])
 
 test('Reduce Motion is honored before its query resolves and changing it stops mascot animation', () => {
   const h = harness();
+  const runner = tree => nodes(tree).find(node => node.props?.testID === 'checkin-question-runner');
   try {
-    h.settle();
+    assert.equal(runner(h.settle()).props.autoplay, false);
     assert.equal(h.repeats.length, 0);
     h.queries[0](false);
-    h.settle();
-    assert.equal(h.repeats.length, 2);
-    h.motion(true);
+    assert.equal(runner(h.settle()).props.source, 'asinu-run-cycle');
+    assert.equal(h.repeats.length, 1);
+    assert.equal(runner(h.motion(true)).props.source, 'asinu-run-still');
     const previous = h.repeats.length;
     h.queries[0](false);
     h.advance(500);
@@ -289,12 +297,28 @@ test('a long AI wait keeps the mascot and ring moving without claiming completio
     h.settle();
     const tree = h.advance(240000);
     assert.ok(nodes(tree).some(node => node.props?.testID === 'checkin-waiting-ring'));
-    assert.equal(h.repeats.length, 2);
+    assert.equal(h.repeats.length, 1);
     assert.ok(h.repeats.every(([, count]) => count === -1));
     const progress = nodes(tree).find(node => node.props?.accessibilityRole === 'progressbar');
     assert.equal(progress.props.accessibilityState.busy, true);
     assert.ok(progress.props.accessibilityValue.now < 100);
     assert.match(text(tree), /vẫn đang xử lý/);
+  } finally { h.cleanup(); }
+});
+
+test('server stages update the visible and accessible title while the runner keeps playing', () => {
+  const h = harness({ first: true });
+  try {
+    h.settle();
+    h.queries[0](false);
+    const generating = h.showStage('generating_questions');
+    const reviewing = h.showStage('reviewing_questions');
+    assert.match(text(generating), /Asinu đang tạo bộ câu hỏi/u);
+    assert.match(text(reviewing), /Asinu đang rà soát lại câu hỏi/u);
+    const group = nodes(reviewing).find(node => node.props?.accessibilityRole === 'progressbar');
+    assert.equal(group.props.accessibilityLabel, 'Asinu đang rà soát lại câu hỏi');
+    assert.ok(nodes(reviewing).find(node => node.props?.testID === 'checkin-question-runner').props.autoplay);
+    assert.equal(h.repeats.length, 1);
   } finally { h.cleanup(); }
 });
 

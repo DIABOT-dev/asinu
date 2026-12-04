@@ -4,6 +4,7 @@ import {
 } from "../../src/features/doctor-ivr/DoctorIvrEntry";
 import { ConsultationCallScreen } from "../../src/features/doctor-consultation/ConsultationCallScreen";
 import { ConsultationPhotoViewer } from "../../src/features/doctor-consultation/ConsultationPhotoViewer";
+import { consultationStatusAppearance } from "../../src/features/doctor-consultation/consultation-status-appearance";
 import {
   consultationBrowserUrl,
   consultationInvitationMode,
@@ -1229,6 +1230,7 @@ export default function DoctorConsultationThreadScreen() {
   const statusIsTerminal = Boolean(
     currentStatus && ["completed", ...terminalStatuses].includes(currentStatus)
   );
+  const statusAppearance = consultationStatusAppearance(currentStatus, isDark);
   useEffect(() => {
     if (statusIsTerminal) {
       setConsultationCall(null);
@@ -1238,6 +1240,7 @@ export default function DoctorConsultationThreadScreen() {
 
   const assignedDoctor = taskStatus?.doctor;
   const showDoctorPresence = conversationOpen && (Boolean(assignedDoctor) || currentStatus === "waiting_user");
+  const headerStatusAppearance = showDoctorPresence ? undefined : statusAppearance;
   const presenceForDoctor = doctorPresence?.doctor_ref === assignedDoctor?.id ? doctorPresence : null;
   const doctorPresenceExpiresAt = presenceForDoctor?.status === "online"
     ? Date.parse(presenceForDoctor.expires_at ?? "")
@@ -1766,22 +1769,32 @@ export default function DoctorConsultationThreadScreen() {
             {assignedDoctor?.name ?? t("doctorConsultationConversation")}
           </Text>
           <View style={styles.headerStatusRow}>
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor:
-                    (showDoctorPresence ? doctorOnline : !statusIsTerminal && !statusUnknown)
-                      ? "#10B981"
-                      : "#94A3B8",
-                },
-              ]}
-            />
+            {headerStatusAppearance ? (
+              <Ionicons
+                name={headerStatusAppearance.icon}
+                size={14}
+                color={headerStatusAppearance.color}
+                accessible={false}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.statusDot,
+                  {
+                    backgroundColor:
+                      (showDoctorPresence ? doctorOnline : !statusIsTerminal && !statusUnknown)
+                        ? "#10B981"
+                        : "#94A3B8",
+                  },
+                ]}
+              />
+            )}
             <Text
-              numberOfLines={1}
+              numberOfLines={headerStatusAppearance ? 2 : 1}
               style={[
                 styles.headerSubtitle,
                 { color: isDark ? colors.textSecondary : "#64748B" },
+                headerStatusAppearance && { color: headerStatusAppearance.color, fontWeight: "700" },
               ]}
             >
               {headerStatusLabel}
@@ -1883,21 +1896,23 @@ export default function DoctorConsultationThreadScreen() {
                       ? "#E2E8F0"
                       : "#BBF7D0",
                   },
+                  statusAppearance?.surface,
                 ]}
               >
                 <View style={styles.statusHeading}>
                   <Ionicons
                     name={
-                      statusUnknown
+                      statusAppearance?.icon ?? (statusUnknown
                         ? "time-outline"
                         : statusIsTerminal
                         ? "checkmark-circle"
-                        : "pulse"
+                        : "pulse")
                     }
                     size={18}
                     color={
-                      statusIsTerminal || statusUnknown ? "#64748B" : "#00A88F"
+                      statusAppearance?.color ?? (statusIsTerminal || statusUnknown ? "#64748B" : "#00A88F")
                     }
+                    accessible={false}
                   />
                   <Text
                     style={[
@@ -1910,6 +1925,7 @@ export default function DoctorConsultationThreadScreen() {
                               : "#334155"
                             : "#00A88F",
                       },
+                      statusAppearance && { color: statusAppearance.color, fontWeight: "700" },
                     ]}
                   >
                     {statusLabel}
