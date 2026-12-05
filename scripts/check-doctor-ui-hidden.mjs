@@ -259,6 +259,20 @@ await test("legacy IVR opens only in local development; AC-5 consultation opens 
   }
 });
 
+await test("only Android preview opts in to release interview calls", () => {
+  const profiles = JSON.parse(read("eas.json")).build;
+  for (const profile of ["preview", "production"]) {
+    for (const platform of ["android", "ios"]) {
+      const config = profiles[profile];
+      const flags = evaluate(read("src/lib/appEnv.ts"), {}, {
+        process: { env: { ...config.env, ...config[platform]?.env } }, __DEV__: false,
+      });
+      assert.equal(flags.isDoctorIvrCallEnabled, profile === "preview" && platform === "android");
+      assert.equal(flags.isDoctorFeaturesEnabled, false);
+    }
+  }
+});
+
 const Screen = () => null;
 const Group = () => null;
 const protectedModule = evaluate(
@@ -330,13 +344,14 @@ const consultationRoutes = new Set([
   "doctor-care",
   "privacy-center",
 ]);
-function filteredRoutes(enabled, consultationEnabled = true) {
+function filteredRoutes(enabled, consultationEnabled = true, ivrCallsEnabled = enabled) {
   const { layout } = evaluate(
     `export const layout = (${stack.getText(root)});`,
     {},
     {
       Stack: Object.assign(() => null, { Screen, Protected: Group }),
       isDoctorFeaturesEnabled: enabled,
+      isDoctorIvrCallEnabled: ivrCallsEnabled,
       isExpertConsultationEnabled: consultationEnabled,
       screenOptions: {},
       legalScreenOptions: {},
@@ -371,6 +386,12 @@ await test("the Expo navigator keeps consultations and questionnaires available 
     assert.equal(result.protectedScreens.has(route), false, route);
   }
 });
+await test("preview can answer a doctor call while the developer gallery stays hidden", () => {
+  const routes = filteredRoutes(false, true, true);
+  assert.ok(routes.screens.some(screen => screen.name === "doctor-call/[sessionId]"));
+  assert.ok(routes.protectedScreens.has("doctor-interview/preview"));
+});
+
 await test("one flag restores the original screens while login and legal routes stay available", () => {
   const hidden = filteredRoutes(false),
     enabled = filteredRoutes(true);
@@ -479,8 +500,9 @@ await test("every navigation call, href and Dr.Asinu API action across the entir
           tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
         const destinations = doctorApi ? resolve(node.arguments[0]) : values;
         const consultationOnly = destinations.every((value) => /^\/(?:doctor-consultation(?:[/?#-]|$)|privacy-center(?:[/?#]|$))|^\/api\/doctor\/(?:tasks|clinics|specialists|specialty-options|screening)(?:[/?#]|$)/.test(value));
+        const ivrCallOnly = destinations.every(value => /^\/doctor-call\/|^\/api\/doctor\/ivr\/calls\//.test(value));
         assert.ok(
-          hasVisibilityGuard(node, tree) || (consultationOnly && hasVisibilityGuard(node, tree, 'isExpertConsultationEnabled')),
+          hasVisibilityGuard(node, tree) || (ivrCallOnly && hasVisibilityGuard(node, tree, 'isDoctorIvrCallEnabled')) || (consultationOnly && hasVisibilityGuard(node, tree, 'isExpertConsultationEnabled')),
           `Dr.Asinu action is not hidden: ${file}:${line}`
         );
         audit.doctorActions.push({
@@ -557,7 +579,7 @@ await test("Dr.Asinu UI components are never mounted from an unguarded screen el
   assert.ok(doctorComponents.has("DoctorConnectButton"));
 });
 
-const flags = { isDoctorFeaturesEnabled: false, isExpertConsultationEnabled: false };
+const flags = { isDoctorFeaturesEnabled: false, isExpertConsultationEnabled: false, isDoctorIvrCallEnabled: false };
 const categories = [],
   removed = [];
 const { routeFromNotificationData, registerNotificationCategories } = evaluate(
@@ -637,6 +659,19 @@ await test("old specialist notifications cannot reopen hidden screens; check-in/
     }).pathname,
     "/checkin-call/[episodeId]"
   );
+});
+await test("preview opens the doctor call from its notification", () => {
+  flags.isDoctorIvrCallEnabled = true;
+  try {
+    const route = routeFromNotificationData({
+      type: "doctor_ivr_call", episodeId: "session-1", attemptId: "attempt-1",
+    });
+    assert.equal(route.pathname, "/doctor-call/[sessionId]");
+    assert.equal(route.params.sessionId, "session-1");
+    assert.equal(route.params.attemptId, "attempt-1");
+  } finally {
+    flags.isDoctorIvrCallEnabled = false;
+  }
 });
 await test("consultation kill-switch removes its quick replies; health alert actions remain registered", async () => {
   await registerNotificationCategories();

@@ -1,6 +1,6 @@
 import { runNativePermission } from "./native-permissions";
 import { checkinPresentation } from "./checkin-presentation";
-import { isDoctorFeaturesEnabled, isExpertConsultationEnabled } from "./appEnv";
+import { isDoctorFeaturesEnabled, isDoctorIvrCallEnabled, isExpertConsultationEnabled } from "./appEnv";
 // Push notification service for care circle invitations
 // Note: This requires expo-notifications to be installed
 // Run: npx expo install expo-notifications
@@ -557,7 +557,7 @@ export function routeFromNotificationData(
   if (typeof data?.type === "string" && data.type.startsWith("med_"))
     return "/medication";
   if (data?.callType === "doctor_ivr" || data?.type === "doctor_ivr_call") {
-    if (!isDoctorFeaturesEnabled || typeof data?.episodeId !== "string")
+    if (!isDoctorIvrCallEnabled || typeof data?.episodeId !== "string")
       return "/(tabs)/home";
     return {
       pathname: "/doctor-call/[sessionId]",

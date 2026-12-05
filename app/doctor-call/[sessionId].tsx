@@ -8,7 +8,7 @@ import { ScaledText as Text } from "../../src/components/ScaledText";
 import { useThemeColors } from "../../src/hooks/useThemeColors";
 import { useGuardedRouter } from "../../src/hooks/useGuardedRouter";
 import { useAuthStore } from "../../src/features/auth/auth.store";
-import { isDoctorFeaturesEnabled } from "../../src/lib/appEnv";
+import { isDoctorIvrCallEnabled } from "../../src/lib/appEnv";
 import {
   acceptDoctorIvrCallOnce,
   endDoctorIvrCall,
@@ -18,7 +18,7 @@ import { ivrApi } from "../../src/features/doctor-ivr/ivr.api";
 import { DoctorIvrBackdrop } from "../../src/features/doctor-ivr/DoctorIvrBackdrop";
 
 export default function DoctorCallRoute() {
-  if (!isDoctorFeaturesEnabled) return <Redirect href="/(tabs)/home" />;
+  if (!isDoctorIvrCallEnabled) return <Redirect href="/(tabs)/home" />;
   return <DoctorCallHandoff />;
 }
 function DoctorCallHandoff() {

@@ -7,9 +7,12 @@ const appEnv: AppEnv =
 export const isDevBuild = appEnv === "dev";
 export const isStagingBuild = appEnv === "staging";
 export const isProdBuild = appEnv === "prod";
-// Automated interview calls and the preview gallery stay in local development.
+// Legacy doctor screens stay in local development.
 export const isDoctorFeaturesEnabled: boolean =
   typeof __DEV__ !== "undefined" && __DEV__ && isDevBuild;
+export const isDoctorIvrCallEnabled =
+  isDoctorFeaturesEnabled ||
+  (isStagingBuild && process.env.EXPO_PUBLIC_DOCTOR_IVR_CALLS_ENABLED === "true");
 // Expert consultations and their in-app questionnaires are available in every build.
 export const isExpertConsultationEnabled: boolean = true;
 export const isPatientConsultationCallControlsEnabled: boolean = false;

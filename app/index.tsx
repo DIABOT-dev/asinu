@@ -1,4 +1,4 @@
-import { isDoctorFeaturesEnabled } from "../src/lib/appEnv";
+import { isDoctorIvrCallEnabled } from "../src/lib/appEnv";
 import { useRootNavigationState } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -159,7 +159,7 @@ export default function Index() {
           // The native handoff remains pending until this screen owns audio.
           const call = await getPendingVoipCall();
           if (cancelled) return;
-          if (call?.callType === "doctor_ivr" && isDoctorFeaturesEnabled) {
+          if (call?.callType === "doctor_ivr" && isDoctorIvrCallEnabled) {
             router.replace({
               pathname: "/doctor-call/[sessionId]",
               params: {

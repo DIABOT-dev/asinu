@@ -216,7 +216,7 @@ function routeHarness({ authToken = 'protected-test-session', profile = null, ca
       cancelIdleCallback: idleAvailable ? id => pending.delete(id) : undefined,
     },
     setTimeout: (work, delay) => schedule('timer', work, delay), clearTimeout: id => pending.delete(id),
-    isDoctorFeaturesEnabled: doctorEnabled,
+    isDoctorIvrCallEnabled: doctorEnabled,
     getPendingVoipCall: async () => { reads++; return await call; },
     Notifications: { getLastNotificationResponseAsync: async () => { pushReads++; return response; } },
     routeFromNotificationData: data => data.route,

@@ -50,7 +50,10 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk",
-        "autoIncrement": true
+        "autoIncrement": true,
+        "env": {
+          "EXPO_PUBLIC_DOCTOR_IVR_CALLS_ENABLED": "true"
+        }
       },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "staging",

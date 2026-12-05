@@ -247,7 +247,7 @@ await test('ended native calls are cleared during preparation, live handoffs onl
     useCallback: work => work, checkinPresentation: h.priority,
     callHandoff: { current: handoff },
     callContext: { current: { hydrated: true, loading: false, authToken: 'synthetic', navigationState: { key: 'ready' }, pathname: '/home', callParams: {} } },
-    AppState: { currentState: 'active' }, isDoctorFeaturesEnabled: true,
+    AppState: { currentState: 'active' }, isDoctorIvrCallEnabled: true,
     router: { navigate: route => routes.push(route) },
   }).flush;
   const release = h.priority.hold();

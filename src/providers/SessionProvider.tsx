@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { AppState, Linking, Platform } from "react-native";
-import { isDoctorFeaturesEnabled, isExpertConsultationEnabled } from "../lib/appEnv";
+import { isDoctorIvrCallEnabled, isExpertConsultationEnabled } from "../lib/appEnv";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   useGlobalSearchParams,
@@ -325,7 +325,7 @@ export const SessionProvider = ({ children }: Props) => {
           }
         }
         if (
-          isDoctorFeaturesEnabled &&
+          isDoctorIvrCallEnabled &&
           (Platform.OS === "ios" || Platform.OS === "android")
         ) {
           if (useAuthStore.getState().token !== authToken) return;
@@ -376,7 +376,7 @@ export const SessionProvider = ({ children }: Props) => {
       return;
     }
     if (action.call.callType === "doctor_ivr") {
-      if (!isDoctorFeaturesEnabled) return;
+      if (!isDoctorIvrCallEnabled) return;
       const doctorRoute = {
         pathname: "/doctor-call/[sessionId]",
         params: { ...params, sessionId: action.call.episodeId },
@@ -414,7 +414,7 @@ export const SessionProvider = ({ children }: Props) => {
 
   const openVoipCall = useCallback(
     (call: VoipCallPayload) => {
-      if (call.callType === "doctor_ivr" && !isDoctorFeaturesEnabled) return;
+      if (call.callType === "doctor_ivr" && !isDoctorIvrCallEnabled) return;
       callHandoff.current.receive(call);
       // Accept immediately after session recovery, even while the lock-screen
       // UI is still visible. Neither accepting nor opening the app is check-in.
@@ -468,7 +468,7 @@ export const SessionProvider = ({ children }: Props) => {
         if(call.callType==='medication') {void apiClient(`/api/mobile/med-call-attempts/${encodeURIComponent(call.attemptId)}/end`,{method:'POST'}).catch(()=>{});return;}
         const doctor = call.callType === "doctor_ivr";
         if (doctor) {
-          if (!isDoctorFeaturesEnabled) return;
+          if (!isDoctorIvrCallEnabled) return;
           void apiClient(
             `/api/doctor/ivr/calls/${encodeURIComponent(
               call.attemptId

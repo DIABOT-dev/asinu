@@ -55,6 +55,7 @@ import { trackScreenViewed } from "../src/lib/screenTracking";
 import { useGuardedRouter } from "../src/hooks/useGuardedRouter";
 import {
   isDoctorFeaturesEnabled,
+  isDoctorIvrCallEnabled,
   isExpertConsultationEnabled,
 } from "../src/lib/appEnv";
 import { AppUpdateGate } from "../src/features/app-update/AppUpdateGate";
@@ -183,8 +184,10 @@ export default function RootLayout() {
                           <Stack.Screen name="doctor-care" />
                           <Stack.Screen name="privacy-center" />
                         </Stack.Protected>
-                        <Stack.Protected guard={isDoctorFeaturesEnabled}>
+                        <Stack.Protected guard={isDoctorIvrCallEnabled}>
                           <Stack.Screen name="doctor-call/[sessionId]" />
+                        </Stack.Protected>
+                        <Stack.Protected guard={isDoctorFeaturesEnabled}>
                           <Stack.Screen name="doctor-interview/preview" />
                         </Stack.Protected>
                         <Stack.Screen
