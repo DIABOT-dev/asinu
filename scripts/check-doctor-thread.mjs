@@ -1045,7 +1045,7 @@ await test("temporary lifecycle outage preserves a typed reply until the known a
   }
 });
 
-for (const language of ["vi", "en"]) await test(`${language}: chat updates its single system message every 30 seconds while waiting for the specialist`, async () => {
+for (const language of ["vi", "en"]) await test(`${language}: chat updates its single system message once a minute while waiting for the specialist`, async () => {
   const h = harness(language, { status: "queued" });
   const doctor = { id: "progress-expert", name: "Dr. Nguyen", avatar_url: null };
   const progress = (tree) => nodes(tree).filter((node) => node.props.testID === "consultation-chat-progress");
@@ -1057,17 +1057,19 @@ for (const language of ["vi", "en"]) await test(`${language}: chat updates its s
   };
   try {
     check(await h.settle(), "received", "support0");
-    check(await h.advanceTime(29_999), "received", "support0");
+    check(await h.advanceTime(59_999), "received", "support0");
     check(await h.advanceTime(1), "received", "support1");
-    check(await h.advanceTime(30_000), "received", "support2");
+    check(await h.advanceTime(59_999), "received", "support1");
+    check(await h.advanceTime(1), "received", "support2");
     h.status({ status: "accepted", doctor });
     check(await h.lifecycle(), "acceptedNamed", "support0");
     h.status({ status: "in_progress" });
     check(await h.lifecycle(), "reviewing", "support0");
     await h.appState("background");
-    check(await h.advanceTime(60_000), "reviewing", "support0");
+    check(await h.advanceTime(120_000), "reviewing", "support0");
     await h.appState("active");
-    check(await h.advanceTime(30_000), "reviewing", "support1");
+    check(await h.advanceTime(59_999), "reviewing", "support0");
+    check(await h.advanceTime(1), "reviewing", "support1");
     h.messages([
       { id: "system-1", sender_type: "system", content: "Queue update.", created_at: new Date().toISOString() },
     ]);
@@ -1081,7 +1083,8 @@ for (const language of ["vi", "en"]) await test(`${language}: chat updates its s
     const patientReply = { id: "patient-1", sender_type: "patient", message_type: "reply", content: "I have more to share.", created_at: new Date().toISOString() };
     h.messages([specialistReply, patientReply]);
     check(await h.chatChange({}), "waitingDoctor", "messageReceived");
-    check(await h.advanceTime(30_000), "waitingDoctor", "support1");
+    check(await h.advanceTime(59_999), "waitingDoctor", "messageReceived");
+    check(await h.advanceTime(1), "waitingDoctor", "support1");
     h.messages([specialistReply, patientReply, { ...specialistReply, id: "doctor-2" }]);
     assert.equal(progress(await h.chatChange({})).length, 0);
     h.messages([specialistReply, patientReply]);

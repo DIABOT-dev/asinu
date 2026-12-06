@@ -60,7 +60,7 @@ import { radius, spacing } from "../../src/styles";
 const messageReactions = ["👍", "❤️", "😊", "😂", "😆", "😍", "😮", "😕", "😢", "😡", "🙏", "👏"] as const;
 const statusRecheckMs = 5 * 60_000;
 const pendingStatusRecheckMs = 60_000;
-const consultationSupportIntervalMs = 30_000;
+const consultationSupportIntervalMs = 60_000;
 const chatProgressKeys: Readonly<Record<string, string>> = {
   new: "received",
   queued: "received",
