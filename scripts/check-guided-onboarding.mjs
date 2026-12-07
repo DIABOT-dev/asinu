@@ -146,7 +146,7 @@ function controlHarness(file, imports = {}, runEffects = false) {
       } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { Pressable: 'Pressable', View: 'View', Text: 'Text', Switch: 'Switch',
-      ActivityIndicator: 'Spinner', StyleSheet: { create: value => value },
+      ActivityIndicator: 'Spinner', Platform: { OS: 'ios' }, StyleSheet: { create: value => value },
       AppState: { addEventListener: (_name, fn) => { appListeners.add(fn); return { remove: () => appListeners.delete(fn) }; } } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'expo-router': { useIsFocused: () => focused },
