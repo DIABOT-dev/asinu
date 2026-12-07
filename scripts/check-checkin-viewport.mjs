@@ -256,6 +256,7 @@ test('keyboard and late native layout keep only the focused answer above the vis
       },
     },
   };
+  // eslint-disable-next-line no-new-func -- Load the checked-in hook with native layout and keyboard mocks.
   new Function('exports', 'require', 'requestAnimationFrame', 'cancelAnimationFrame', output)(
     exports, (id) => adapters[id],
     (fn) => { frames.set(++frameId, fn); return frameId; },
