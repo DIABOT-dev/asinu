@@ -70,7 +70,7 @@ function renderer(file, name, imports) {
       },
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { View: 'View', Pressable: 'Button', ActivityIndicator: 'Spinner', AppState: {
+    'react-native': { View: 'View', Pressable: 'Button', ActivityIndicator: 'Spinner', Platform: { OS: 'ios' }, AppState: {
       currentState: 'active',
       addEventListener: (_event, fn) => { appListeners.add(fn); return { remove: () => appListeners.delete(fn) }; },
     } },
@@ -177,19 +177,32 @@ test('older development clients safely retain the file upload fallback', () => {
   assert.equal(nativeHarness({ available: false }).getLiveDictationModule(), null);
 });
 
-function buttonHarness({ permission = true } = {}) {
-  const native = nativeHarness(), texts = [], preview = [], notices = [];
+function buttonHarness({ permission = true, mic = true, platform = 'ios' } = {}) {
+  const native = nativeHarness(), texts = [], preview = [], notices = [], uploads = [];
+  let captures = 0;
   native.module.requestPermissionsAsync = async () => ({ granted: typeof permission === 'function' ? await permission() : permission });
-  const ui = renderer('src/features/guidance/VoiceAnswerButton.tsx', 'VoiceAnswerButton', {
+  const ui = renderer('src/features/guidance/VoiceAnswerButton.tsx', 'VoiceAnswerButton', adapters => ({
     './live-dictation.service': native,
+    'react-native': { ...adapters['react-native'], Platform: { OS: platform } },
     '../../lib/native-permissions': { runNativePermission: fn => fn() },
-    '../../lib/audio': { Audio: { setAudioModeAsync: async () => {} } },
-    '../chat/chat.api': { chatApi: { transcribeAudio: () => assert.fail('Live dictation must not upload a second copy') } },
+    '../../lib/audio': { Audio: {
+      requestPermissionsAsync: async () => ({ granted: mic }),
+      setAudioModeAsync: async () => {},
+      RecordingOptionsPresets: { HIGH_QUALITY: {} },
+      Recording: { createAsync: async () => {
+        captures++;
+        return { recording: { stopAndUnloadAsync: async () => {}, getURI: () => 'file:///voice.m4a' } };
+      } },
+    } },
+    '../chat/chat.api': { chatApi: { transcribeAudio: async (...args) => {
+      uploads.push(args);
+      return 'Tôi bị đau đầu';
+    } } },
     '../../stores/toast.store': { showToast: (...args) => notices.push(args) },
     './guidance.audio': { guidanceAudio: { stop: async () => {} } },
-  });
+  }));
   const props = { onBeforeAi: async () => true, onText: text => texts.push(text), onInterimText: text => preview.push(text) };
-  return { ...ui, native, texts, preview, notices, props, render: () => ui.render(props) };
+  return { ...ui, native, texts, preview, notices, props, uploads, get captures() { return captures; }, render: () => ui.render(props) };
 }
 
 test('the real mic button shows partial text, keeps Stop bound to its session, and commits once', async () => {
@@ -231,11 +244,11 @@ test('a stale voice session cannot deliver speech before its screen rerenders', 
 });
 
 test('speech permission denial never starts capture and keeps the mic usable', async () => {
-  const h = buttonHarness({ permission: false });
+  const h = buttonHarness({ permission: false, mic: false });
   try {
     h.render().props.onPress(); await tick();
     assert.equal(h.native.starts.length, 0); assert.equal(h.render().props.disabled, false);
-    assert.deepEqual(h.notices, [['guidance.speechRecognitionDenied', 'info']]);
+    assert.deepEqual(h.notices, [['guidance.microphoneDenied', 'info']]);
   } finally { h.unmount(); }
 });
 
@@ -250,6 +263,48 @@ test('the first iOS speech permission dialog does not cancel dictation; a real b
       assert.equal(h.native.starts.length, state === 'inactive' ? 1 : 0);
     } finally { h.unmount(); }
   }
+});
+
+test('Android permission activity can background the app before recording begins', async () => {
+  let resolve;
+  const permission = new Promise(done => { resolve = done; });
+  const h = buttonHarness({ permission: () => permission, platform: 'android' });
+  try {
+    h.render().props.onPress(); await tick();
+    h.appState('background'); h.appState('active'); resolve(true); await tick();
+    assert.equal(h.native.starts.length, 1);
+  } finally { h.unmount(); }
+});
+
+test('check-in recovers from device speech errors or denial using the permitted recorder', async () => {
+  for (const permission of [true, false]) {
+    const h = buttonHarness({ permission });
+    try {
+      h.render().props.onPress(); await tick();
+      if (permission) {
+        h.native.emit('error', { error: 'language-not-supported' }); h.native.emit('end'); await tick();
+      }
+      assert.equal(h.captures, 1);
+      assert.deepEqual(h.notices, [['guidance.voiceFallbackRecording', 'info']]);
+      assert.equal(h.render().props.accessibilityLabel, 'guidance.stopRecording');
+      assert.deepEqual(h.uploads, []);
+      h.render().props.onPress(); await tick();
+      assert.deepEqual(h.uploads, [['file:///voice.m4a', 'vi', 'checkin']]);
+      assert.deepEqual(h.texts, ['Tôi bị đau đầu']);
+    } finally { h.unmount(); }
+  }
+});
+
+test('stopping speech explicitly never starts a new recorder after a native error', async () => {
+  const h = buttonHarness();
+  try {
+    h.render().props.onPress(); await tick();
+    h.render().props.onPress(); await tick();
+    h.native.emit('error', { error: 'client' }); h.native.emit('end'); await tick();
+    assert.equal(h.captures, 0);
+    assert.deepEqual(h.uploads, []);
+    assert.equal(h.render().props.disabled, false);
+  } finally { h.unmount(); }
 });
 
 // Run the real assistant owner, voice controller, modal queue and permission

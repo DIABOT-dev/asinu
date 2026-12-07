@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +31,7 @@ export function useVoiceAnswer({ onText, onInterimText, onBeforeAi, onProcessing
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const recorder = useRef<any>(null);
-  const live = useRef<LiveDictation | null>(null);
+  const live = useRef<{ dictation: LiveDictation; stoppedByUser: boolean } | null>(null);
   const callbacks = useRef({ onText, onInterimText });
   callbacks.current = { onText, onInterimText };
   const alive = useRef(true);
@@ -48,16 +48,20 @@ export function useVoiceAnswer({ onText, onInterimText, onBeforeAi, onProcessing
       permissionRequest.current = null;
       const previous = recorder.current; recorder.current = null;
       const dictation = live.current; live.current = null;
-      dictation?.cancel();
+      dictation?.dictation.cancel();
       callbacks.current.onInterimText?.('');
       void previous?.stopAndUnloadAsync().catch(() => {});
       locked.current = false;
       if (alive.current) { setRecording(false); setBusy(false); }
     };
     const sub = AppState.addEventListener('change', state => {
-      // iOS temporarily becomes inactive while its microphone dialog is open.
-      // A real background/blur still cancels the request and any recording.
-      if (state !== 'active' && !(state === 'inactive' && permissionRequest.current !== null)) {cancel();}
+      // A system permission sheet can pause the host Activity on Android.
+      // The permission presenter waits for the app to resume before continuing.
+      const permissionSheet = permissionRequest.current !== null &&
+        (state === 'inactive' || (Platform.OS === 'android' && state === 'background'));
+      if (state !== 'active' && !permissionSheet) {
+        cancel();
+      }
     });
     return () => { alive.current = false; cancel(); sub.remove(); };
   }, [focused, sessionKey]);
@@ -68,6 +72,70 @@ export function useVoiceAnswer({ onText, onInterimText, onBeforeAi, onProcessing
     const current = () => alive.current && version === revision.current && (isSessionCurrent?.() ?? true);
     let transcribing = false;
     let waitingForLiveResult = false;
+    let recovering = false;
+
+    const requestPermission = async (
+      read: () => Promise<PermissionDecision>,
+      request: () => Promise<PermissionDecision>,
+    ) => {
+      permissionRequest.current = version;
+      try {
+        if (!withPermissionPrompt) {
+          return await request();
+        }
+        const existing = await read();
+        return existing.granted ? existing : await withPermissionPrompt(request);
+      } finally {
+        if (permissionRequest.current === version) {
+          permissionRequest.current = null;
+        }
+      }
+    };
+
+    const startFileRecording = async () => {
+      const permission = await requestPermission(Audio.getPermissionsAsync, () => Audio.requestPermissionsAsync(current));
+      if (!current()) {
+        return false;
+      }
+      if (!permission.granted) {
+        notify(t('guidance.microphoneDenied'), 'info');
+        return false;
+      }
+      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+      if (!current()) {
+        return false;
+      }
+      const result = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+      if (!current()) {
+        await result.recording.stopAndUnloadAsync();
+        return false;
+      }
+      recorder.current = result.recording;
+      setRecording(true);
+      return true;
+    };
+
+    const unlock = () => {
+      if (current()) {
+        locked.current = false;
+        setBusy(false);
+      }
+    };
+
+    const reportFailure = async () => {
+      if (!current()) {
+        return;
+      }
+      const previous = recorder.current;
+      recorder.current = null;
+      await previous?.stopAndUnloadAsync().catch(() => {});
+      await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true }).catch(() => {});
+      if (current()) {
+        setRecording(false);
+        notify(t(transcribing ? 'guidance.voiceTranscriptionFailure' : 'guidance.voiceRecordingFailure'), 'error');
+      }
+    };
+
     setBusy(true);
     try {
       await guidanceAudio.stop();
@@ -82,7 +150,8 @@ export function useVoiceAnswer({ onText, onInterimText, onBeforeAi, onProcessing
       if (live.current) {
         waitingForLiveResult = true;
         setRecording(false);
-        live.current.stop();
+        live.current.stoppedByUser = true;
+        live.current.dictation.stop();
       } else if (recorder.current) {
         const previous = recorder.current; recorder.current = null;
         setRecording(false);
@@ -101,17 +170,21 @@ export function useVoiceAnswer({ onText, onInterimText, onBeforeAi, onProcessing
         if (!(await onBeforeAi()) || !current()) {return;}
         const speech = getLiveDictationModule();
         if (speech) {
-          permissionRequest.current = version;
-          let permission;
-          try {
-            const existing = withPermissionPrompt ? await speech.getPermissionsAsync() : null;
-            const request = () => runNativePermission(() => speech.requestPermissionsAsync(), { key: 'microphone', canRun: current });
-            permission = existing?.granted ? existing
-              : await (withPermissionPrompt ? withPermissionPrompt(request) : request());
-          } finally { if (permissionRequest.current === version) {permissionRequest.current = null;} }
-          if (!current()) {return;}
+          const permission = await requestPermission(
+            () => speech.getPermissionsAsync(),
+            () => runNativePermission(() => speech.requestPermissionsAsync(), { key: 'microphone', canRun: current }),
+          );
+          if (!current()) {
+            return;
+          }
           if (!permission.granted) {
-            notify(t('guidance.speechRecognitionDenied'), 'info');
+            if (purpose === 'checkin') {
+              if (await startFileRecording() && current()) {
+                notify(t('guidance.voiceFallbackRecording'), 'info');
+              }
+            } else {
+              notify(t('guidance.speechRecognitionDenied'), 'info');
+            }
             return;
           }
           const dictation = createLiveDictation(speech, {
@@ -119,47 +192,41 @@ export function useVoiceAnswer({ onText, onInterimText, onBeforeAi, onProcessing
             onInterim: text => { if (current()) {callbacks.current.onInterimText?.(text);} },
             onDone: result => {
               if (!current()) {return;}
+              const stoppedByUser = live.current?.stoppedByUser;
               live.current = null;
               callbacks.current.onInterimText?.('');
-              setRecording(false); setBusy(false); locked.current = false;
+              setRecording(false);
+              if (purpose === 'checkin' && !stoppedByUser && !result.text && result.error &&
+                !['aborted', 'no-speech', 'speech-timeout'].includes(result.error)) {
+                recovering = true;
+                locked.current = true;
+                setBusy(true);
+                startFileRecording().then(started => {
+                  if (started && current()) {
+                    notify(t('guidance.voiceFallbackRecording'), 'info');
+                  }
+                }).catch(reportFailure).finally(unlock);
+                return;
+              }
+              unlock();
               if (result.text) {callbacks.current.onText(result.text);}
               else {notify(t(result.error ? 'guidance.voiceTranscriptionFailure' : 'guidance.voiceFailure'), result.error ? 'error' : 'info');}
             },
           });
-          live.current = dictation;
+          live.current = { dictation, stoppedByUser: false };
           setRecording(true);
           dictation.start();
           return;
         }
-        permissionRequest.current = version;
-        let permission;
-        try {
-          const existing = withPermissionPrompt ? await Audio.getPermissionsAsync() : null;
-          const request = () => Audio.requestPermissionsAsync(current);
-          permission = existing?.granted ? existing
-            : await (withPermissionPrompt ? withPermissionPrompt(request) : request());
-        }
-        finally { if (permissionRequest.current === version) {permissionRequest.current = null;} }
-        if (!current()) {return;}
-        if (!permission.granted) { notify(t('guidance.microphoneDenied'), 'info'); return; }
-        await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-        if (!current()) {return;}
-        const result = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-        if (!current()) { await result.recording.stopAndUnloadAsync(); return; }
-        recorder.current = result.recording; setRecording(true);
+        await startFileRecording();
       }
     } catch {
-      if (current()) {
-        const previous = recorder.current; recorder.current = null;
-        await previous?.stopAndUnloadAsync().catch(() => {});
-        await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true }).catch(() => {});
-        if (current()) {
-          setRecording(false);
-          notify(t(transcribing ? 'guidance.voiceTranscriptionFailure' : 'guidance.voiceRecordingFailure'), 'error');
-        }
+      await reportFailure();
+    } finally {
+      if (!waitingForLiveResult && !recovering) {
+        unlock();
       }
     }
-    finally { if (current() && !waitingForLiveResult) { locked.current = false; setBusy(false); } }
   };
   const label = t(recording ? 'guidance.stopRecording' : 'guidance.speak');
   return { press, label, t, recording, busy, disabled, focused, purpose };

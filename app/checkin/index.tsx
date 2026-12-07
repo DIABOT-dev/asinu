@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -44,6 +45,7 @@ import { CheckinConclusionLoading } from '../../src/features/checkin/CheckinConc
 import { CheckinQuestionLoading } from '../../src/features/checkin/CheckinQuestionLoading';
 import type { CheckinQuestionStage } from '../../src/features/checkin/wait-for-triage';
 import { useCheckinQuestionViewport } from '../../src/features/checkin/useCheckinQuestionViewport';
+import { useCheckinInputViewport } from '../../src/features/checkin/useCheckinInputViewport';
 import { hasDisplayCheckinConclusion, checkinConclusionSpeech, recordedCheckinSymptoms } from '../../src/features/checkin/checkin-conclusion';
 import { formatTriageOptionLabel, formatTriageQuestionLabel, getTriageOptionIcon } from '../../src/features/checkin/triage-option-display';
 import { type BodyLocation } from '../../src/features/checkin/location-details';
@@ -273,6 +275,8 @@ function CheckinScreen() {
   };
   const questionViewport = useCheckinQuestionViewport(mainScrollRef, `${screen}:${currentStep}:${currentQ}`,
     screen === 'triage' && !isPractice, loading);
+  const revealAnswerInput = useCheckinInputViewport(mainScrollRef, guideScrollOffset,
+    !loading && (screen === 'location' || screen === 'triage'));
 
   // Illusion layer state
   const [currentEmpathy, setCurrentEmpathy] = useState<{ text: string; templateId: string } | null>(null);
@@ -718,6 +722,7 @@ function CheckinScreen() {
         onDecline={handleAiConsentDecline}
       />
       <GuideScrollScope scrollRef={mainScrollRef} offset={guideScrollOffset}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'android' ? 'padding' : undefined}>
       <ScrollView
         ref={mainScrollRef}
         style={{ flex: 1, backgroundColor: screen === 'status' ? (isDark ? colors.background : '#f4fdfb') : '#f3fbf8' }}
@@ -728,9 +733,14 @@ function CheckinScreen() {
         bounces={false}
         overScrollMode="never"
         onScroll={handleMainScroll}
-        onContentSizeChange={questionViewport.onContentSizeChange}
+        onFocus={revealAnswerInput}
+        onLayout={revealAnswerInput}
+        onContentSizeChange={() => {
+          questionViewport.onContentSizeChange();
+          revealAnswerInput();
+        }}
         onScrollBeginDrag={questionViewport.onScrollBeginDrag}
-        scrollEventThrottle={120}
+        scrollEventThrottle={16}
       >
         {entryError ? <StateError message={t('checkinResumeError')} onRetry={() => setEntryAttempt(value => value + 1)} /> : null}
         {!entryError && screen === 'status' && <StatusScreen styles={styles} onSelect={handleStatusSelect} isFollowUp={isFollowUp} instant={isInstantEntry} practice={isPractice} />}
@@ -794,6 +804,7 @@ function CheckinScreen() {
           />
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
       </GuideScrollScope>
     </GuidePracticeScope>
   );

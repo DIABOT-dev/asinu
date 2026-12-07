@@ -16,6 +16,7 @@
     "stopRecording": "Done",
     "microphoneDenied": "Microphone permission isn't available. You can still type your answer.",
     "speechRecognitionDenied": "Speech recognition permission isn't available. Enable it in Settings or type your answer.",
+    "voiceFallbackRecording": "The microphone is recording. Speak again, then tap Done to turn your audio into text.",
     "voiceFailure": "Couldn't hear your answer. Please try again or type it.",
     "voiceRecordingFailure": "Couldn't record from the microphone. Check microphone permission and try again.",
     "voiceTranscriptionFailure": "Couldn't turn your speech into text. Check your connection and tap Speak to try again.",

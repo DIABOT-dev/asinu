@@ -215,3 +215,80 @@ test('tutorial scrolling is unaffected and unmount releases all native work', ()
   assert.equal(h.frames.size, 0);
   assert.equal(h.listeners.size, 0);
 });
+
+test('keyboard and late native layout keep only the focused answer above the visible edge', () => {
+  const listeners = new Map();
+  const cleanups = [];
+  const scrolls = [];
+  let frameId = 0;
+  const frames = new Map();
+  let keyboardTop = 340;
+  let viewportHeight = 620;
+  let inputTop = 380;
+  const input = { measureInWindow: (fn) => fn(0, inputTop, 300, 46) };
+  let focused = input;
+  const offset = { current: 120 };
+  const viewport = {
+    getNativeScrollRef: () => ({
+      measureInWindow: (fn) => fn(0, 70, 380, viewportHeight),
+    }),
+    scrollTo: (position) => scrolls.push(position),
+  };
+  const exports = {};
+  const output = ts.transpileModule(
+    fs.readFileSync('src/features/checkin/useCheckinInputViewport.ts', 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+  ).outputText;
+  const adapters = {
+    react: {
+      useCallback: (work) => work,
+      useRef: (current) => ({ current }),
+      useEffect: (work) => cleanups.push(work()),
+    },
+    'react-native': {
+      TextInput: { State: { currentlyFocusedInput: () => focused } },
+      Keyboard: {
+        metrics: () => keyboardTop ? { screenY: keyboardTop } : undefined,
+        addListener: (name, fn) => {
+          listeners.set(name, fn);
+          return { remove: () => listeners.delete(name) };
+        },
+      },
+    },
+  };
+  new Function('exports', 'require', 'requestAnimationFrame', 'cancelAnimationFrame', output)(
+    exports, (id) => adapters[id],
+    (fn) => { frames.set(++frameId, fn); return frameId; },
+    (id) => frames.delete(id),
+  );
+  const reveal = exports.useCheckinInputViewport({ current: viewport }, offset, true);
+  const flush = () => {
+    const work = [...frames.values()];
+    frames.clear();
+    for (const run of work) run();
+  };
+  listeners.get('keyboardDidShow')();
+  flush();
+  assert.deepEqual(scrolls, [{ y: 230, animated: false }]);
+
+  // Android has already resized. Use the shorter viewport when it ends before
+  // the keyboard's reported position, and coalesce multiple layout signals.
+  viewportHeight = 240;
+  inputTop = 292;
+  offset.current = 230;
+  reveal();
+  reveal();
+  assert.equal(frames.size, 1);
+  flush();
+  assert.deepEqual(scrolls.at(-1), { y: 282, animated: false });
+
+  inputTop = 225;
+  reveal(); flush();
+  focused = null;
+  reveal(); flush();
+  assert.equal(scrolls.length, 2);
+  reveal();
+  cleanups.forEach((cleanup) => cleanup?.());
+  assert.equal(frames.size, 0);
+  assert.equal(listeners.size, 0);
+});
