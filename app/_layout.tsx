@@ -54,6 +54,7 @@ import { useScaledTypography } from "../src/hooks/useScaledTypography";
 import { trackScreenViewed } from "../src/lib/screenTracking";
 import { useGuardedRouter } from "../src/hooks/useGuardedRouter";
 import {
+  isDoctorCareEnabled,
   isDoctorFeaturesEnabled,
   isDoctorIvrCallEnabled,
   isExpertConsultationEnabled,
@@ -181,8 +182,10 @@ export default function RootLayout() {
                             name="doctor-interview/[sessionId]"
                             options={{ presentation: "fullScreenModal" }}
                           />
-                          <Stack.Screen name="doctor-care" />
                           <Stack.Screen name="privacy-center" />
+                        </Stack.Protected>
+                        <Stack.Protected guard={isDoctorCareEnabled}>
+                          <Stack.Screen name="doctor-care" />
                         </Stack.Protected>
                         <Stack.Protected guard={isDoctorIvrCallEnabled}>
                           <Stack.Screen name="doctor-call/[sessionId]" />

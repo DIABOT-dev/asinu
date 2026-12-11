@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
+  Image,
   SectionList,
   Pressable,
   StyleSheet,
@@ -23,6 +24,8 @@ import { useThemeColors } from "../src/hooks/useThemeColors";
 import { useGuardedRouter as useRouter } from "../src/hooks/useGuardedRouter";
 import { env } from "../src/lib/env";
 import { radius, shadows, spacing, typography } from "../src/styles";
+
+const asinuConsultation = require("../assets/images/doctor-consultation/asinu-consultation.webp");
 
 const TERMINAL_STATUSES = new Set([
   "completed",
@@ -87,7 +90,7 @@ export default function DoctorConsultationHistoryScreen() {
     );
     return [
       { title: tSettings("doctorConsultationHistoryOngoing"), data: ongoing },
-      { title: tSettings("doctorConsultationHistoryClosed"), data: closed },
+      { title: null, data: closed },
     ].filter((section) => section.data.length > 0);
   }, [tasks, tSettings]);
 
@@ -127,6 +130,9 @@ export default function DoctorConsultationHistoryScreen() {
       const statusLabel = tHome(statusKey(item.status), {
         defaultValue: tHome("doctorConsultationStatusUnknown"),
       });
+      const badgeLabel = status === "expired"
+        ? tSettings("doctorConsultationHistoryExpiredBadge")
+        : statusLabel;
       const date = formatDate(
         item.created_at,
         i18n.resolvedLanguage ?? i18n.language
@@ -155,14 +161,12 @@ export default function DoctorConsultationHistoryScreen() {
           style={({ pressed }) => [styles.taskCard, pressed && styles.pressed]}
         >
           <View style={styles.taskContent}>
-            <View style={[styles.taskIcon, active && styles.taskIconActive]}>
-              <Ionicons
-                name="chatbubble-ellipses-outline"
-                size={21}
-                color={active ? colors.primaryText : colors.textSecondary}
-                accessible={false}
-              />
-            </View>
+            <Image
+              source={asinuConsultation}
+              style={styles.taskIcon}
+              resizeMode="contain"
+              accessible={false}
+            />
             <View style={styles.taskBody}>
               <Text numberOfLines={2} style={styles.taskTitle}>
                 {title}
@@ -173,12 +177,6 @@ export default function DoctorConsultationHistoryScreen() {
                 </Text>
               ) : null}
             </View>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={colors.textSecondary}
-              accessible={false}
-            />
           </View>
           <View style={styles.taskMetaRow}>
             {date ? (
@@ -211,7 +209,7 @@ export default function DoctorConsultationHistoryScreen() {
                   appearance && { color: appearance.color, fontWeight: "700" },
                 ]}
               >
-                {statusLabel}
+                {badgeLabel}
               </Text>
             </View>
           </View>
@@ -255,11 +253,13 @@ export default function DoctorConsultationHistoryScreen() {
         <SectionList
           sections={sections}
           stickySectionHeadersEnabled={false}
-          renderSectionHeader={({ section }) => (
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
-              {section.title}
-            </Text>
-          )}
+          renderSectionHeader={({ section }) =>
+            section.title ? (
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                {section.title}
+              </Text>
+            ) : null
+          }
           keyExtractor={(item) => item.task_id}
           renderItem={renderTask}
           contentContainerStyle={[
@@ -365,14 +365,7 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
     taskIcon: {
       width: 44,
       height: 44,
-      alignItems: "center",
-      justifyContent: "center",
       alignSelf: "flex-start",
-      borderRadius: radius.md,
-      backgroundColor: colors.surfaceMuted,
-    },
-    taskIconActive: {
-      backgroundColor: colors.primaryLight,
     },
     sectionTitle: {
       color: colors.textPrimary,
@@ -397,30 +390,29 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
       marginTop: spacing.xs,
     },
     taskMetaRow: {
-      alignItems: "center",
+      alignItems: "flex-start",
       flexDirection: "row",
-      flexWrap: "wrap",
-      justifyContent: "space-between",
       gap: spacing.sm,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: colors.border,
-      paddingTop: spacing.md,
     },
     taskDateGroup: {
       flexDirection: "row",
       alignItems: "center",
-      flexShrink: 1,
+      maxWidth: "55%",
+      paddingVertical: spacing.xs + 1,
       gap: spacing.xs,
     },
     taskDate: {
       color: colors.textSecondary,
       flexShrink: 1,
       fontSize: textSize.xs,
+      fontVariant: ["tabular-nums"],
     },
     status: {
       alignItems: "center",
       flexDirection: "row",
       flexShrink: 1,
+      minWidth: 0,
+      marginStart: "auto",
       gap: spacing.xs,
       borderRadius: radius.full,
       backgroundColor: colors.surfaceMuted,

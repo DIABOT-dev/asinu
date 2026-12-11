@@ -15,6 +15,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   View,
+  type ImageSourcePropType,
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,7 +35,7 @@ const SLOT_META: Array<{
   slot: TimeSlot;
   labelKey: string;
   descKey: string;
-  iconColor: string;
+  icon: ImageSourcePropType;
   defaultTime: string;
   hourRange: [number, number];
 }> = [
@@ -42,7 +43,7 @@ const SLOT_META: Array<{
     slot: 'morning',
     labelKey: 'scheduleMorning',
     descKey: 'scheduleMorningDesc',
-    iconColor: '#f59e0b',
+    icon: require('../../assets/images/reminders/asinu-morning.webp'),
     defaultTime: '08:00',
     hourRange: [5, 11],
   },
@@ -50,7 +51,7 @@ const SLOT_META: Array<{
     slot: 'afternoon',
     labelKey: 'scheduleAfternoon',
     descKey: 'scheduleAfternoonDesc',
-    iconColor: '#ea580c',
+    icon: require('../../assets/images/reminders/asinu-afternoon.webp'),
     defaultTime: '14:00',
     hourRange: [11, 17],
   },
@@ -58,7 +59,7 @@ const SLOT_META: Array<{
     slot: 'evening',
     labelKey: 'scheduleEvening',
     descKey: 'scheduleEveningDesc',
-    iconColor: '#7c3aed',
+    icon: require('../../assets/images/reminders/asinu-evening.webp'),
     defaultTime: '21:00',
     hourRange: [17, 23],
   },
@@ -526,16 +527,7 @@ export default function ReminderConfigScreen() {
                     accessibilityState={{ disabled }}
                   >
                     <View style={styles.cardMainRow}>
-                      {/* Left circular icon */}
-                      <View style={styles.slotIconCircle}>
-                        {meta.slot === 'evening' ? (
-                          <MaterialCommunityIcons name="weather-night" size={26} color={meta.iconColor} />
-                        ) : meta.slot === 'afternoon' ? (
-                          <Ionicons name="sunny" size={26} color={meta.iconColor} />
-                        ) : (
-                          <Ionicons name="sunny-outline" size={26} color={meta.iconColor} />
-                        )}
-                      </View>
+                      <Image source={meta.icon} style={styles.slotIcon} resizeMode="contain" accessible={false} />
 
                       {/* Text & Pills */}
                       <View style={styles.slotCopy}>
@@ -653,12 +645,10 @@ function createStyles(_typography: ReturnType<typeof useScaledTypography>) {
       gap: 14,
       zIndex: 2,
     },
-    slotIconCircle: {
+    slotIcon: {
       width: 52,
       height: 52,
-      borderRadius: 26,
-      alignItems: 'center',
-      justifyContent: 'center',
+      flexShrink: 0,
     },
     slotCopy: {
       flex: 1,

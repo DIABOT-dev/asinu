@@ -1,6 +1,11 @@
 import { runNativePermission } from "./native-permissions";
 import { checkinPresentation } from "./checkin-presentation";
-import { isDoctorFeaturesEnabled, isDoctorIvrCallEnabled, isExpertConsultationEnabled } from "./appEnv";
+import {
+  isDoctorCareEnabled,
+  isDoctorFeaturesEnabled,
+  isDoctorIvrCallEnabled,
+  isExpertConsultationEnabled,
+} from "./appEnv";
 // Push notification service for care circle invitations
 // Note: This requires expo-notifications to be installed
 // Run: npx expo install expo-notifications
@@ -29,18 +34,19 @@ export function setupNotificationHandler(): void {
     Notifications.setNotificationHandler({
       handleNotification: async (notification) => {
         const data = (notification?.request?.content?.data || {}) as any;
+        const hiddenCarePlan = data.type === "doctor_care" && !isDoctorCareEnabled;
         // Local re-emit (đã alert ở lần đầu) → KHÔNG show banner/sound nữa,
         // chỉ giữ trong notification list. Tránh double-banner trong foreground.
         const isLocalReemit =
           !!data?._isLocalReemit || checkinPresentation.isBlocked();
         return {
-          shouldShowAlert: !isLocalReemit,
-          shouldPlaySound: !isLocalReemit,
+          shouldShowAlert: !isLocalReemit && !hiddenCarePlan,
+          shouldPlaySound: !isLocalReemit && !hiddenCarePlan,
           // false để badge KHÔNG tự +1 mỗi push (badge clear bằng
           // setBadgeCount() khi app focus).
           shouldSetBadge: false,
-          shouldShowBanner: !isLocalReemit,
-          shouldShowList: true,
+          shouldShowBanner: !isLocalReemit && !hiddenCarePlan,
+          shouldShowList: !hiddenCarePlan,
         };
       },
     });
@@ -453,12 +459,14 @@ export function addNotificationReceivedListener(
 ) {
   const subscription = Notifications.addNotificationReceivedListener(
     (notification) => {
+      const { title, body, data } = notification.request.content;
+      if (data?.type === "doctor_care" && !isDoctorCareEnabled) return;
       // Add to notification store
       const { addNotification } = useNotificationStore.getState();
       addNotification({
-        title: notification.request.content.title || i18n.t("notification"),
-        body: notification.request.content.body || "",
-        data: notification.request.content.data,
+        title: title || i18n.t("notification"),
+        body: body || "",
+        data,
       });
 
       // Call custom callback
@@ -715,7 +723,7 @@ export function routeFromNotificationData(
     return "/doctor-consultation";
   }
   if (type === "doctor_care") {
-    if (!isExpertConsultationEnabled) return "/(tabs)/home";
+    if (!isDoctorCareEnabled) return "/(tabs)/home";
     return {
       pathname: "/doctor-care",
       params: { relationshipId: String(data?.relationship_id || "") },

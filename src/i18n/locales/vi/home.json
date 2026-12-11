@@ -467,6 +467,15 @@
   "doctorConsultationVoiceMessage": "Tin nhắn thoại",
   "doctorConsultationOpenImage": "Mở ảnh toàn màn hình",
   "doctorConsultationImageLoadError": "Chưa mở được ảnh. Vui lòng thử lại.",
+  "consultationMediaDownload": {
+    "action": "Tải xuống",
+    "downloading": "Đang tải xuống…",
+    "saved": "Đã lưu vào thư viện Ảnh.",
+    "started": "Đã bắt đầu tải xuống.",
+    "permission": "Hãy cho phép Asinu thêm ảnh và video vào thư viện Ảnh.",
+    "unavailable": "Hãy cập nhật Asinu để lưu ảnh và video.",
+    "failed": "Tải xuống chưa thành công. Vui lòng thử lại."
+  },
   "doctorConsultationZoomIn": "Phóng to ảnh",
   "doctorConsultationZoomOut": "Thu nhỏ ảnh",
   "doctorConsultationPlayVoice": "Phát tin nhắn thoại",

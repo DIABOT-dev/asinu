@@ -10,7 +10,7 @@ import { useThemeColors } from '../../hooks/useThemeColors';
 import { ApiError } from '../../lib/apiClient';
 import { showToast } from '../../stores/toast.store';
 import { useAuthStore } from '../auth/auth.store';
-import { VoiceAnswerButton } from '../guidance/VoiceAnswerButton';
+import { renderVoiceAnswerButton, useVoiceAnswer } from '../guidance/VoiceAnswerButton';
 import { applyReminderTimes, getNotificationPreferences, planReminderTimes,
   type NotificationPreferences, type ReminderAssistantPlan } from '../notifications/notifications.api';
 
@@ -123,6 +123,17 @@ export function ReminderAssistant({ preferences, disabled, onPreferences, onBusy
   };
   submitRef.current = () => run();
   const unavailable = disabled || busy;
+  const voice = useVoiceAnswer({
+    purpose: 'reminder',
+    disabled: unavailable,
+    onBeforeAi: beforeVoice,
+    onProcessingChange: setVoiceBusy,
+    onInterimText: setInterim,
+    onText: recognized => {
+      setInterim('');
+      updateText(`${text.trimEnd()} ${recognized}`.trim().slice(0, 3000));
+    },
+  });
   return <View style={styles.section} testID="reminder-assistant">
     <AiDataConsentModal visible={showConsent} onDecline={() => { setShowConsent(false); resumeSubmit.current = false; }}
       onAgree={() => { setShowConsent(false); if (resumeSubmit.current) { resumeSubmit.current = false; void submitRef.current(); } }} />
@@ -144,9 +155,7 @@ export function ReminderAssistant({ preferences, disabled, onPreferences, onBusy
         editable={!unavailable && !voiceBusy} placeholderTextColor={colors.textSecondary}
         placeholder={t(clarification ? 'reminderAssistant.answerPlaceholder' : 'reminderAssistant.placeholder')}
         value={interim ? `${text.trimEnd()} ${interim}`.trim().slice(0, 3000) : text} onChangeText={updateText} />
-      <VoiceAnswerButton purpose="reminder" disabled={unavailable} onBeforeAi={beforeVoice}
-        onProcessingChange={setVoiceBusy} onInterimText={setInterim}
-        onText={recognized => { setInterim(''); updateText(`${text.trimEnd()} ${recognized}`.trim().slice(0, 3000)); }} />
+      {renderVoiceAnswerButton(voice, { iconOnly: true, color: colors.primaryText })}
     </View>
     <Pressable testID="reminder-assistant-submit" accessibilityRole="button" accessibilityState={{ busy, disabled: unavailable || voiceBusy || !text.trim() }}
       disabled={unavailable || voiceBusy || !text.trim()} onPress={() => void run()}
@@ -166,7 +175,7 @@ const styles = StyleSheet.create({
   hint: { fontSize: 15, lineHeight: 22 },
   body: { fontSize: 15, lineHeight: 23 },
   inputRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, borderWidth: 1, padding: 8, gap: 4 },
-  input: { flex: 1, fontSize: 16, lineHeight: 24, padding: 8, minHeight: 100, maxHeight: 180, textAlignVertical: 'top' },
+  input: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 24, padding: 8, maxHeight: 180, textAlignVertical: 'center' },
   submit: { minHeight: 50, borderRadius: 25, paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   submitText: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
   clarification: { gap: 4 },

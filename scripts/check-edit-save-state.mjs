@@ -12,7 +12,7 @@ function evaluate(source, imports = {}) {
   // Execute the real screens, their fields and their submission handlers.
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', output)(module, module.exports, id => {
-    if (id.endsWith('.png')) return id;
+    if (/\.(png|webp)$/.test(id)) return id;
     assert.ok(id in imports, `Missing edit adapter: ${id}`);
     return imports[id];
   });
@@ -430,6 +430,7 @@ await test('the member inbox shows only that member and clears visible entries w
     '../../../src/hooks/useGuardedRouter': { useGuardedRouter: () => ({ back() {} }) },
     '../../../src/hooks/useThemeColors': { useThemeColors: () => ({ colors: theme.lightColors }) },
     '../../../src/lib/apiClient': { ApiError },
+    '../../../src/lib/appEnv': { isDoctorCareEnabled: false },
     '../../../src/styles': theme,
   });
   h.render(Screen); h.effects();

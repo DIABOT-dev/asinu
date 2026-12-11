@@ -3,7 +3,7 @@
   "doctorConsultation": "Consult a specialist",
   "doctorConsultationHistory": "Consultation history",
   "doctorConsultationHistoryOngoing": "Waiting or in progress",
-  "doctorConsultationHistoryClosed": "Closed",
+  "doctorConsultationHistoryExpiredBadge": "Timed out",
   "doctorConsultationHistoryFollowup": "Follow-up available",
   "doctorConsultationHistoryEmpty": "No consultations yet",
   "fontSize": "App Font Size",

@@ -219,6 +219,19 @@ await test('foreground re-emission never produces a second sound', async () => {
   assert.equal(result.shouldPlaySound, false);
   assert.equal(result.shouldShowBanner, false);
 });
+await test('foreground banners and the system list honor care-plan visibility', async () => {
+  for (const enabled of [false, true]) {
+    const module = evaluate('src/lib/notifications.ts', {
+      ...notificationImports,
+      './appEnv': { ...appEnv, isDoctorCareEnabled: enabled },
+    });
+    module.setupNotificationHandler();
+    const result = await calls.handler.handleNotification({ request: { content: { data: { type: 'doctor_care' } } } });
+    assert.equal(result.shouldShowBanner, enabled);
+    assert.equal(result.shouldPlaySound, enabled);
+    assert.equal(result.shouldShowList, enabled);
+  }
+});
 await test('config plugin sync is idempotent and prevents Android resource collisions', () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'asinu-notification-sounds-'));
   try {

@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,8 +17,6 @@ import { useTranslation } from 'react-i18next';
 import * as Location from 'expo-location';
 import { ScaledText as Text } from '../../src/components/ScaledText';
 import { AppAlertModal } from '../../src/components/AppAlertModal';
-import { QuickActionTile } from '../../src/components/QuickActionTile';
-import { useFontSizeStore } from '../../src/stores/font-size.store';
 import { showToast } from '../../src/stores/toast.store';
 import { useAuthStore } from '../../src/features/auth/auth.store';
 import {
@@ -56,11 +53,6 @@ type ConsentChoice = {
   region?: CheckinVoicePreferences['region'];
   deviceLocation?: boolean;
 };
-const PERSONALIZATION_ACTIONS = [
-  { id: 'permissions', icon: 'shield-checkmark-outline' },
-  { id: 'address', icon: 'person-outline' },
-  { id: 'weather', icon: 'partly-sunny-outline' },
-] as const;
 
 export default function VoiceSettingsRoute() {
   const token = useAuthStore((state) => state.token);
@@ -79,12 +71,11 @@ export function VoiceSettings({ userId }: { userId: string }) {
   const { t: tc } = useTranslation('common');
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { width, fontScale } = useWindowDimensions();
-  const multiplier = useFontSizeStore((state) => state.multiplier);
-  const actionColumns = width < 360 || fontScale * multiplier >= 1.2 ? 2 : 3;
-  const actionWidth = (width - 40 - 12 * (actionColumns - 1)) / actionColumns;
-  const [section, setSection] = useState<PersonalizationSection | null>('narrator');
+  const [section, setSection] = useState<PersonalizationSection | null>(null);
   const [narrator, setNarrator] = useState<NarratorId | null>(null);
+  const narratorName = NARRATOR_OPTIONS.find(
+    (voice) => voice.id === (narrator ?? DEFAULT_NARRATOR)
+  )?.name;
   const [savingNarrator, setSavingNarrator] = useState(false);
   const narratorWrite = useRef(false);
   const [preview, setPreview] = useState<CallAudioState | null>(null);
@@ -316,6 +307,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
     return locate();
   };
   const ready = value && weatherRegionReady(value);
+  const permissionsOpen = section === 'permissions' || (section === 'weather' && !value?.weather_enabled);
   const areaLatitude =
     value?.region === 'device' ? value.location?.latitude : undefined;
   const areaLongitude =
@@ -386,6 +378,190 @@ export function VoiceSettings({ userId }: { userId: string }) {
       </View>
     );
 
+  const renderSectionCard = (
+    id: PersonalizationSection,
+    icon: React.ComponentProps<typeof Ionicons>['name'],
+    summary?: string
+  ) => {
+    const expanded = id === 'permissions' ? permissionsOpen : section === id;
+    const disabled = id !== 'narrator' && !value;
+    const label = t(
+      id === 'narrator' ? 'personalization.narrator' : `personalization.sections.${id}`
+    );
+    return (
+      <Pressable
+        testID={id === 'narrator' ? 'voice-narrator-list' : `voice-action-${id}`}
+        accessibilityRole="button"
+        accessibilityLabel={summary ? `${label}, ${summary}` : label}
+        accessibilityState={{ expanded, disabled }}
+        disabled={disabled}
+        onPress={() => setSection(expanded ? null : id)}
+        style={({ pressed }) => [
+          styles.sectionCard,
+          disabled && styles.disabledCard,
+          pressed && styles.pressedCard,
+        ]}
+      >
+        <Ionicons
+          name={icon}
+          size={24}
+          color={colors.primaryDark}
+          accessible={false}
+        />
+        <View style={styles.itemCopy}>
+          <Text style={styles.subheading}>{label}</Text>
+          {summary && <Text style={styles.copy}>{summary}</Text>}
+        </View>
+        <Ionicons
+          name={expanded ? 'chevron-up' : 'chevron-down'}
+          size={20}
+          color={colors.textSecondary}
+          accessible={false}
+        />
+      </Pressable>
+    );
+  };
+
+  const weatherOptions = value && section === 'weather' && (
+    <View style={styles.panel}>
+      <>
+        {!value.weather_enabled && (
+          <Text style={styles.copy}>
+            {t('personalization.chooseRegion')}
+          </Text>
+        )}
+        <Text style={styles.subheading}>
+          {t('personalization.regionTitle')}
+        </Text>
+        <View style={styles.options}>
+          {value.region === 'device' && (
+            <View
+              testID="weather-device-selected"
+              style={[styles.option, styles.selected]}
+            >
+              <View
+                accessible
+                accessibilityRole="radio"
+                accessibilityState={{ checked: true }}
+                accessibilityLabel={
+                  selectedDeviceArea?.label ||
+                  t('personalization.deviceRegion')
+                }
+                style={styles.selectedArea}
+              >
+                <Ionicons
+                  name="radio-button-on"
+                  size={22}
+                  color={colors.primaryDark}
+                  accessible={false}
+                />
+                <View style={styles.itemCopy}>
+                  <Text style={styles.optionText}>
+                    {selectedDeviceArea?.label ||
+                      t('personalization.deviceRegion')}
+                  </Text>
+                  {!selectedDeviceArea?.label && (
+                    <Text style={styles.copy}>
+                      {t(
+                        areaLoading
+                          ? 'personalization.areaNameLoading'
+                          : `personalization.areaNameIssues.${selectedDeviceArea?.issue || 'unavailable'}`
+                      )}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              {areaLoading ? (
+                <ActivityIndicator color={colors.primaryDark} />
+              ) : (
+                !selectedDeviceArea?.label && (
+                  <Pressable
+                    testID="weather-area-retry"
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      selectedDeviceArea?.issue === 'permission'
+                        ? 'personalization.useLocation'
+                        : 'personalization.retryAreaName'
+                    )}
+                    style={styles.back}
+                    disabled={busy}
+                    accessibilityState={{ disabled: busy }}
+                    onPress={() =>
+                      selectedDeviceArea?.issue === 'permission'
+                        ? selectDeviceRegion()
+                        : setAreaRetry((count) => count + 1)
+                    }
+                  >
+                    <Ionicons
+                      name="refresh-outline"
+                      size={22}
+                      color={colors.primaryDark}
+                    />
+                  </Pressable>
+                )
+              )}
+            </View>
+          )}
+          {REGION_OPTIONS.map((region) => (
+            <Pressable
+              key={region}
+              accessibilityRole="radio"
+              accessibilityLabel={t(
+                `personalization.regions.${region}`
+              )}
+              accessibilityState={{
+                checked: value.region === region,
+                disabled: busy,
+              }}
+              disabled={busy}
+              style={[
+                styles.option,
+                value.region === region && styles.selected,
+              ]}
+              onPress={() => selectRegion(region)}
+            >
+              <Ionicons
+                name={
+                  value.region === region
+                    ? 'radio-button-on'
+                    : 'radio-button-off'
+                }
+                size={22}
+                color={colors.primaryDark}
+                accessible={false}
+              />
+              <Text style={styles.optionText}>
+                {t(`personalization.regions.${region}`)}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('personalization.useLocation')}
+          disabled={busy}
+          accessibilityState={{ busy, disabled: busy }}
+          onPress={selectDeviceRegion}
+          style={styles.action}
+        >
+          <Ionicons
+            name="location-outline"
+            size={22}
+            color={colors.primaryDark}
+          />
+          <Text style={styles.optionText}>
+            {t('personalization.useLocation')}
+          </Text>
+        </Pressable>
+        {!ready && (
+          <Text style={styles.error}>
+            {t('personalization.chooseRegion')}
+          </Text>
+        )}
+      </>
+    </View>
+  );
+
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -411,26 +587,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
           { paddingBottom: insets.bottom + 24 },
         ]}
       >
-        <Pressable
-          accessibilityRole="button"
-          testID="voice-narrator-list"
-          accessibilityState={{ expanded: section === 'narrator' }}
-          onPress={() => setSection(section === 'narrator' ? null : 'narrator')}
-          style={({ pressed }) => [styles.narratorEntry, pressed && { opacity: 0.78 }]}
-        >
-          <Ionicons name="volume-medium-outline" size={24} color={colors.primaryDark} />
-          <View style={styles.areaCopy}>
-            <Text style={styles.subheading}>{t('personalization.narrator')}</Text>
-            <Text style={styles.copy}>
-              {NARRATOR_OPTIONS.find((voice) => voice.id === (narrator ?? DEFAULT_NARRATOR))?.name}
-            </Text>
-          </View>
-          <Ionicons
-            name={section === 'narrator' ? 'chevron-up' : 'chevron-down'}
-            size={20}
-            color={colors.textSecondary}
-          />
-        </Pressable>
+        {renderSectionCard('narrator', 'volume-medium-outline', narratorName)}
         {section === 'narrator' && (
           <View style={styles.options}>
             {NARRATOR_OPTIONS.map((voice) => {
@@ -479,244 +636,82 @@ export function VoiceSettings({ userId }: { userId: string }) {
             )}
           </View>
         )}
-        {!value && !error && <ActivityIndicator color={colors.primaryDark} />}
-        {!!value && (
-          <>
-            <View style={styles.actions}>
-              {PERSONALIZATION_ACTIONS.map((action) => (
-                <QuickActionTile
-                  key={action.id}
-                  testID={`voice-action-${action.id}`}
-                  label={t(`personalization.sections.${action.id}`)}
-                  expanded={section === action.id}
-                  style={{ width: actionWidth }}
-                  icon={
-                    <Ionicons
-                      name={action.icon}
-                      size={32}
-                      color={colors.primaryText}
-                      accessible={false}
-                    />
-                  }
-                  onPress={() =>
-                    setSection((current) =>
-                      current === action.id ? null : action.id
-                    )
-                  }
-                />
+        {renderSectionCard('permissions', 'shield-checkmark-outline')}
+        {value && permissionsOpen && (
+          <View style={styles.panel}>
+            {(['use_name', 'use_health', 'weather_enabled'] as const).map(
+              permissionSwitch
+            )}
+          </View>
+        )}
+        {!value?.weather_enabled && weatherOptions}
+        {value?.use_name && renderSectionCard('address', 'person-outline')}
+        {value?.use_name && section === 'address' && (
+          <View style={styles.panel}>
+            <Text style={styles.subheading}>
+              {t('personalization.addressTitle')}
+            </Text>
+            <View style={styles.options}>
+              {ADDRESS_OPTIONS.map((address) => (
+                <Pressable
+                  key={address}
+                  accessibilityRole="radio"
+                  accessibilityLabel={t(
+                    `personalization.address.${address}`
+                  )}
+                  accessibilityState={{
+                    checked: value.address === address,
+                    disabled: busy,
+                  }}
+                  disabled={busy}
+                  style={[
+                    styles.option,
+                    value.address === address && styles.selected,
+                  ]}
+                  onPress={() => persistSelection({ ...value, address })}
+                >
+                  <Ionicons
+                    name={
+                      value.address === address
+                        ? 'radio-button-on'
+                        : 'radio-button-off'
+                    }
+                    size={22}
+                    color={colors.primaryDark}
+                  />
+                  <Text style={styles.optionText}>
+                    {t(`personalization.address.${address}`)}
+                  </Text>
+                </Pressable>
               ))}
             </View>
-            {section === 'address' && (
-              <View style={styles.panel}>
-                <Text style={styles.subheading}>
-                  {t('personalization.addressTitle')}
-                </Text>
-                <View style={styles.options}>
-                  {ADDRESS_OPTIONS.map((address) => (
-                    <Pressable
-                      key={address}
-                      accessibilityRole="radio"
-                      accessibilityLabel={t(
-                        `personalization.address.${address}`
-                      )}
-                      accessibilityState={{
-                        checked: value.address === address,
-                        disabled: busy,
-                      }}
-                      disabled={busy}
-                      style={[
-                        styles.option,
-                        value.address === address && styles.selected,
-                      ]}
-                      onPress={() => persistSelection({ ...value, address })}
-                    >
-                      <Ionicons
-                        name={
-                          value.address === address
-                            ? 'radio-button-on'
-                            : 'radio-button-off'
-                        }
-                        size={22}
-                        color={colors.primaryDark}
-                      />
-                      <Text style={styles.optionText}>
-                        {t(`personalization.address.${address}`)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
-            {section === 'permissions' && (
-              <View style={styles.panel}>
-                {(['use_name', 'use_health', 'weather_enabled'] as const).map(
-                  permissionSwitch
-                )}
-              </View>
-            )}
-            {section === 'weather' && (
-              <View style={styles.panel}>
-                <>
-                  {!value.weather_enabled && (
-                    <Text style={styles.copy}>
-                      {t('personalization.chooseRegion')}
-                    </Text>
-                  )}
-                  <Text style={styles.subheading}>
-                    {t('personalization.regionTitle')}
-                  </Text>
-                  <View style={styles.options}>
-                    {value.region === 'device' && (
-                      <View
-                        testID="weather-device-selected"
-                        style={[styles.option, styles.selected]}
-                      >
-                        <View
-                          accessible
-                          accessibilityRole="radio"
-                          accessibilityState={{ checked: true }}
-                          accessibilityLabel={
-                            selectedDeviceArea?.label ||
-                            t('personalization.deviceRegion')
-                          }
-                          style={styles.selectedArea}
-                        >
-                          <Ionicons
-                            name="radio-button-on"
-                            size={22}
-                            color={colors.primaryDark}
-                            accessible={false}
-                          />
-                          <View style={styles.areaCopy}>
-                            <Text style={styles.optionText}>
-                              {selectedDeviceArea?.label ||
-                                t('personalization.deviceRegion')}
-                            </Text>
-                            {!selectedDeviceArea?.label && (
-                              <Text style={styles.copy}>
-                                {t(
-                                  areaLoading
-                                    ? 'personalization.areaNameLoading'
-                                    : `personalization.areaNameIssues.${selectedDeviceArea?.issue || 'unavailable'}`
-                                )}
-                              </Text>
-                            )}
-                          </View>
-                        </View>
-                        {areaLoading ? (
-                          <ActivityIndicator color={colors.primaryDark} />
-                        ) : (
-                          !selectedDeviceArea?.label && (
-                            <Pressable
-                              testID="weather-area-retry"
-                              accessibilityRole="button"
-                              accessibilityLabel={t(
-                                selectedDeviceArea?.issue === 'permission'
-                                  ? 'personalization.useLocation'
-                                  : 'personalization.retryAreaName'
-                              )}
-                              style={styles.back}
-                              disabled={busy}
-                              accessibilityState={{ disabled: busy }}
-                              onPress={() =>
-                                selectedDeviceArea?.issue === 'permission'
-                                  ? selectDeviceRegion()
-                                  : setAreaRetry((count) => count + 1)
-                              }
-                            >
-                              <Ionicons
-                                name="refresh-outline"
-                                size={22}
-                                color={colors.primaryDark}
-                              />
-                            </Pressable>
-                          )
-                        )}
-                      </View>
-                    )}
-                    {REGION_OPTIONS.map((region) => (
-                      <Pressable
-                        key={region}
-                        accessibilityRole="radio"
-                        accessibilityLabel={t(
-                          `personalization.regions.${region}`
-                        )}
-                        accessibilityState={{
-                          checked: value.region === region,
-                          disabled: busy,
-                        }}
-                        disabled={busy}
-                        style={[
-                          styles.option,
-                          value.region === region && styles.selected,
-                        ]}
-                        onPress={() => selectRegion(region)}
-                      >
-                        <Ionicons
-                          name={
-                            value.region === region
-                              ? 'radio-button-on'
-                              : 'radio-button-off'
-                          }
-                          size={22}
-                          color={colors.primaryDark}
-                          accessible={false}
-                        />
-                        <Text style={styles.optionText}>
-                          {t(`personalization.regions.${region}`)}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('personalization.useLocation')}
-                    disabled={busy}
-                    accessibilityState={{ busy, disabled: busy }}
-                    onPress={selectDeviceRegion}
-                    style={styles.action}
-                  >
-                    <Ionicons
-                      name="location-outline"
-                      size={22}
-                      color={colors.primaryDark}
-                    />
-                    <Text style={styles.optionText}>
-                      {t('personalization.useLocation')}
-                    </Text>
-                  </Pressable>
-                  {!ready && (
-                    <Text style={styles.error}>
-                      {t('personalization.chooseRegion')}
-                    </Text>
-                  )}
-                </>
-              </View>
-            )}
-            {!ready && value.weather_enabled && section !== 'weather' && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('personalization.chooseRegion')}
-                style={styles.action}
-                onPress={() => setSection('weather')}
-              >
-                <Ionicons
-                  name="location-outline"
-                  size={22}
-                  color={colors.primaryDark}
-                />
-                <Text style={styles.error}>
-                  {t('personalization.chooseRegion')}
-                </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
-                  color={colors.primaryDark}
-                />
-              </Pressable>
-            )}
-          </>
+          </View>
         )}
+        {value?.weather_enabled && renderSectionCard('weather', 'partly-sunny-outline')}
+        {value?.weather_enabled && weatherOptions}
+        {value && !ready && value.weather_enabled && section !== 'weather' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('personalization.chooseRegion')}
+            style={styles.action}
+            onPress={() => setSection('weather')}
+          >
+            <Ionicons
+              name="location-outline"
+              size={22}
+              color={colors.primaryDark}
+            />
+            <Text style={styles.error}>
+              {t('personalization.chooseRegion')}
+            </Text>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.primaryDark}
+            />
+          </Pressable>
+        )}
+        {!value && !error && <ActivityIndicator color={colors.primaryDark} />}
         {!!error && (
           <Text style={styles.error} accessibilityLiveRegion="polite">
             {error}
@@ -817,17 +812,10 @@ function createStyles() {
       color: colors.textPrimary,
     },
     body: { padding: 20, gap: 16 },
-    actions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      columnGap: 12,
-      rowGap: 20,
-      paddingVertical: 8,
-    },
     panel: { gap: 12, paddingTop: 8, paddingBottom: 4 },
     subheading: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
     copy: { fontSize: 16, color: colors.textSecondary },
-    areaCopy: { flex: 1, minWidth: 0, gap: 4 },
+    itemCopy: { flex: 1, minWidth: 0, gap: 4 },
     selectedArea: {
       flex: 1,
       minWidth: 0,
@@ -836,8 +824,8 @@ function createStyles() {
       gap: 12,
     },
     options: { gap: 8 },
-    narratorEntry: {
-      minHeight: 64,
+    sectionCard: {
+      minHeight: 88,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
@@ -845,6 +833,8 @@ function createStyles() {
       borderRadius: 12,
       backgroundColor: colors.surface,
     },
+    disabledCard: { opacity: 0.55 },
+    pressedCard: { opacity: 0.78 },
     option: {
       minHeight: 52,
       flexDirection: 'row',

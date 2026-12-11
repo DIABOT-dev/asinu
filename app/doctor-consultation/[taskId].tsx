@@ -4,7 +4,6 @@ import {
 } from "../../src/features/doctor-ivr/DoctorIvrEntry";
 import { ConsultationCallScreen } from "../../src/features/doctor-consultation/ConsultationCallScreen";
 import { ConsultationPhotoViewer } from "../../src/features/doctor-consultation/ConsultationPhotoViewer";
-import { consultationStatusAppearance } from "../../src/features/doctor-consultation/consultation-status-appearance";
 import {
   consultationBrowserUrl,
   consultationInvitationMode,
@@ -56,6 +55,9 @@ import { env } from "../../src/lib/env";
 import { tokenStore } from "../../src/lib/tokenStore";
 import { showToast } from "../../src/stores/toast.store";
 import { radius, spacing } from "../../src/styles";
+
+const asinuConsultation = require("../../assets/images/doctor-consultation/asinu-consultation.webp");
+const asinuConsultationLocked = require("../../assets/images/doctor-consultation/asinu-consultation-locked.webp");
 
 const messageReactions = ["👍", "❤️", "😊", "😂", "😆", "😍", "😮", "😕", "😢", "😡", "🙏", "👏"] as const;
 const statusRecheckMs = 5 * 60_000;
@@ -1378,9 +1380,6 @@ function DoctorConsultationThread({
     });
     return () => cancelAnimationFrame(frame);
   }, [askDoctor, conversationOpen, focused, loading, router]);
-  const statusLabel = taskStatus?.status
-    ? t(`doctorConsultationStatus_${taskStatus.status}`)
-    : t("doctorConsultationStatusSyncing");
   const statusIsTerminal = Boolean(
     currentStatus && ["completed", ...terminalStatuses].includes(currentStatus)
   );
@@ -1425,7 +1424,6 @@ function DoctorConsultationThread({
       subscription.remove();
     };
   }, [activeTenantId, chatProgressKey, focused, pendingPatientMessageId, taskId]);
-  const statusAppearance = consultationStatusAppearance(currentStatus, isDark);
   useEffect(() => {
     if (statusIsTerminal) {
       setConsultationCall(null);
@@ -1439,19 +1437,16 @@ function DoctorConsultationThread({
     ? `${chatProgressKey}Named`
     : chatProgressKey;
   const showDoctorPresence = conversationOpen && (Boolean(assignedDoctor) || currentStatus === "waiting_user");
-  const headerStatusAppearance = showDoctorPresence ? undefined : statusAppearance;
   const presenceForDoctor = doctorPresence?.doctor_ref === assignedDoctor?.id ? doctorPresence : null;
   const doctorPresenceExpiresAt = presenceForDoctor?.status === "online"
     ? Date.parse(presenceForDoctor.expires_at ?? "")
     : 0;
   const doctorOnline = doctorPresenceExpiresAt > Date.now();
-  const headerStatusLabel = showDoctorPresence
-    ? t(doctorOnline
-      ? "doctorConsultationExpertOnline"
-      : presenceForDoctor
-        ? "doctorConsultationExpertOffline"
-        : "doctorConsultationExpertStatusUnknown")
-    : statusLabel;
+  const presenceKey = doctorOnline
+    ? "doctorConsultationExpertOnline"
+    : presenceForDoctor
+      ? "doctorConsultationExpertOffline"
+      : "doctorConsultationExpertStatusUnknown";
 
   const messageActions: AppActionSheetAction[] = [];
   if (actionMessage) {
@@ -1628,7 +1623,12 @@ function DoctorConsultationThread({
   const renderSystemMessage = (content: string, support?: string, testID?: string) => (
     <View testID={testID} style={[styles.systemMessage, { backgroundColor: colors.surfaceMuted }]}>
       <View style={styles.systemLabelRow}>
-        <Ionicons accessible={false} name="information-circle-outline" size={16} color={colors.textSecondary} />
+        <Image
+          source={asinuConsultation}
+          style={styles.systemIcon}
+          resizeMode="contain"
+          accessible={false}
+        />
         <Text style={[styles.systemLabel, { color: colors.textSecondary }]}>{t("doctorConsultationSystem")}</Text>
       </View>
       <Text style={[styles.systemContent, { color: colors.textPrimary }]}>{content}</Text>
@@ -1978,38 +1978,25 @@ function DoctorConsultationThread({
           >
             {assignedDoctor?.name ?? t("doctorConsultationConversation")}
           </Text>
-          <View style={styles.headerStatusRow}>
-            {headerStatusAppearance ? (
-              <Ionicons
-                name={headerStatusAppearance.icon}
-                size={14}
-                color={headerStatusAppearance.color}
-                accessible={false}
-              />
-            ) : (
+          {showDoctorPresence && (
+            <View style={styles.headerStatusRow}>
               <View
                 style={[
                   styles.statusDot,
-                  {
-                    backgroundColor:
-                      (showDoctorPresence ? doctorOnline : !statusIsTerminal && !statusUnknown)
-                        ? "#10B981"
-                        : "#94A3B8",
-                  },
+                  { backgroundColor: doctorOnline ? "#10B981" : "#94A3B8" },
                 ]}
               />
-            )}
-            <Text
-              numberOfLines={headerStatusAppearance ? 2 : 1}
-              style={[
-                styles.headerSubtitle,
-                { color: isDark ? colors.textSecondary : "#64748B" },
-                headerStatusAppearance && { color: headerStatusAppearance.color, fontWeight: "700" },
-              ]}
-            >
-              {headerStatusLabel}
-            </Text>
-          </View>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.headerSubtitle,
+                  { color: isDark ? colors.textSecondary : "#64748B" },
+                ]}
+              >
+                {t(presenceKey)}
+              </Text>
+            </View>
+          )}
         </View>
 
         {isPatientConsultationCallControlsEnabled && <View style={styles.headerCalls}>
@@ -2106,91 +2093,6 @@ function DoctorConsultationThread({
             }}
           >
             {renderDatePill(dateLabel(visibleMessages[0]?.created_at))}
-
-            {currentStatus !== "started" &&
-              currentStatus !== "in_progress" &&
-              currentStatus !== "waiting_user" && (
-              <View
-                style={[
-                  styles.statusCard,
-                  {
-                    backgroundColor: isDark
-                      ? colors.surface
-                      : statusIsTerminal || statusUnknown
-                      ? "#F8FAFC"
-                      : "#F0FDF4",
-                    borderColor: isDark
-                      ? colors.border
-                      : statusIsTerminal || statusUnknown
-                      ? "#E2E8F0"
-                      : "#BBF7D0",
-                  },
-                  statusAppearance?.surface,
-                ]}
-              >
-                <View style={styles.statusHeading}>
-                  <Ionicons
-                    name={
-                      statusAppearance?.icon ?? (statusUnknown
-                        ? "time-outline"
-                        : statusIsTerminal
-                        ? "checkmark-circle"
-                        : "pulse")
-                    }
-                    size={18}
-                    color={
-                      statusAppearance?.color ?? (statusIsTerminal || statusUnknown ? "#64748B" : "#00A88F")
-                    }
-                    accessible={false}
-                  />
-                  <Text
-                    style={[
-                      styles.statusLabel,
-                      {
-                        color:
-                          statusIsTerminal || statusUnknown
-                            ? isDark
-                              ? colors.textPrimary
-                              : "#334155"
-                            : "#00A88F",
-                      },
-                      statusAppearance && { color: statusAppearance.color, fontWeight: "700" },
-                    ]}
-                  >
-                    {statusLabel}
-                  </Text>
-                </View>
-                {["new", "queued", "assigned", "accepted", "waiting_doctor", "waiting_approval"].includes(currentStatus ?? "") && (
-                  <Text style={[styles.statusHint, { color: colors.textSecondary }]}>
-                    {t("doctorConsultationReplyInChat")}
-                  </Text>
-                )}
-                {conversationOpen && taskStatus?.status === "completed" && (
-                  <Text style={[styles.statusHint, { color: colors.textSecondary }]}>
-                    {t("doctorConsultationFollowUpOpen")}
-                  </Text>
-                )}
-                {statusUnknown && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t("common:retry")}
-                    onPress={() => void loadThread(true)}
-                    style={{
-                      minHeight: 56,
-                      alignSelf: "flex-start",
-                      justifyContent: "center",
-                      paddingHorizontal: 16,
-                    }}
-                  >
-                    <Text
-                      style={{ color: colors.primaryText, fontWeight: "600" }}
-                    >
-                      {t("common:retry")}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
 
             {taskStatus?.consultation_summary ? (
               <View style={styles.summaryCard}>
@@ -2781,6 +2683,11 @@ function DoctorConsultationThread({
         )}
 
         {/* Composer Toolbar */}
+        {conversationOpen && followUpOpen && (
+          <Text style={[styles.composerHint, { color: colors.textSecondary }]}>
+            {t("doctorConsultationFollowUpOpen")}
+          </Text>
+        )}
         {conversationOpen && replyTarget && (
           <View style={[styles.replyComposer, { backgroundColor: colors.surfaceMuted }]}>
             <View style={styles.replyComposerContent}>
@@ -2922,10 +2829,11 @@ function DoctorConsultationThread({
             {statusUnknown ? (
               <ActivityIndicator color={colors.textSecondary} size="small" />
             ) : (
-              <Ionicons
-                name="lock-closed-outline"
-                size={18}
-                color={colors.textSecondary}
+              <Image
+                source={asinuConsultationLocked}
+                style={styles.closedComposerIcon}
+                resizeMode="contain"
+                accessible={false}
               />
             )}
             <Text
@@ -2940,11 +2848,25 @@ function DoctorConsultationThread({
                   : "doctorConsultationConversationClosed"
               )}
             </Text>
+            {statusUnknown && !loading && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("common:retry")}
+                onPress={() => void loadThread(true)}
+                style={styles.closedComposerRetry}
+              >
+                <Text style={{ color: colors.primaryText, fontWeight: "600" }}>
+                  {t("common:retry")}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
       </KeyboardAvoidingView>
       {photo && (
         <ConsultationPhotoViewer key={photo.attempt} uri={photo.uri} label={photo.attachment.name}
+          mimeType={photo.attachment.mime_type}
+          resolveDownloadUrl={() => resolveMediaUrl(photo.messageId, photo.uri, "attachment")}
           onRetry={() => void openPhoto(photo.messageId, photo.attachment, true)}
           onClose={() => { photoAttempt.current++; setPhoto(null); }}
         />
@@ -3147,29 +3069,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "500",
   },
-  statusCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    marginBottom: 16,
-    padding: 12,
-  },
-  statusHeading: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 6,
-  },
-  statusLabel: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 14,
-    fontWeight: "600",
-    lineHeight: 20,
-  },
-  statusHint: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 4,
-  },
   summaryCard: {
     gap: spacing.md,
     marginBottom: spacing.lg,
@@ -3223,6 +3122,7 @@ const styles = StyleSheet.create({
     gap: 5,
     justifyContent: "center",
   },
+  systemIcon: { width: 22, height: 22 },
   systemLabel: {
     fontSize: 12,
     fontWeight: "700",
@@ -3549,21 +3449,35 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     backgroundColor: "transparent",
   },
+  composerHint: {
+    fontSize: 13,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+  },
   closedComposer: {
     alignItems: "center",
     borderTopWidth: 1,
     flexDirection: "row",
-    gap: spacing.xs,
+    gap: spacing.sm,
     justifyContent: "center",
-    minHeight: Platform.OS === "ios" ? 82 : 60,
-    paddingHorizontal: spacing.md,
-    paddingTop: 12,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+  },
+  closedComposerIcon: {
+    width: 48,
+    height: 48,
+    flexShrink: 0,
   },
   closedComposerText: {
     flexShrink: 1,
     fontSize: 13,
     fontWeight: "600",
-    textAlign: "center",
+    textAlign: "left",
+  },
+  closedComposerRetry: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: spacing.xs,
   },
   inputContainer: {
     alignItems: "center",

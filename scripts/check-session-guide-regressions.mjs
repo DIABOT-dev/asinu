@@ -27,9 +27,27 @@ function create(initializer) {
 const api = {};
 const { useNotificationStore: store } = evaluate(fs.readFileSync('src/stores/notification.store.ts', 'utf8'), {
   zustand: { create }, '../features/notifications/notifications.api': api,
+  '../lib/appEnv': { isDoctorCareEnabled: false },
 });
 const notification = id => ({ id, type: 'general', title: id, message: id, created_at: '2026-10-05T07:00:00Z', is_read: false });
 const response = id => ({ ok: true, notifications: [notification(id)], pagination: { unreadCount: 1, page: 1, total: 1, limit: 50 } });
+await test('hidden care-plan inbox rows do not block later pages or count as unread when loaded', async () => {
+  store.getState().reset();
+  const pages = [];
+  api.fetchNotifications = async page => {
+    pages.push(page);
+    return {
+      ok: true,
+      notifications: page === 1 ? [{ ...notification('care'), type: 'doctor_care' }] : [notification('visible')],
+      pagination: { unreadCount: 2, page, total: 2, limit: 1 },
+    };
+  };
+  await store.getState().fetchFromBackend();
+  assert.deepEqual(pages, [1, 2]);
+  assert.deepEqual(store.getState().notifications.map(item => item.id), ['visible']);
+  assert.equal(store.getState().unreadCount, 1);
+  assert.equal(store.getState().hasMore, false);
+});
 await test('isolated inbox previews retain their real display category without altering ordinary notifications', async () => {
   store.getState().reset();
   const rows = [

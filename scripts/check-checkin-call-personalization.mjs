@@ -58,9 +58,6 @@ function harness({
   token = 'test-session',
   hydrated = true,
   id = '7',
-  width = 393,
-  fontScale = 1,
-  multiplier = 1,
   localNarrators = new Map(),
   loadSample = async (uri) => [{ localUri: uri }],
 } = {}) {
@@ -166,7 +163,6 @@ function harness({
       Switch: 'Switch',
       View: 'View',
       StyleSheet: { create: (v) => v },
-      useWindowDimensions: () => ({ width, fontScale }),
     },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/hooks/useGuardedRouter': { useGuardedRouter: () => ({ back: () => calls.back++ }) },
@@ -197,8 +193,6 @@ function harness({
     },
     '../../src/components/ScaledText': { ScaledText: 'Text' },
     '../../src/components/AppAlertModal': { AppAlertModal: 'AppModal' },
-    '../../src/components/QuickActionTile': { QuickActionTile: 'ActionTile' },
-    '../../src/stores/font-size.store': { useFontSizeStore: select => select({ multiplier }) },
     '../../src/stores/toast.store': { showToast: (...args) => calls.toasts.push(args) },
     '../../src/features/auth/auth.store': { useAuthStore },
     '../../src/features/checkin-call/voice-preferences': preferences,
@@ -279,14 +273,24 @@ function harness({
     appState: state => appStateListeners.forEach(listener => listener(state)),
     appStateListeners,
     t: translations.checkinCall,
+    sectionCard: section => {
+      const id = section === 'narrator' ? 'voice-narrator-list' : `voice-action-${section}`;
+      return render().find(node => node.props.testID === id);
+    },
     openSection: section => {
-      const action = render().find(node => node.type === 'ActionTile' && node.props.testID === `voice-action-${section}`);
-      if (action && !action.props.expanded) action.props.onPress();
+      const card = h.sectionCard(section);
+      if (card && !card.props.accessibilityState.expanded && !card.props.disabled) {
+        card.props.onPress();
+      }
     },
     button: key => {
+      const find = () => render().find(node => node.type === 'Button' && node.props.accessibilityLabel === translations.checkinCall(key));
       if (key.startsWith('personalization.address.')) h.openSection('address');
-      if (key.startsWith('personalization.regions.') || key === 'personalization.useLocation') h.openSection('weather');
-      return render().find(node => node.type === 'Button' && node.props.accessibilityLabel === translations.checkinCall(key));
+      if (key.startsWith('personalization.regions.') || key === 'personalization.useLocation') {
+        if (h.sectionCard('weather')) h.openSection('weather');
+        else if (!find()) h.toggle('weather_enabled').props.onValueChange(true);
+      }
+      return find();
     },
     toggle: field => {
       const find = () => render().find(node => node.type === 'Switch' && node.props.accessibilityLabel === translations.checkinCall(`personalization.${field}`));
@@ -338,6 +342,7 @@ await test('narrator starts at Tuấn Anh and saves the selected voice for the c
   const saved = new Map();
   const settings = harness({ localNarrators: saved });
   await settings.settle();
+  settings.openSection('narrator');
   const radio = (label) => settings.render().find(node => node.props?.accessibilityRole === 'radio' && node.props.accessibilityLabel === label);
   assert.equal(radio('Tuấn Anh').props.accessibilityState.checked, true);
   radio('Anh Khôi').props.onPress();
@@ -357,8 +362,10 @@ for (const language of ['vi', 'en']) {
     const saved = new Map();
     const h = harness({ language, localNarrators: saved });
     await h.settle();
-    const list = () => h.render().find(node => node.props.testID === 'voice-narrator-list');
+    const list = () => h.sectionCard('narrator');
     const button = (action, name) => h.render().find(node => node.props.accessibilityLabel === h.t('personalization.' + action) + ', ' + name);
+    h.openSection('narrator');
+    await h.settle();
     assert.equal(list().props.accessibilityState.expanded, true);
     assert.deepEqual(h.render().filter(node => node.type === 'Button' && node.props.accessibilityLabel?.startsWith(h.t('personalization.preview') + ', ')).map(node => node.props.accessibilityLabel), ['Tuấn Anh', 'Anh Khôi', 'Ngọc Lan'].map(name => h.t('personalization.preview') + ', ' + name));
     assert.deepEqual(h.calls.playback, []);
@@ -380,13 +387,29 @@ for (const language of ['vi', 'en']) {
     assert.equal(saved.size, 0);
     h.unmount();
   });
-  await test(`${language}: action groups start collapsed without writes, permission prompts or a Save button`, async () => {
-    const h = harness({ language }); await h.settle();
-    const actions = h.render().filter(node => node.type === 'ActionTile');
-    assert.deepEqual(actions.map(node => node.props.label), ['permissions', 'address', 'weather'].map(section => h.t(`personalization.sections.${section}`)));
-    assert.ok(actions.every(node => node.props.expanded === false));
+  await test(`${language}: four full-width cards start collapsed without writes, permission prompts or a Save button`, async () => {
+    const h = harness({ language, value: { ...preferences.VOICE_DEFAULTS, use_name: true, weather_enabled: true, region: 'hanoi' } });
+    await h.settle();
+    const cards = h.render().filter(node =>
+      node.props.testID === 'voice-narrator-list' || node.props.testID?.startsWith('voice-action-')
+    );
+    assert.deepEqual(cards.map(node => node.props.accessibilityLabel), [
+      `${h.t('personalization.narrator')}, Tuấn Anh`,
+      ...['permissions', 'address', 'weather'].map(section => h.t(`personalization.sections.${section}`)),
+    ]);
+    const cardStyle = cards[0].props.style({ pressed: false })[0];
+    for (const card of cards) {
+      assert.deepEqual(card.props.style({ pressed: false })[0], cardStyle);
+      assert.equal(card.props.accessibilityState.expanded, false);
+      assert.equal(card.props.accessibilityState.disabled, false);
+    }
+    assert.ok(cardStyle.minHeight >= 48);
+    assert.equal(cardStyle.height, undefined);
+    assert.equal(cardStyle.width, undefined);
     assert.equal(h.render().filter(node => node.type === 'Switch').length, 0);
-    for (const field of ['use_name', 'use_health', 'weather_enabled']) assert.equal(h.toggle(field).props.value, false);
+    for (const [field, enabled] of [['use_name', true], ['use_health', false], ['weather_enabled', true]]) {
+      assert.equal(h.toggle(field).props.value, enabled);
+    }
     assert.equal(h.render().filter(node => node.type === 'Switch').length, 3);
     assert.equal(h.calls.permissions, 0); assert.equal(h.calls.locations, 0);
     assert.deepEqual(h.calls.saves, []); assert.deepEqual(h.calls.toasts, []);
@@ -395,11 +418,16 @@ for (const language of ['vi', 'en']) {
   });
   await test(`${language}: approving personal data use autosaves and announces confirmed success without leaving`, async () => {
     const h = harness({ language }); await h.settle();
+    assert.equal(h.sectionCard('address'), undefined);
+    assert.equal(h.sectionCard('weather'), undefined);
     h.toggle('use_name').props.onValueChange(true);
+    assert.equal(h.sectionCard('address'), undefined);
     assert.deepEqual(h.calls.saves, []); assert.deepEqual(h.calls.toasts, []);
     await h.acceptConsent();
     assert.equal(h.calls.saves.length, 1); assert.equal(h.calls.saves[0].use_name, true);
     assert.equal(h.toggle('use_name').props.value, true); assert.equal(h.calls.back, 0);
+    assert.ok(h.sectionCard('address'));
+    assert.equal(h.sectionCard('weather'), undefined);
     assert.deepEqual(h.calls.toasts, [[h.t('personalization.saved'), 'success']]);
     h.unmount();
   });
@@ -407,6 +435,8 @@ for (const language of ['vi', 'en']) {
 await test('a sample that finishes loading in the background never starts playing', async () => {
   const pending = deferred();
   const h = harness({ loadSample: () => pending.promise });
+  await h.settle();
+  h.openSection('narrator');
   await h.settle();
   h.render().find(node => node.props.accessibilityLabel === 'Nghe thử, Anh Khôi').props.onPress();
   await flush();
@@ -427,7 +457,7 @@ await test('cancelled consent changes neither saved flags nor success notificati
   assert.deepEqual(h.calls.toasts, []); h.unmount();
 });
 await test('choosing an address autosaves immediately and reselecting it makes no duplicate request', async () => {
-  const h = harness(); await h.settle();
+  const h = harness({ value: { ...preferences.VOICE_DEFAULTS, use_name: true } }); await h.settle();
   await h.button('personalization.address.co').props.onPress();
   assert.equal(h.calls.saves[0].address, 'co');
   assert.equal(h.button('personalization.address.co').props.accessibilityState.checked, true);
@@ -438,18 +468,22 @@ await test('choosing an address autosaves immediately and reselecting it makes n
 await test('enabling weather without an area opens area choices without saving an invalid preference or requesting GPS', async () => {
   const h = harness(); await h.settle();
   h.toggle('weather_enabled').props.onValueChange(true);
-  assert.equal(h.render().find(node => node.props.testID === 'voice-action-weather').props.expanded, true);
-  assert.equal(h.render().filter(node => node.type === 'Switch').length, 0);
+  assert.equal(h.sectionCard('weather'), undefined);
+  assert.equal(h.sectionCard('permissions').props.accessibilityState.expanded, true);
+  assert.equal(h.toggle('weather_enabled').props.value, false);
   assert.ok(h.text().includes(h.t('personalization.chooseRegion')));
   assert.deepEqual(h.calls.saves, []); assert.deepEqual(h.calls.toasts, []); assert.equal(h.calls.permissions, 0);
   await h.chooseRegion('hanoi');
   assert.equal(h.calls.saves.length, 1); assert.equal(h.calls.saves[0].weather_enabled, true);
   assert.equal(h.calls.saves[0].region, 'hanoi'); assert.equal(h.calls.saves[0].location, null);
+  assert.equal(h.sectionCard('weather').props.accessibilityState.expanded, true);
+  assert.equal(h.sectionCard('permissions').props.accessibilityState.expanded, false);
   assert.equal(h.calls.permissions, 0); assert.equal(h.calls.locations, 0); h.unmount();
 });
 await test('declining weather consent does not save the chosen area', async () => {
   const h = harness(); await h.settle(); await h.chooseRegion('hanoi', false);
   assert.deepEqual(h.calls.saves, []); assert.equal(h.toggle('weather_enabled').props.value, false);
+  assert.equal(h.sectionCard('weather'), undefined);
   assert.deepEqual(h.calls.toasts, []); h.unmount();
 });
 await test('changing an already enabled weather area autosaves without asking for consent or GPS again', async () => {
@@ -479,6 +513,7 @@ await test('revoking weather immediately saves the cleared area without a new pe
   const h = harness({ value: { ...preferences.VOICE_DEFAULTS, weather_enabled: true, region: 'device', location: { latitude: 10.8, longitude: 106.7 } } });
   await h.settle(); await h.toggle('weather_enabled').props.onValueChange(false);
   assert.deepEqual(h.calls.saves[0], preferences.VOICE_DEFAULTS); assert.equal(h.calls.permissions, 0);
+  assert.equal(h.sectionCard('weather'), undefined);
   assert.equal(h.toggle('weather_enabled').props.value, false); assert.equal(h.calls.toasts.at(-1)[1], 'success'); h.unmount();
 });
 await test('duplicate actions coalesce and success appears only after the server confirms', async () => {
@@ -503,7 +538,7 @@ await test('failed autosave retains confirmed values, reports failure and retrie
 });
 await test('a new successful choice replaces a failed retry instead of replaying an older setting', async () => {
   let attempts = 0;
-  const h = harness({ save: async next => { if (!attempts++) throw new Error('Offline'); return { preferences: next }; } });
+  const h = harness({ value: { ...preferences.VOICE_DEFAULTS, use_name: true }, save: async next => { if (!attempts++) throw new Error('Offline'); return { preferences: next }; } });
   await h.settle(); await h.button('personalization.address.co').props.onPress(); assert.ok(h.retry());
   await h.button('personalization.address.chi').props.onPress();
   assert.equal(h.calls.saves[1].address, 'chi'); assert.equal(h.retry(), undefined);
@@ -512,13 +547,18 @@ await test('a new successful choice replaces a failed retry instead of replaying
 await test('consent revocation remains available and each autosave preserves the other confirmed flags', async () => {
   const h = harness({ value: { ...preferences.VOICE_DEFAULTS, use_name: true, use_health: true } }); await h.settle();
   await h.toggle('use_name').props.onValueChange(false); await h.toggle('use_health').props.onValueChange(false);
+  assert.equal(h.sectionCard('address'), undefined);
   assert.equal(h.calls.saves.length, 2); assert.equal(h.calls.saves[0].use_health, true);
   assert.deepEqual(h.calls.saves[1], preferences.VOICE_DEFAULTS); h.unmount();
 });
 await test('failed loading exposes retry without fake preferences, writes or success notifications', async () => {
   let failures = 1;
   const h = harness({ load: async () => { if (failures--) throw new Error('Offline'); return { preferences: preferences.VOICE_DEFAULTS }; } });
-  await h.settle(); assert.equal(h.render().filter(node => node.type === 'ActionTile').length, 0);
+  await h.settle();
+  assert.equal(h.sectionCard('permissions').props.disabled, true);
+  assert.equal(h.sectionCard('address'), undefined);
+  assert.equal(h.sectionCard('weather'), undefined);
+  assert.equal(h.sectionCard('narrator').props.disabled, false);
   assert.ok(h.retry()); assert.deepEqual(h.calls.saves, []); assert.deepEqual(h.calls.toasts, []);
   h.retry().props.onPress(); await h.settle(); assert.ok(h.toggle('use_name')); h.unmount();
 });
@@ -530,7 +570,7 @@ await test('a late location lookup cannot save or notify after the screen unmoun
 });
 for (const mode of ['unmount', 'account']) {
   await test(`${mode}: late autosave cannot update or announce success in another screen or account`, async () => {
-    const pending = deferred(); const h = harness({ save: () => pending.promise }); await h.settle();
+    const pending = deferred(); const h = harness({ value: { ...preferences.VOICE_DEFAULTS, use_name: true }, save: () => pending.promise }); await h.settle();
     const saving = h.button('personalization.address.co').props.onPress();
     if (mode === 'unmount') h.unmount(); else h.session.profile.id = '8';
     pending.resolve({ preferences: h.calls.saves[0] }); await saving;
@@ -543,7 +583,8 @@ await test('access-token renewal for the same account does not disable autosave'
   assert.equal(h.calls.saves.length, 1); assert.equal(h.calls.toasts.at(-1)[1], 'success'); h.unmount();
 });
 await test('long text wraps and consent remains scrollable with vertically stacked buttons', async () => {
-  const h = harness(); await h.settle(); h.toggle('use_name').props.onValueChange(true);
+  const h = harness({ value: { ...preferences.VOICE_DEFAULTS, use_name: true } });
+  await h.settle(); h.toggle('use_health').props.onValueChange(true);
   assert.equal(h.modal().props.scrollable, true); assert.equal(h.modal().props.stackButtons, true);
   for (const node of h.render().filter(node => node.type === 'Text')) assert.equal(node.props.numberOfLines, undefined);
   h.openSection('address');
@@ -557,20 +598,12 @@ await test('switching action groups retains autosaved values without another loa
   await h.button('personalization.address.co').props.onPress(); await h.chooseRegion('hanoi');
   h.openSection('permissions'); assert.equal(h.toggle('use_name').props.value, true);
   h.openSection('address'); assert.equal(h.button('personalization.address.co').props.accessibilityState.checked, true);
-  h.render().find(node => node.props.testID === 'voice-action-address').props.onPress();
-  assert.ok(h.render().filter(node => node.type === 'ActionTile').every(node => node.props.expanded === false));
+  h.sectionCard('address').props.onPress();
+  assert.ok(['narrator', 'permissions', 'address', 'weather'].every(section => !h.sectionCard(section).props.accessibilityState.expanded));
   assert.equal(h.calls.loads, 1); assert.equal(h.calls.saves.length, 3);
   assert.equal(h.calls.saves[2].address, 'co'); assert.equal(h.calls.saves[2].use_name, true);
   assert.equal(h.calls.saves[2].weather_enabled, true); h.unmount();
 });
-for (const [width, fontScale, multiplier, columns] of [[393, 1, 1, 3], [320, 1, 1, 2], [393, 1.4, 1.25, 2]]) {
-  await test(`personalization actions fit ${width}px at font ${fontScale}/${multiplier}`, async () => {
-    const h = harness({ width, fontScale, multiplier }); await h.settle();
-    const actions = h.render().filter(node => node.type === 'ActionTile');
-    assert.ok(actions.every(node => node.props.style.width >= 64));
-    assert.ok(Math.abs(actions[0].props.style.width * columns + 12 * (columns - 1) - (width - 40)) < 0.01); h.unmount();
-  });
-}
 const savedDeviceRegion = { ...preferences.VOICE_DEFAULTS, weather_enabled: true, region: 'device', location: { latitude: 10.8, longitude: 106.7 } };
 await test('a saved device area appears as the selected named option without a generic approximate-area paragraph', async () => {
   const h = harness({ value: savedDeviceRegion }); await h.settle();

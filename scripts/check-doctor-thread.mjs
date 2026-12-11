@@ -26,9 +26,6 @@ function evaluate(file, imports = {}, globals = {}) {
   return module.exports;
 }
 const theme = evaluate("src/styles/theme.ts");
-const statusAppearance = evaluate("src/features/doctor-consultation/consultation-status-appearance.ts", {
-  "../../styles/theme": theme,
-});
 const appFlags = evaluate("src/lib/appEnv.ts", {}, { process: { env: {} } });
 const consultationCall = evaluate("src/features/doctor-consultation/consultation-call.ts");
 const nodes = (tree) =>
@@ -190,6 +187,8 @@ function harness(language = "vi", initialStatus = null, media = {}) {
   const Screen = evaluate(
     "app/doctor-consultation/[taskId].tsx",
     {
+      "../../assets/images/doctor-consultation/asinu-consultation.webp": "Asinu consultation image",
+      "../../assets/images/doctor-consultation/asinu-consultation-locked.webp": "Asinu locked consultation image",
       react: {
         Fragment: runtime.Fragment,
         useRef: (...args) => runtime.useRef(...args),
@@ -205,7 +204,6 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       },
       "../../src/features/doctor-consultation/ConsultationCallScreen": { ConsultationCallScreen: "ConsultationCall" },
       "../../src/features/doctor-consultation/ConsultationPhotoViewer": { ConsultationPhotoViewer: "PhotoViewer" },
-      "../../src/features/doctor-consultation/consultation-status-appearance": statusAppearance,
       "../../src/features/doctor-consultation/consultation-call": consultationCall,
       "@expo/vector-icons": { Ionicons: "Icon" },
       "expo-file-system": { File: media.File, Paths: { cache: "file:///cache" } },
@@ -451,7 +449,10 @@ async function test(name, run) {
 }
 
 await test("chat opens private photos in the app and plays voice with progress and pause", async () => {
-  const photoUri = "https://media.fixture.invalid/photo.jpg";
+  const photoPath = "https://media.fixture.invalid/photo.jpg";
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const photoUri = `${photoPath}?expires_at=${issuedAt + 60}`;
+  const renewedPhotoUri = `${photoPath}?expires_at=${issuedAt + 300}`;
   const voiceUri = "https://media.fixture.invalid/voice.mp3";
   const events = [];
   let updatePlayback;
@@ -469,20 +470,28 @@ await test("chat opens private photos in the app and plays voice with progress a
       } },
     },
   });
-  h.messages([
-    { id: "photo", sender_type: "patient", created_at: "2026-12-02T08:00:00Z", content: `[ASINU_ATTACHMENT]${JSON.stringify({
-      url: photoUri, name: "photo.jpg", mime_type: "image/jpeg",
-    })}` },
-    { id: "voice", sender_type: "doctor", created_at: "2026-12-02T08:01:00Z", content: `[ASINU_VOICE]${JSON.stringify({
-      url: voiceUri, duration_ms: 2600, mime_type: "audio/mpeg",
-    })}` },
-  ]);
+  const photoMessage = (url) => ({
+    id: "photo", sender_type: "patient", created_at: "2026-12-02T08:00:00Z",
+    content: `[ASINU_ATTACHMENT]${JSON.stringify({ url, name: "photo.jpg", mime_type: "image/jpeg" })}`,
+  });
+  const voiceMessage = {
+    id: "voice", sender_type: "doctor", created_at: "2026-12-02T08:01:00Z",
+    content: `[ASINU_VOICE]${JSON.stringify({ url: voiceUri, duration_ms: 2600, mime_type: "audio/mpeg" })}`,
+  };
+  h.messages([photoMessage(photoUri), voiceMessage]);
   const button = (tree, key) => nodes(tree).find((node) => node.props?.accessibilityLabel === h.t(key));
   let tree = await h.settle();
   button(tree, "doctorConsultationOpenImage").props.onPress();
   tree = await h.settle();
   const preview = nodes(tree).find((node) => node.type === "PhotoViewer");
   assert.equal(preview.props.uri, photoUri);
+  assert.equal(preview.props.mimeType, "image/jpeg");
+  const callsBeforeDownload = h.calls.length;
+  assert.equal(await preview.props.resolveDownloadUrl(), photoUri);
+  assert.equal(h.calls.length, callsBeforeDownload, "a valid signed photo URL needs no chat refresh");
+  h.messages([photoMessage(renewedPhotoUri), voiceMessage]);
+  await h.advanceTime(61_000);
+  assert.equal(await preview.props.resolveDownloadUrl(), renewedPhotoUri);
   assert.deepEqual(h.openedUrls, []);
   preview.props.onClose();
   tree = await h.settle();
@@ -575,6 +584,8 @@ await test("opening a new case clears the previous text, draft and photos before
 
 await test("full-screen photo preserves aspect ratio and clamps zoom", () => {
   const runtime = hooks();
+  const downloads = [];
+  const resolveDownloadUrl = async () => "https://fixture.invalid/photo.jpg";
   const gesture = () => {
     const config = {};
     for (const method of ["onStart", "onUpdate", "onChange", "onEnd", "maxPointers", "numberOfTaps"]) {
@@ -594,11 +605,19 @@ await test("full-screen photo preserves aspect ratio and clamps zoom", () => {
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
     "../../components/ScaledText": { ScaledText: "Text" },
+    "./useConsultationMediaDownload": {
+      useConsultationMediaDownload: () => ({ status: "idle", download: (...args) => downloads.push(args) }),
+    },
   });
-  const render = () => runtime.render(() => ConsultationPhotoViewer({ uri: "https://fixture.invalid/photo.jpg", label: "photo", onClose() {}, onRetry() {} }));
+  const render = () => runtime.render(() => ConsultationPhotoViewer({
+    uri: "https://fixture.invalid/photo.jpg", label: "photo", mimeType: "image/jpeg",
+    resolveDownloadUrl, onClose() {}, onRetry() {},
+  }));
   nodes(render()).find((node) => node.props?.onLayout).props.onLayout({ nativeEvent: { layout: { width: 300, height: 600 } } });
   nodes(render()).find((node) => node.type === "Image").props.onLoad({ nativeEvent: { source: { width: 800, height: 400 } } });
   const loaded = render();
+  nodes(loaded).find((node) => node.props?.accessibilityLabel === "consultationMediaDownload.action").props.onPress();
+  assert.deepEqual(downloads, [["image/jpeg", resolveDownloadUrl]]);
   assert.deepEqual(nodes(loaded).find((node) => node.type === "AnimatedImage").props.style.at(-1), { width: 300, height: 150 });
   const [pinch, pan, tap] = nodes(loaded).find((node) => node.type === "GestureDetector").props.gesture;
   pinch.onStartValue({ focalX: 150, focalY: 300 });
@@ -608,6 +627,87 @@ await test("full-screen photo preserves aspect ratio and clamps zoom", () => {
   assert.deepEqual(transform(), [{ translateX: 450 }, { translateY: 0 }, { scale: 4 }]);
   tap.onEndValue({}, true);
   assert.deepEqual(transform(), [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }]);
+  runtime.unmount();
+});
+
+await test("consultation media saves with add-only access and removes partial files on failure or session change", async () => {
+  const runtime = hooks();
+  const uri = "https://media.fixture.invalid/download?signature=fixture";
+  const files = [];
+  const saved = [];
+  let granted = false;
+  let token = "patient";
+  let onSessionChange;
+  let transfer = async () => {};
+  class File {
+    static async downloadFileAsync(url, destination, { signal }) {
+      assert.equal(url, uri);
+      destination.exists = true;
+      await transfer(signal);
+      return destination;
+    }
+    constructor(cache, name) {
+      this.uri = `file:///${cache}/${name}`;
+      this.size = 2048;
+      files.push(this);
+    }
+    delete() { this.exists = false; }
+  }
+  const { useConsultationMediaDownload } = evaluate(
+    "src/features/doctor-consultation/useConsultationMediaDownload.ts",
+    {
+      react: runtime,
+      "react-native": { Platform: { OS: "ios" } },
+      "expo-crypto": { randomUUID: () => "unique" },
+      "expo-file-system": { File, Paths: { cache: "cache" } },
+      "expo-modules-core": { requireOptionalNativeModule: (name) => {
+        assert.equal(name, "ExpoMediaLibraryNext");
+        return {};
+      } },
+      "expo-media-library": {
+        requestPermissionsAsync: async (writeOnly, types) => {
+          assert.equal(writeOnly, true);
+          assert.deepEqual(types, []);
+          return { granted };
+        },
+        Asset: { create: async (file) => saved.push(file) },
+      },
+      "../../lib/native-permissions": { runNativePermission: (work) => work() },
+      "../../lib/tokenStore": { tokenStore: {
+        getToken: () => token,
+        subscribeSession: (listener) => {
+          onSessionChange = listener;
+          return () => { onSessionChange = undefined; };
+        },
+      } },
+    }
+  );
+  const render = () => runtime.render(useConsultationMediaDownload);
+  const download = (type) => render().download(type, async () => uri);
+  await render().download("video/mp4", () => assert.fail("Permission is needed before requesting a link"));
+  assert.equal(render().status, "permission");
+  assert.equal(files.length, 0);
+  granted = true;
+  await Promise.all([download("video/mp4"), download("video/mp4")]);
+  assert.equal(render().status, "saved");
+  assert.deepEqual(saved, ["file:///cache/asinu-video-tu-van-unique.mp4"]);
+  assert.equal(files.length, 1);
+  assert.equal(files[0].exists, false);
+  await download("image/png");
+  assert.equal(saved.at(-1), "file:///cache/asinu-anh-tu-van-unique.png");
+  transfer = async () => { throw new Error("connection lost"); };
+  await download("image/jpeg");
+  assert.equal(render().status, "failed");
+  assert.equal(files.at(-1).exists, false);
+  transfer = async (signal) => {
+    token = "new-patient";
+    onSessionChange();
+    assert.equal(signal.aborted, true);
+  };
+  await download("image/jpeg");
+  assert.equal(render().status, "idle");
+  assert.equal(files.at(-1).exists, false);
+  assert.equal(saved.length, 2);
   runtime.unmount();
 });
 
@@ -695,7 +795,7 @@ for (const language of ["vi", "en"])
     const h = harness(language);
     try {
       const tree = await h.settle();
-      assert.ok(h.texts(tree).includes(h.t("doctorConsultationStatusSyncing")));
+      assert.ok(h.texts(tree).includes(h.t("doctorConsultationStatusSyncingHint")));
       assert.ok(
         !h.texts(tree).includes(h.t("doctorConsultationStatus_completed"))
       );
@@ -725,7 +825,7 @@ await test("unknown status keeps polling with WebSocket connected and opens the 
     h.status({ status: "assigned", rateable: false });
     const tree = await h.poll();
     assert.ok(h.composer(tree));
-    assert.ok(h.texts(tree).includes(h.t("doctorConsultationStatus_assigned")));
+    assert.ok(h.texts(tree).includes(h.t("doctorConsultationChatProgress.assigned")));
     assert.ok(
       !h.texts(tree).includes(h.t("doctorConsultationStatus_completed"))
     );
@@ -746,7 +846,7 @@ await test("queued -> assigned still polls while chat is connected, before the e
     await h.socketOpen();
     h.status({ status: "assigned", rateable: false });
     assert.ok(
-      h.texts(await h.poll()).includes(h.t("doctorConsultationStatus_assigned"))
+      h.texts(await h.poll()).includes(h.t("doctorConsultationChatProgress.assigned"))
     );
   } finally {
     h.cleanup();
@@ -776,7 +876,7 @@ await test("fallback backs off and only fetches Doctor status when the task revi
     assert.equal(messageLoads(), 3);
     assert.equal(statusLoads(), 2);
     assert.equal(h.composer(tree), undefined);
-    assert.ok(h.texts(tree).includes(h.t("doctorConsultationStatus_completed")));
+    assert.ok(h.texts(tree).includes(h.t("doctorConsultationConversationClosed")));
     await h.advanceTime(30_000);
     assert.equal(statusLoads(), 2);
   } finally {
@@ -821,11 +921,16 @@ await test("lifecycle WebSocket updates refresh an active conversation into a re
     const tree = await h.lifecycle();
     assert.equal(h.composer(tree), undefined);
     assert.ok(
-      h.texts(tree).includes(h.t("doctorConsultationStatus_completed"))
+      !h.texts(tree).includes(h.t("doctorConsultationStatus_completed"))
     );
     assert.ok(
       h.texts(tree).includes(h.t("doctorConsultationConversationClosed"))
     );
+    const closedNotice = nodes(tree).find((node) =>
+      node.type === "Text" && node.props.children === h.t("doctorConsultationConversationClosed")
+    );
+    assert.equal(closedNotice.props.style[0].textAlign, "left");
+    assert.ok(nodes(tree).some((node) => node.type === "Image" && node.props.source === "Asinu locked consultation image"));
   } finally {
     h.cleanup();
   }
@@ -881,35 +986,30 @@ for (const status of [
   "forwarded",
   "emergency_referred",
 ])
-  await test(`${status}: actual terminal labels are retained instead of calling every case completed`, async () => {
+  await test(`${status}: read-only conversations display their closed notice without a status banner`, async () => {
     const h = harness("vi", { status, rateable: false });
     try {
       const tree = await h.settle();
       assert.equal(h.composer(tree), undefined);
       assert.ok(
-        h.texts(tree).includes(h.t(`doctorConsultationStatus_${status}`))
+        !h.texts(tree).includes(h.t(`doctorConsultationStatus_${status}`))
       );
       assert.ok(
-        !h.texts(tree).includes(h.t("doctorConsultationStatus_completed"))
+        h.texts(tree).includes(h.t("doctorConsultationConversationClosed"))
       );
     } finally {
       h.cleanup();
     }
   });
 
-await test("completed and expired consultation banners match their status in light and dark mode", async () => {
+await test("closed conversations omit repeated status labels in both themes", async () => {
   for (const isDark of [false, true]) {
     for (const status of ["completed", "expired"]) {
       const h = harness("vi", { status, rateable: false }, { isDark });
       try {
-        const tree = nodes(await h.settle());
-        const appearance = statusAppearance.consultationStatusAppearance(status, isDark);
-        const labels = tree.filter((node) => node.type === "Text" && node.props.children === h.t(`doctorConsultationStatus_${status}`));
-        assert.equal(labels.length, 2);
-        assert.ok(labels.every((node) => Object.assign({}, ...node.props.style).color === appearance.color));
-        assert.ok(tree.some((node) => node.type === "Icon" && node.props.name === appearance.icon && node.props.color === appearance.color));
-        assert.ok(tree.some((node) => node.type === "View" && Array.isArray(node.props.style) &&
-          Object.assign({}, ...node.props.style).backgroundColor === appearance.surface.backgroundColor));
+        const text = h.texts(await h.settle());
+        assert.ok(!text.includes(h.t(`doctorConsultationStatus_${status}`)));
+        assert.equal(text.filter((value) => value === h.t("doctorConsultationConversationClosed")).length, 1);
       } finally {
         h.cleanup();
       }
@@ -1054,6 +1154,7 @@ for (const language of ["vi", "en"]) await test(`${language}: chat updates its s
     const cards = progress(tree);
     assert.equal(cards.length, 1);
     assert.deepEqual(h.texts(cards[0]).filter(Boolean), [h.t("doctorConsultationSystem"), ...keys.map(copy)]);
+    assert.ok(nodes(cards[0]).some((node) => node.type === "Image" && node.props.source === "Asinu consultation image"));
   };
   try {
     check(await h.settle(), "received", "support0");

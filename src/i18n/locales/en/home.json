@@ -467,6 +467,15 @@
   "doctorConsultationVoiceMessage": "Voice message",
   "doctorConsultationOpenImage": "View full-screen photo",
   "doctorConsultationImageLoadError": "Could not open the photo. Please try again.",
+  "consultationMediaDownload": {
+    "action": "Download",
+    "downloading": "Downloading…",
+    "saved": "Saved to your photo library.",
+    "started": "Download started.",
+    "permission": "Allow Asinu to add photos and videos to your photo library.",
+    "unavailable": "Update Asinu to save photos and videos.",
+    "failed": "Download failed. Please try again."
+  },
   "doctorConsultationZoomIn": "Zoom in on photo",
   "doctorConsultationZoomOut": "Zoom out of photo",
   "doctorConsultationPlayVoice": "Play voice message",

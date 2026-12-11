@@ -3,7 +3,7 @@
   "doctorConsultation": "Tư vấn chuyên gia",
   "doctorConsultationHistory": "Lịch sử tư vấn",
   "doctorConsultationHistoryOngoing": "Đang chờ hoặc đang tư vấn",
-  "doctorConsultationHistoryClosed": "Đã kết thúc",
+  "doctorConsultationHistoryExpiredBadge": "Hết hạn chờ",
   "doctorConsultationHistoryFollowup": "Có thể trao đổi thêm",
   "doctorConsultationHistoryEmpty": "Chưa có cuộc tư vấn nào",
   "fontSize": "Cỡ chữ ứng dụng",

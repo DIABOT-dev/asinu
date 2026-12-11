@@ -95,7 +95,7 @@
         "expo-media-library",
         {
           "photosPermission": "Asinu dùng ảnh bạn chọn để cập nhật ảnh đại diện hoặc quét mã QR kết nối người thân.",
-          "savePhotosPermission": "Asinu cần quyền thêm ảnh để lưu mã QR của bạn vào thư viện ảnh.",
+          "savePhotosPermission": "Cho phép Asinu lưu ảnh, video tư vấn và mã QR vào thư viện khi bạn chọn lưu.",
           "granularPermissions": [],
           "isAccessMediaLocationEnabled": false
         }

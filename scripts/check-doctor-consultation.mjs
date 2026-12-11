@@ -194,6 +194,7 @@ async function historyHarness(tasks, isDark = false) {
   const Screen = load("app/doctor-consultation-history.tsx", {
     react: runtime,
     "@expo/vector-icons": { Ionicons: "Ionicons" },
+    "../assets/images/doctor-consultation/asinu-consultation.webp": "Asinu consultation image",
     "expo-router": {
       Stack: { Screen: "StackScreen" },
       useFocusEffect: (callback) => runtime.useEffect(callback, [callback]),
@@ -209,6 +210,7 @@ async function historyHarness(tasks, isDark = false) {
     },
     "react-native": {
       ActivityIndicator: "ActivityIndicator",
+      Image: "Image",
       Pressable: "Pressable",
       SectionList: "SectionList",
       StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
@@ -277,6 +279,7 @@ await test("history cards keep closed cases and follow-ups legible when later me
   assert.deepEqual(list.sections.map(({ data }) => data.map(({ task_id }) => task_id)), [
     ["followup-1"], ["closed-1"],
   ]);
+  assert.equal(list.renderSectionHeader({ section: list.sections[1] }), null);
   const testText = (item) =>
     nodes(list.renderItem({ item })).filter(({ type }) => type === "Text").map(({ props }) => props.children);
   assert.ok(testText(closed).includes("Ghi chú từ ca tư vấn."));
@@ -296,12 +299,19 @@ await test("history distinguishes completed and expired requests in both themes"
   for (const isDark of [false, true]) {
     const { list, colors } = await historyHarness(tasks, isDark);
     for (const [index, item] of tasks.entries()) {
-      const card = nodes(list.renderItem({ item }));
+      const rendered = list.renderItem({ item });
+      const card = nodes(rendered);
       const [icon, background] = index === 0
         ? ["checkmark-circle", colors.emeraldLight]
         : ["time-outline", colors.premiumLight];
       const badgeIcon = card.find((node) => node.type === "Ionicons" && node.props.name === icon && node.props.size === 15);
       assert.ok(badgeIcon);
+      assert.ok(card.some((node) => node.type === "Image" && node.props.source === "Asinu consultation image"));
+      assert.ok(!card.some((node) => node.type === "Ionicons" && node.props.name === "chevron-forward"));
+      if (item.status === "expired") {
+        assert.ok(card.some((node) => node.type === "Text" && node.props.children === "Hết hạn chờ"));
+        assert.match(rendered.props.accessibilityLabel, /Yêu cầu đã hết thời gian chờ/);
+      }
       assert.ok(card.some((node) => node.type === "View" && Array.isArray(node.props.style) &&
         node.props.style.flat().some((style) => style?.backgroundColor === background)));
     }

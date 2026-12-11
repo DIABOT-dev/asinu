@@ -11,6 +11,6 @@
       "checkin_call_title": "Tổng đài check-in Asinu",
       "checkin_call_open_app_prompt": "Bạn đã nhận cuộc gọi Asinu. Vui lòng mở khóa điện thoại rồi mở ứng dụng Asinu để chọn phản hồi trên màn hình. Nhận cuộc gọi chưa gửi phản hồi."
     },
-    "NSPhotoLibraryAddUsageDescription": "Asinu cần quyền thêm ảnh để lưu mã QR của bạn vào thư viện ảnh."
+    "NSPhotoLibraryAddUsageDescription": "Cho phép Asinu lưu ảnh, video tư vấn và mã QR vào thư viện khi bạn chọn lưu."
   }
 }

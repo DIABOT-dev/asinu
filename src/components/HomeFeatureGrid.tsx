@@ -10,7 +10,7 @@ import { HealthCoinIcon } from '../features/v21/HealthCoinIcon';
 import { QuickActionTile } from './QuickActionTile';
 import { AppPermissionsModal } from '../features/profile/AppPermissionsModal';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { isExpertConsultationEnabled } from '../lib/appEnv';
+import { isDoctorCareEnabled, isExpertConsultationEnabled } from '../lib/appEnv';
 import { ReminderSettingsEntry } from '../features/profile/ReminderSettingsEntry';
 
 const actions = [
@@ -135,6 +135,7 @@ export function HomeFeatureGrid({
   const visible = actions.filter(
     (action) =>
       (action.id !== 'medication' || medicationEnabled) &&
+      (action.id !== 'carePlan' || isDoctorCareEnabled) &&
       (!('coinsOnly' in action) || coinsEnabled) &&
       (!('expertOnly' in action) ||
         !action.expertOnly ||

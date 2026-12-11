@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Notification } from '../components/NotificationBell';
+import { isDoctorCareEnabled } from '../lib/appEnv';
 import {
     deleteAllNotifications,
     deleteNotification,
@@ -19,6 +20,7 @@ interface NotificationStore {
   error: string | null;
   _fetching: boolean;
   _generation: number;
+  _hiddenUnreadIds: Set<string>;
   reset: () => void;
   fetchFromBackend: (options?: { page?: number; append?: boolean }) => Promise<void>;
   addNotification: (notification: Omit<Notification, 'id' | 'timestamp' | 'read'>) => void;
@@ -62,9 +64,11 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
 
   _fetching: false,
   _generation: 0,
+  _hiddenUnreadIds: new Set(),
   // Local-only reset. Logging out must never delete inbox history on the server.
   reset: () => set((state) => ({
     _generation: state._generation + 1,
+    _hiddenUnreadIds: new Set(),
     notifications: [], unreadCount: 0, loading: false, loadingMore: false,
     hasMore: true, page: 0, error: null, _fetching: false,
   })),
@@ -78,38 +82,47 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     const isFirstFetch = !append && get().notifications.length === 0 && !get().error;
     if (isFirstFetch) set({ loading: true, error: null });
     try {
-      const response = await fetchNotifications(page, 50);
-      if (generation !== get()._generation) return;
-      if (response.ok && response.notifications) {
-        const incoming = response.notifications.map(convertNotification);
+      let nextPage = page;
+      const hiddenUnreadIds = new Set(append ? get()._hiddenUnreadIds : []);
+      while (true) {
+        const response = await fetchNotifications(nextPage, 50);
+        if (generation !== get()._generation) return;
+        if (!response.ok || !response.notifications) {
+          throw new Error('Could not load notifications');
+        }
+        const incoming = response.notifications.map(convertNotification).filter((item) => {
+          if (isDoctorCareEnabled || (item.type !== 'doctor_care' && item.type !== 'demo:doctor_care')) return true;
+          if (!item.read) hiddenUnreadIds.add(item.id);
+          return false;
+        });
+        const pagination = response.pagination;
+        const currentPage = pagination?.page ?? nextPage;
+        const limit = pagination?.limit ?? 50;
+        const total = pagination?.total;
+        const hasMore = typeof total === 'number'
+          ? currentPage * limit < total
+          : response.notifications.length >= limit;
+        // A hidden-only page would leave the inbox with no row to scroll past.
+        if (!incoming.length && response.notifications.length && hasMore) {
+          nextPage = currentPage + 1;
+          continue;
+        }
         const notifications = append
           ? [...get().notifications, ...incoming.filter(
             (item) => !get().notifications.some((current) => current.id === item.id),
           )]
           : incoming;
-        const unreadCount = response.pagination?.unreadCount || 0;
-        const pagination = response.pagination;
-        const currentPage = pagination?.page ?? page;
-        const limit = pagination?.limit ?? 50;
-        const total = pagination?.total;
-        const hasMore = typeof total === 'number'
-          ? currentPage * limit < total
-          : incoming.length >= limit;
         set({
+          _hiddenUnreadIds: hiddenUnreadIds,
           notifications,
-          unreadCount,
+          unreadCount: Math.max(0, (pagination?.unreadCount ?? 0) - hiddenUnreadIds.size),
           loading: false,
           loadingMore: false,
           hasMore,
           page: currentPage,
           error: null,
         });
-      } else {
-        set({
-          error: 'notification_load_failed',
-          loading: false,
-          loadingMore: false,
-        });
+        break;
       }
     } catch (error) {
       if (generation !== get()._generation) return;

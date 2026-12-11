@@ -15,6 +15,7 @@ import type WebView from "react-native-webview";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import { radius, spacing } from "../../styles/theme";
+import { useConsultationMediaDownload } from "../doctor-consultation/useConsultationMediaDownload";
 import { ivrApi } from "./ivr.api";
 import { IVR_VIDEO_RETRY, ivrVideoPlayerHtml } from "./ivr-video-player";
 
@@ -30,6 +31,8 @@ export function IvrReplyVideoPlayer({ sessionId, onClose }: { sessionId: string;
   const { t, i18n } = useTranslation("home");
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
+  const { status: downloadStatus, download } = useConsultationMediaDownload();
+  const downloading = downloadStatus === "downloading";
   const [EmbeddedWebView] = useState(loadEmbeddedWebView);
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -94,13 +97,30 @@ export function IvrReplyVideoPlayer({ sessionId, onClose }: { sessionId: string;
           </Text>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={t("consultationMediaDownload.action")}
+            accessibilityState={{ busy: downloading, disabled: downloading }}
+            disabled={downloading}
+            onPress={() => void download("video/mp4", () => ivrApi.replyVideoUrl(sessionId))}
+            style={({ pressed }) => [styles.control, { backgroundColor: pressed ? colors.primaryLight : colors.surfaceMuted }]}
+          >
+            {downloading ? <ActivityIndicator color={colors.primary} /> : (
+              <Ionicons accessible={false} name="download-outline" size={22} color={colors.primaryText} />
+            )}
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel={t("ivr.close")}
             onPress={onClose}
-            style={({ pressed }) => [styles.close, { backgroundColor: pressed ? colors.primaryLight : colors.surfaceMuted }]}
+            style={({ pressed }) => [styles.control, { backgroundColor: pressed ? colors.primaryLight : colors.surfaceMuted }]}
           >
             <Ionicons accessible={false} name="close" size={22} color={colors.textPrimary} />
           </Pressable>
         </View>
+        {downloadStatus !== "idle" && (
+          <Text accessibilityLiveRegion="polite" style={[styles.statusText, styles.downloadStatus, { color: colors.textSecondary }]}>
+            {t(`consultationMediaDownload.${downloadStatus}`)}
+          </Text>
+        )}
         {!canPlay || failed ? (
           <View style={styles.status}>
             <Text accessibilityRole="alert" style={[styles.statusText, { color: colors.textPrimary }]}>
@@ -160,8 +180,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   title: { flex: 1, fontSize: 18, fontWeight: "700" },
-  close: { width: 44, height: 44, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
+  control: { width: 44, height: 44, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
   status: { flex: 1, padding: spacing.lg, alignItems: "center", justifyContent: "center", gap: spacing.md },
   statusText: { textAlign: "center" },
+  downloadStatus: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   retry: { minHeight: 44, borderRadius: radius.md, paddingHorizontal: spacing.lg, justifyContent: "center" },
 });

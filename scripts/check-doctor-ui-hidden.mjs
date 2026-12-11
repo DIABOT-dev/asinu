@@ -255,6 +255,7 @@ await test("legacy IVR opens only in local development; AC-5 consultation opens 
         `Dr.Asinu visibility for environment=${env}, runtimeDevelopment=${dev}`
       );
       assert.equal(flags.isExpertConsultationEnabled, true, 'AC-5 consultation remains available in store/staging');
+      assert.equal(flags.isDoctorCareEnabled, false, 'Care plans are hidden by default');
     }
   }
 });
@@ -341,10 +342,9 @@ const consultationRoutes = new Set([
   "doctor-consultation/[taskId]",
   "doctor-consultation-history",
   "doctor-interview/[sessionId]",
-  "doctor-care",
   "privacy-center",
 ]);
-function filteredRoutes(enabled, consultationEnabled = true, ivrCallsEnabled = enabled) {
+function filteredRoutes(enabled, consultationEnabled = true, ivrCallsEnabled = enabled, careEnabled = false) {
   const { layout } = evaluate(
     `export const layout = (${stack.getText(root)});`,
     {},
@@ -353,6 +353,7 @@ function filteredRoutes(enabled, consultationEnabled = true, ivrCallsEnabled = e
       isDoctorFeaturesEnabled: enabled,
       isDoctorIvrCallEnabled: ivrCallsEnabled,
       isExpertConsultationEnabled: consultationEnabled,
+      isDoctorCareEnabled: careEnabled && consultationEnabled,
       screenOptions: {},
       legalScreenOptions: {},
       authScreenOptions: {},
@@ -392,9 +393,9 @@ await test("preview can answer a doctor call while the developer gallery stays h
   assert.ok(routes.protectedScreens.has("doctor-interview/preview"));
 });
 
-await test("one flag restores the original screens while login and legal routes stay available", () => {
+await test("explicit flags restore the hidden screens while login and legal routes stay available", () => {
   const hidden = filteredRoutes(false),
-    enabled = filteredRoutes(true);
+    enabled = filteredRoutes(true, true, true, true);
   assert.equal(enabled.protectedScreens.size, 0);
   for (const route of doctorRoutes) {
     assert.ok(enabled.screens.some((screen) => screen.name === route));
@@ -579,7 +580,7 @@ await test("Dr.Asinu UI components are never mounted from an unguarded screen el
   assert.ok(doctorComponents.has("DoctorConnectButton"));
 });
 
-const flags = { isDoctorFeaturesEnabled: false, isExpertConsultationEnabled: false, isDoctorIvrCallEnabled: false };
+const flags = { isDoctorFeaturesEnabled: false, isExpertConsultationEnabled: false, isDoctorIvrCallEnabled: false, isDoctorCareEnabled: false };
 const categories = [],
   removed = [];
 const { routeFromNotificationData, registerNotificationCategories } = evaluate(
@@ -766,6 +767,14 @@ await test("an IVR invitation cannot appear from cached state or start polling w
 await test("consultation can receive messages, quick replies and questionnaires while legacy calls stay disabled", async () => {
   flags.isExpertConsultationEnabled = true;
   assert.equal(flags.isDoctorFeaturesEnabled, false);
+  const careNotice = { type: "doctor_care", relationship_id: "care-1" };
+  assert.equal(routeFromNotificationData(careNotice), "/(tabs)/home");
+  flags.isDoctorCareEnabled = true;
+  assert.deepEqual(routeFromNotificationData(careNotice), {
+    pathname: "/doctor-care",
+    params: { relationshipId: "care-1" },
+  });
+  flags.isDoctorCareEnabled = false;
   assert.equal(
     routeFromNotificationData({ type: "doctor_message", task_id: "task-1" })
       .pathname,

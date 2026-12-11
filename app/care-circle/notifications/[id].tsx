@@ -12,6 +12,7 @@ import { careCircleApi, type MemberNotifications } from '../../../src/features/c
 import { useGuardedRouter } from '../../../src/hooks/useGuardedRouter';
 import { useThemeColors } from '../../../src/hooks/useThemeColors';
 import { ApiError } from '../../../src/lib/apiClient';
+import { isDoctorCareEnabled } from '../../../src/lib/appEnv';
 import { spacing } from '../../../src/styles';
 
 type Inbox = { token: string; memberId: string; data: MemberNotifications };
@@ -80,6 +81,9 @@ export default function MemberNotificationsScreen() {
   }, [load]));
 
   const data = inbox && inbox.token === token && inbox.memberId === id ? inbox.data : undefined;
+  const notifications = data?.notifications.filter(
+    (item) => isDoctorCareEnabled || (item.type !== 'doctor_care' && item.type !== 'demo:doctor_care')
+  ) ?? [];
   const firstLoad = busy === 'initial' || (!data && !failure);
   const locale = i18n.language === 'en' ? 'en-US' : 'vi-VN';
   return (
@@ -93,7 +97,7 @@ export default function MemberNotificationsScreen() {
           </Text>
         </View>
         <FlatList
-          data={data?.notifications ?? []}
+          data={notifications}
           keyExtractor={item => String(item.id)}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.lg }]}
           refreshing={busy === 'initial'}

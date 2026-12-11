@@ -15,6 +15,9 @@ export const isDoctorIvrCallEnabled =
   (isStagingBuild && process.env.EXPO_PUBLIC_DOCTOR_IVR_CALLS_ENABLED === "true");
 // Expert consultations and their in-app questionnaires are available in every build.
 export const isExpertConsultationEnabled: boolean = true;
+// Temporarily hide specialist care plans independently of consultations.
+export const isDoctorCareEnabled =
+  isExpertConsultationEnabled && process.env.EXPO_PUBLIC_DOCTOR_CARE_ENABLED === "true";
 export const isPatientConsultationCallControlsEnabled: boolean = false;
 export const isAsinuAssistantEnabled: boolean =
   process.env.EXPO_PUBLIC_ASINU_ASSISTANT_ENABLED === "true";
