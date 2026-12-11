@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Image, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useGuardedRouter } from "../../hooks/useGuardedRouter";
 import { useThemeColors } from "../../hooks/useThemeColors";
-import { hasDoctorIvrReply, ivrApi, type IvrSession } from "./ivr.api";
+import { hasDoctorIvrReply, ivrApi, type IvrSessionSummary } from "./ivr.api";
 import { IvrReplyVideoPlayer } from "./IvrReplyVideoPlayer";
 import { canReviewIvrAnswers, ivrInvitationUnavailable } from "./ivr-state";
 import { showToast } from "../../stores/toast.store";
@@ -25,33 +25,43 @@ export function DoctorIvrEntry({
 }) {
   const { t } = useTranslation("home");
   const { colors } = useThemeColors();
-  const [session, setSession] = useState<IvrSession | null>(null);
+  const [session, setSession] = useState<IvrSessionSummary | null>(null);
   const [videoSessionId, setVideoSessionId] = useState<string | null>(null);
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      let loading = false;
       setSession(null);
       setVideoSessionId(null);
       if (!isExpertConsultationEnabled) return;
       const load = async () => {
+        if (!active || loading || (AppState.currentState && AppState.currentState !== "active")) return;
+        loading = true;
         try {
-          if (!(await ivrApi.enabled())) return;
           const value = await ivrApi.list(tenantId, taskId);
           if (active)
             setSession(
               value.sessions.find(
                 (s) =>
-                  hasDoctorIvrReply(s) ||
+                  s.has_reply ||
                   !["draft", "cancelled", "unreachable", "expired", "closed"].includes(s.status)
               ) || value.sessions.find((s) => canReviewIvrAnswers(s.status)) || null
             );
-        } catch {}
+        } catch {
+          // Keep the invitation already displayed if a refresh fails.
+        } finally {
+          loading = false;
+        }
       };
       void load();
       const timer = setInterval(() => void load(), 10000);
+      const appState = AppState.addEventListener("change", (state) => {
+        if (state === "active") void load();
+      });
       return () => {
         active = false;
         clearInterval(timer);
+        appState.remove();
       };
     }, [tenantId, taskId])
   );
@@ -59,13 +69,13 @@ export function DoctorIvrEntry({
     !isExpertConsultationEnabled ||
     !session ||
     session.task_id !== taskId ||
-    (linkedSessionIds.includes(session.id) && !hasDoctorIvrReply(session))
+    (linkedSessionIds.includes(session.id) && !session.has_reply)
   )
     return null;
-  const hasReply = hasDoctorIvrReply(session);
+  const { has_reply: hasReply } = session;
   return (
     <>
-      {session.doctor_reply_video && (
+      {session.has_reply_video && (
         <Pressable
           accessibilityRole="button"
           onPress={() => setVideoSessionId(session.id)}
@@ -98,7 +108,7 @@ export function DoctorIvrEntry({
           </Text>
         </Pressable>
       )}
-      {session.doctor_reply_video && videoSessionId === session.id && (
+      {session.has_reply_video && videoSessionId === session.id && (
         <IvrReplyVideoPlayer sessionId={session.id} onClose={() => setVideoSessionId(null)} />
       )}
     </>

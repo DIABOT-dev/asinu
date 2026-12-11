@@ -47,6 +47,10 @@ export type IvrSession = {
     transcript?: string | null;
   }>;
 };
+export type IvrSessionSummary = Pick<IvrSession, "id" | "task_id" | "status"> & {
+  has_reply: boolean;
+  has_reply_video: boolean;
+};
 export const hasDoctorIvrReply = (session: IvrSession) =>
   Boolean(session.doctor_reply || session.doctor_reply_video);
 export const canAskDoctorAfterIvrReply = (session: IvrSession) =>
@@ -68,18 +72,24 @@ async function request<T>(path: string, body?: unknown, timeoutMs?: number, narr
   return response.data;
 }
 export const ivrApi = {
-  async enabled() {
-    const value = await apiClient<{ enabled: boolean }>(
-      "/api/doctor/ivr/config"
-    );
-    return value.enabled === true;
-  },
-  list: (tenant: string, task: string) =>
-    request<{ sessions: IvrSession[] }>(
+  async list(tenant: string, task: string) {
+    const result = await request<{ enabled?: boolean; sessions: (IvrSessionSummary | IvrSession)[] }>(
       `sessions?tenant_id=${encodeURIComponent(
         tenant
-      )}&task_id=${encodeURIComponent(task)}`
-    ),
+      )}&task_id=${encodeURIComponent(task)}&view=summary`
+    );
+    // Older backends accept the same request and return full sessions.
+    const sessions = result.sessions.map((session): IvrSessionSummary =>
+      "has_reply" in session ? session : {
+        id: session.id,
+        task_id: session.task_id,
+        status: session.status,
+        has_reply: hasDoctorIvrReply(session),
+        has_reply_video: Boolean(session.doctor_reply_video),
+      }
+    );
+    return { ...result, sessions };
+  },
   get: (id: string) =>
     request<IvrSession>(`sessions/${encodeURIComponent(id)}`),
   async replyVideoUrl(id: string): Promise<string> {

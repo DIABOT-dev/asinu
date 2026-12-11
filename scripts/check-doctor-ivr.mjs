@@ -114,7 +114,8 @@ console.log(
 
 let token = "token-a",
   resolveRequest,
-  videoUrl = null;
+  videoUrl = null,
+  listedSessions = [];
 const calls = [];
 const fixtureRecording = Buffer.from("synthetic recording bytes");
 const { ivrApi: api, answerAudioKey, hasDoctorIvrReply, canAskDoctorAfterIvrReply } = evaluate("src/features/doctor-ivr/ivr.api.ts", {
@@ -137,6 +138,8 @@ const { ivrApi: api, answerAudioKey, hasDoctorIvrReply, canAskDoctorAfterIvrRepl
         return new Promise((resolve) => {
           resolveRequest = resolve;
         });
+      if (path.startsWith("/api/doctor/ivr/sessions?"))
+        return { ok: true, data: { sessions: listedSessions } };
       return { ok: true, enabled: true, data: { id: "session-a", doctor_reply_video: { url: videoUrl } } };
     },
   },
@@ -159,8 +162,17 @@ assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a");
 assert.equal(calls.at(-1).options.headers.Authorization, "Bearer token-a");
 videoUrl = "http://fixture.invalid/private-video";
 await assert.rejects(api.replyVideoUrl("session-a"), /Missing video URL/);
-await api.list("clinic / a", "task / a");
+listedSessions = [
+  { id: "new", task_id: "task / a", status: "sent", has_reply: false, has_reply_video: false },
+  { id: "legacy", task_id: "task / a", status: "replied", doctor_reply: null, doctor_reply_video: { url: null }, answers: [] },
+];
+const summaryList = await api.list("clinic / a", "task / a");
 assert.match(calls.at(-1).path, /clinic%20%2F%20a/);
+assert.match(calls.at(-1).path, /view=summary/);
+assert.deepEqual(summaryList.sessions, [
+  listedSessions[0],
+  { id: "legacy", task_id: "task / a", status: "replied", has_reply: true, has_reply_video: true },
+]);
 await api.answerAudio("session-a", "q1", "q1_a");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/audio/q1/answers/q1_a");
 await api.closingAudio("session-a");
@@ -641,11 +653,20 @@ console.log("PASS the mic starts without a spoken instruction or beep and preser
 
 const theme = evaluate("src/styles/theme.ts", {});
 {
-  let entry = { id: "session-a", task_id: "task-a", status: "closed", doctor_reply_video: { url: null } };
+  let entry = { id: "session-a", task_id: "task-a", status: "closed", has_reply: true, has_reply_video: true };
   let videoSessionId = null;
   let slot = 0;
   let renderingInvitation = false;
   let latestStatus = "sent";
+  let onFocus, onAppState, finishList;
+  let listRequests = 0;
+  const appState = {
+    currentState: "background",
+    addEventListener(_event, listener) {
+      onAppState = listener;
+      return { remove: () => { onAppState = undefined; } };
+    },
+  };
   const opened = [];
   const { DoctorIvrEntry, DoctorIvrInvitation } = evaluate("src/features/doctor-ivr/DoctorIvrEntry.tsx", {
     react: {
@@ -659,8 +680,9 @@ const theme = evaluate("src/styles/theme.ts", {});
       jsx: React.createElement,
       jsxs: React.createElement,
     },
-    "expo-router": { useFocusEffect: () => {} },
+    "expo-router": { useFocusEffect: (callback) => { onFocus = callback; } },
     "react-native": {
+      AppState: appState,
       Image: "Image",
       Pressable: "Button",
       StyleSheet: { create: (styles) => styles },
@@ -671,7 +693,10 @@ const theme = evaluate("src/styles/theme.ts", {});
     "../../components/ScaledText": { ScaledText: "Text" },
     "../../hooks/useGuardedRouter": { useGuardedRouter: () => ({ push: (route) => opened.push(route) }) },
     "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
-    "./ivr.api": { hasDoctorIvrReply, ivrApi: { get: async () => ({ status: latestStatus }) } },
+    "./ivr.api": { hasDoctorIvrReply, ivrApi: {
+      get: async () => ({ status: latestStatus }),
+      list: () => new Promise((resolve) => { listRequests++; finishList = resolve; }),
+    } },
     "./IvrReplyVideoPlayer": { IvrReplyVideoPlayer: "ReplyVideoPlayer" },
     "./ivr-state": { ivrInvitationUnavailable, canReviewIvrAnswers },
     "../../../assets/icon.png": 1,
@@ -690,9 +715,23 @@ const theme = evaluate("src/styles/theme.ts", {});
   assert.equal(player.props.sessionId, entry.id);
   player.props.onClose();
   assert.ok(!render().props.children.some((child) => child?.type === "ReplyVideoPlayer"));
-  entry = { ...entry, doctor_reply_video: undefined, doctor_reply: "Fixture text" };
-  assert.equal(render().props.children[0], undefined);
+  entry = { ...entry, has_reply_video: false };
+  assert.ok(!render().props.children[0]);
   console.log("PASS chat opens the selected conclusion in the in-app player, including after chat closes");
+
+  const blur = onFocus();
+  try {
+    assert.equal(listRequests, 0, "Background screens wait before polling");
+    appState.currentState = "active";
+    onAppState("active");
+    onAppState("active");
+    assert.equal(listRequests, 1, "An active summary request is never duplicated");
+    finishList({ sessions: [entry] });
+    await Promise.resolve();
+  } finally {
+    blur();
+  }
+  assert.equal(onAppState, undefined);
 
   renderingInvitation = true;
   const visit = (status) => DoctorIvrInvitation({ sessionId: entry.id, status });
