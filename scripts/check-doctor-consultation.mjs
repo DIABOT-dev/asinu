@@ -519,6 +519,9 @@ function harness(language = "vi", platform = "ios") {
     "../src/features/doctor-consultation/DoctorConsultationIntake": {
       DoctorConsultationIntake: "Intake",
     },
+    "../src/features/doctor-consultation/ConsultationPaymentPanel": {
+      ConsultationPaymentPanel: "PaymentPanel",
+    },
     "../src/features/doctor-consultation/useConsultationDraft": draftHook,
     "../src/features/doctor-consultation/useConsultationScreening":
       screeningHook,
@@ -1904,6 +1907,33 @@ await test("a malformed screening response cannot unlock the specialist step", a
   assert.equal(h.get(tree, "Intake").props.screening.error, true);
   tree = await h.chooseSpecialist(tree);
   assert.ok(h.get(tree, "Intake"));
+});
+
+await test("SePay checkout keeps the draft and reuses the same consultation ID when checking payment", async () => {
+  const h = harness();
+  let tree = await h.review(await h.chooseSpecialist(await h.fill()));
+  for (const node of nodes(tree).filter((item) => item.props.accessibilityRole === "checkbox")) {
+    node.props.onPress();
+  }
+  const payment = {
+    amount: 100000, order_code: "ASINUDRTEST", qr_url: "https://qr.sepay.vn/img?des=ASINUDRTEST",
+  };
+  h.respond((url, input) =>
+    url === "/api/doctor/tasks" && input?.method === "POST" ? { data: { payment } } : undefined
+  );
+  tree = await h.settle();
+  h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
+  tree = await h.settle();
+  assert.equal(h.get(tree, "PaymentPanel").props.payment.amount, 100000);
+  assert.ok(h.secure.size > 0);
+  h.respond(undefined);
+  h.get(tree, "PaymentPanel").props.check();
+  tree = await h.settle();
+  const requests = h.calls.filter(({ url, input }) => url === "/api/doctor/tasks" && input?.method === "POST");
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].input.body.task_id, requests[1].input.body.task_id);
+  assert.equal(h.get(tree, "PaymentPanel"), undefined);
+  assert.equal(h.secure.size, 0);
 });
 
 console.log(`Doctor consultation: ${checks} runtime regressions passed.`);

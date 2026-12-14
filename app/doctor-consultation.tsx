@@ -1,5 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { DoctorConsultationIntake } from "../src/features/doctor-consultation/DoctorConsultationIntake";
+import { ConsultationPaymentPanel, type ConsultationPayment } from "../src/features/doctor-consultation/ConsultationPaymentPanel";
 import { useConsultationDraft } from "../src/features/doctor-consultation/useConsultationDraft";
 import { useConsultationScreening } from "../src/features/doctor-consultation/useConsultationScreening";
 import {
@@ -57,7 +58,7 @@ type CheckinPreviewState = {
   error?: string;
   returnToCheckin?: boolean;
 };
-type DoctorTaskResponse = { ok: boolean; data?: { task_id: string } };
+type DoctorTaskResponse = { ok: boolean; data?: { task_id?: string; payment?: ConsultationPayment } };
 type DoctorTaskListResponse = {
   ok: boolean;
   data?: {
@@ -348,6 +349,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   const [refreshing, setRefreshing] = useState(false);
   const refreshInFlight = useRef(false);
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [checkout, setCheckout] = useState<{ key: string; payment: ConsultationPayment } | null>(null);
   const [pickingAttachment, setPickingAttachment] = useState(false);
   const pickerInFlight = useRef(false);
   const cachedDocument = useRef<string | null>(null);
@@ -651,6 +653,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
       );
       const taskId = response.data?.task_id;
       if (taskId) {
+        setCheckout(null);
         sendingAttachments = true;
         for (const attachment of pendingAttachments) {
           if (uploadedAttachmentIds.current.has(attachment.id)) continue;
@@ -684,6 +687,10 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           pathname: "/doctor-consultation/[taskId]",
           params: { taskId, tenantId: routingTenantId },
         } as never);
+      } else if (response.data?.payment) {
+        if (liveDraftKey.current !== pendingSubmissionKey) return;
+        if (checkout?.key === pendingSubmissionKey) showToast(t("doctorPaymentPending"), "info");
+        setCheckout({ key: pendingSubmissionKey, payment: response.data.payment });
       } else {
         await loadTasks();
       }
@@ -873,6 +880,15 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
 
   return (
     <>
+      {checkout?.key === pendingSubmissionKey && (
+        <ConsultationPaymentPanel
+          key={checkout.payment.order_code}
+          payment={checkout.payment}
+          busy={isSubmitting}
+          check={() => void submit()}
+          close={() => setCheckout(null)}
+        />
+      )}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={[
