@@ -45,7 +45,7 @@ import { localizedPlanName } from "../../../src/features/subscription/planName";
 import { useInitialLoadingGate } from "../../../src/hooks/useInitialLoadingGate";
 import { useScaledTypography } from "../../../src/hooks/useScaledTypography";
 import { useThemeColors } from "../../../src/hooks/useThemeColors";
-import { apiClient, getApiErrorMessage } from "../../../src/lib/apiClient";
+import { ApiError, apiClient, getApiErrorMessage } from "../../../src/lib/apiClient";
 import { runNativePermission } from "../../../src/lib/native-permissions";
 import { useFontSizeStore } from "../../../src/stores/font-size.store";
 import { useLanguageStore } from "../../../src/stores/language.store";
@@ -311,7 +311,8 @@ export default function ProfileScreen({
       } else {
         throw new Error(ts("deleteError"));
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "WALLET_BALANCE_OUTSTANDING") throw error;
       throw new Error(ts("deleteErrorGeneric"));
     }
   }, [logout, profile?.id, router, ts]);
