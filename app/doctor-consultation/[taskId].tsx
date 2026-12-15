@@ -234,12 +234,20 @@ type TaskListResponse = {
 };
 
 type ConsultationSummary = {
-  problem_summary: string;
-  assessment: string;
-  next_steps: string;
-  warning_signs: string;
-  follow_up_recommendation: string;
+  problem_summary?: string;
+  assessment?: string;
+  next_steps?: string;
+  warning_signs?: string;
+  follow_up_recommendation?: string;
 };
+
+const consultationOutcomeFields = [
+  ["problem_summary", "doctorConsultationOutcomeProblem"],
+  ["assessment", "doctorConsultationOutcomeAssessment"],
+  ["next_steps", "doctorConsultationOutcomeNextSteps"],
+  ["warning_signs", "doctorConsultationOutcomeWarningSigns"],
+  ["follow_up_recommendation", "doctorConsultationOutcomeFollowUp"],
+] as const;
 
 type TaskStatusResponse = NonNullable<
   NonNullable<ThreadResponse["data"]>["task_status"]
@@ -1432,6 +1440,10 @@ function DoctorConsultationThread({
   }, [statusIsTerminal]);
 
   const assignedDoctor = taskStatus?.doctor;
+  const outcomeEntries = consultationOutcomeFields.flatMap(([field, label]) => {
+    const text = taskStatus?.consultation_summary?.[field]?.trim();
+    return text ? [{ field, label, text }] : [];
+  });
   const progressDoctorName = assignedDoctor?.name?.trim();
   const progressCopyKey = progressDoctorName && (chatProgressKey === "accepted" || chatProgressKey === "reviewing")
     ? `${chatProgressKey}Named`
@@ -2094,7 +2106,7 @@ function DoctorConsultationThread({
           >
             {renderDatePill(dateLabel(visibleMessages[0]?.created_at))}
 
-            {taskStatus?.consultation_summary ? (
+            {outcomeEntries.length > 0 && (
               <View style={styles.summaryCard}>
                 <View style={styles.summaryHeading}>
                   <Ionicons
@@ -2108,18 +2120,7 @@ function DoctorConsultationThread({
                     {t("doctorConsultationOutcomeTitle")}
                   </Text>
                 </View>
-                {(
-                  [
-                    ["problem_summary", "doctorConsultationOutcomeProblem"],
-                    ["assessment", "doctorConsultationOutcomeAssessment"],
-                    ["next_steps", "doctorConsultationOutcomeNextSteps"],
-                    ["warning_signs", "doctorConsultationOutcomeWarningSigns"],
-                    [
-                      "follow_up_recommendation",
-                      "doctorConsultationOutcomeFollowUp",
-                    ],
-                  ] as const
-                ).map(([field, label]) => (
+                {outcomeEntries.map(({ field, label, text }) => (
                   <View style={styles.summaryItem} key={field}>
                     <Text
                       style={[
@@ -2135,12 +2136,12 @@ function DoctorConsultationThread({
                         { color: colors.textPrimary },
                       ]}
                     >
-                      {taskStatus.consultation_summary?.[field]}
+                      {text}
                     </Text>
                   </View>
                 ))}
               </View>
-            ) : null}
+            )}
 
             {(summary || initialRequest) && (
               <View

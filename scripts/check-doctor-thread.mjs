@@ -1212,6 +1212,24 @@ await test("completed consultations do not show the consult-again action in chat
     h.cleanup();
   }
 });
+
+await test("a completed consultation shows only the summary fields the doctor filled in", async () => {
+  for (const [summary, hasNextSteps] of [
+    [{ assessment: "   " }, false],
+    [{ assessment: "   ", next_steps: "Synthetic next steps" }, true],
+  ]) {
+    const h = harness("vi", { status: "completed", consultation_summary: summary });
+    try {
+      const texts = h.texts(await h.settle());
+      assert.equal(texts.includes(h.t("doctorConsultationOutcomeTitle")), hasNextSteps);
+      assert.equal(texts.includes(h.t("doctorConsultationOutcomeNextSteps")), hasNextSteps);
+      assert.ok(!texts.includes(h.t("doctorConsultationOutcomeAssessment")));
+    } finally {
+      h.cleanup();
+    }
+  }
+});
+
 const callButton = (tree, label) =>
   nodes(tree).find((node) => node.type === "Button" && node.props.accessibilityLabel === label);
 
