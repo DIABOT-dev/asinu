@@ -1,6 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
+import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -290,6 +291,8 @@ export default function WalletScreen() {
   const scrollViewRef = useRef<ScrollView>(null);
   const qrSectionOffsetRef = useRef<number | null>(null);
   const revealQrWhenReadyRef = useRef(false);
+  const creatingQrRef = useRef(false);
+  const qrRequestRef = useRef<{ amount: number; key: string } | null>(null);
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -478,16 +481,23 @@ export default function WalletScreen() {
   }, [fetchHistory, historyExpanded, historyTotal, payments.length, t]);
 
   const handleGenerateQR = useCallback(async () => {
+    if (creatingQrRef.current) return;
     const num = parseInt(amount.replace(/[^0-9]/g, ''), 10);
     if (!num || num < 1000) { setError(t('amountMin')); return; }
+    if (qrRequestRef.current?.amount !== num) qrRequestRef.current = { amount: num, key: randomUUID() };
+    const request = qrRequestRef.current;
+    creatingQrRef.current = true;
     setError('');
     setCreatingQR(true);
     clearTimers();
     setQr(null);
     setPollStatus('idle');
     try {
-      const res = await apiClient<QRRes>('/api/payments/qr', { method: 'POST', body: { amount: num } });
+      const res = await apiClient<QRRes>('/api/payments/qr', {
+        method: 'POST', body: { amount: request.amount }, headers: { 'Idempotency-Key': request.key },
+      });
       if (res.ok) {
+        qrRequestRef.current = null;
         const effectiveExpiry = getEffectiveQrExpiry(res.expires_at, Date.now());
         const effectiveExpiresAt = new Date(effectiveExpiry).toISOString();
         revealQrWhenReadyRef.current = true;
@@ -500,7 +510,10 @@ export default function WalletScreen() {
       }
     } catch {
       setError(t('createQRError'));
-    } finally { setCreatingQR(false); }
+    } finally {
+      creatingQrRef.current = false;
+      setCreatingQR(false);
+    }
   }, [amount, t, clearTimers, startCountdown, startPolling]);
 
   const handleCopyTransferNote = useCallback(async () => {
