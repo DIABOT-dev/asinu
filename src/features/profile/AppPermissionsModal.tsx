@@ -104,26 +104,31 @@ export function AppPermissionsModal({ visible, onClose }: Props) {
 
   const row = (key: string, label: string, icon: React.ComponentProps<typeof Ionicons>['name'],
     granted: boolean | null, busy: boolean, unavailable: boolean, change: (enabled: boolean) => Promise<unknown>,
-    retry?: () => Promise<unknown>, { native = true, stableControl = false } = {}) => (
-    <View key={key} style={styles.row}>
-      <Ionicons name={icon} size={23} color={colors.primaryDark} accessible={false} />
-      <View style={styles.copy}>
-        <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text>
-        {unavailable && <Text style={[styles.status, { color: colors.textSecondary }]}>{t('devicePermissionUnavailable')}</Text>}
+    retry?: () => Promise<unknown>, { native = true, stableControl = false } = {}) => {
+    const showLoading = !unavailable && (granted === null || (busy && !stableControl));
+    return (
+      <View key={key} style={styles.row}>
+        <Ionicons name={icon} size={23} color={colors.primaryDark} accessible={false} />
+        <View style={styles.copy}>
+          <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text>
+          {showLoading && <Text accessibilityLiveRegion="polite"
+            style={[styles.status, { color: colors.textSecondary }]}>{t('devicePermissionLoading')}</Text>}
+          {unavailable && <Text style={[styles.status, { color: colors.textSecondary }]}>{t('devicePermissionUnavailable')}</Text>}
+        </View>
+        {showLoading && <View style={granted === null ? styles.loadingControl : undefined}>
+          <ActivityIndicator color={colors.primary} accessible={false} importantForAccessibility="no" />
+        </View>}
+        {unavailable && retry ? <Pressable accessibilityRole="button" style={styles.retry}
+          accessibilityLabel={t('devicePermissionRetry', { name: label })} onPress={() => native ? requestChange(retry) : void retry()}>
+          <Ionicons name="refresh-outline" size={22} color={colors.primaryDark} />
+        </Pressable> : granted !== null && <Switch accessibilityLabel={label} value={granted} disabled={busy || unavailable}
+          accessibilityHint={native ? t('devicePermissionSwitchHint') : undefined}
+          accessibilityState={{ checked: granted, disabled: busy || unavailable, busy }}
+          trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.surface}
+          onValueChange={enabled => native ? requestChange(() => change(enabled)) : void change(enabled)} />}
       </View>
-      {busy && !stableControl && <ActivityIndicator color={colors.primary} accessibilityLabel={t('devicePermissionLoading')} />}
-      {unavailable && retry ? <Pressable accessibilityRole="button" style={styles.retry}
-        accessibilityLabel={t('devicePermissionRetry', { name: label })} onPress={() => native ? requestChange(retry) : void retry()}>
-        <Ionicons name="refresh-outline" size={22} color={colors.primaryDark} />
-      </Pressable> : granted === null ? <View accessible accessibilityLabel={t('devicePermissionLoading')}
-        accessibilityState={{ busy }} style={[styles.loadingControl, { backgroundColor: colors.border }]} />
-        : <Switch accessibilityLabel={label} value={granted} disabled={busy || unavailable}
-        accessibilityHint={native ? t('devicePermissionSwitchHint') : undefined}
-        accessibilityState={{ checked: granted, disabled: busy || unavailable, busy }}
-        trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.surface}
-        onValueChange={enabled => native ? requestChange(() => change(enabled)) : void change(enabled)} />}
-    </View>
-  );
+    );
+  };
   const deviceRow = (key: string, icon: React.ComponentProps<typeof Ionicons>['name'], state: ReturnType<typeof useDevicePermission>) =>
     row(key, t(key), icon, state.permission?.granted === true || state.permission?.accessPrivileges === 'limited',
       state.loading || state.pending || (!state.permission && !state.failed), state.failed, async enabled => {
@@ -167,13 +172,15 @@ export function AppPermissionsModal({ visible, onClose }: Props) {
           <Text accessibilityRole="header" style={[styles.sectionHeading, { color: colors.textPrimary, borderColor: colors.border }]}>{tp('sectionData')}</Text>
           {isDoctorFeaturesEnabled && row('specialist', t('specialistSharing'), 'finger-print-outline', sharing.enabled === true,
             sharing.loading || sharing.busy, sharing.failed, async value => { sharing.request(value); }, sharing.refresh, { native: false })}
-          {row('ai', t('aiDataConsentSettings'), 'sparkles-outline', data.ai, data.busy || data.loading,
-            data.ai === null && !data.loading, async value => { data.change('ai', value); }, data.refresh, { native: false, stableControl: true })}
+          {row('ai', t('aiDataConsentSettings'), 'sparkles-outline', data.ai.value, data.busy || data.ai.loading,
+            data.ai.value === null && !data.ai.loading, async value => { data.change('ai', value); },
+            () => data.refresh('ai'), { native: false, stableControl: true })}
           {row('reminders', t('taskReminders'), 'alarm-outline', reminders.enabled,
             reminders.loading || reminders.pending, reminders.failed || (!reminders.loading && !reminders.available), reminders.change,
             async () => reminders.refresh())}
-          {row('feed', tp('healthFeed'), 'bookmark-outline', data.feed, data.busy || data.loading,
-            data.feed === null && !data.loading, async value => { data.change('feed', value); }, data.refresh, { native: false, stableControl: true })}
+          {row('feed', tp('healthFeed'), 'bookmark-outline', data.feed.value, data.busy || data.feed.loading,
+            data.feed.value === null && !data.feed.loading, async value => { data.change('feed', value); },
+            () => data.refresh('feed'), { native: false, stableControl: true })}
         </ScrollView>
         <ModalToastHost />
       </View>
@@ -211,7 +218,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 16, fontWeight: '600' },
   status: { fontSize: 12 },
   retry: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  loadingControl: { width: 48, height: 30, borderRadius: 10 },
+  loadingControl: { width: 48, height: 30, alignItems: 'center', justifyContent: 'center' },
   sectionHeading: { fontSize: 17, fontWeight: '700', marginTop: 12, paddingTop: 16, paddingHorizontal: 8, borderTopWidth: 1 },
   confirmButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: 12 },
 });

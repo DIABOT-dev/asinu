@@ -185,7 +185,7 @@
   "devicePermissionGranted": "Đã cấp quyền",
   "devicePermissionNotGranted": "Chưa cấp quyền",
   "devicePhotosLimited": "Chỉ các ảnh đã chọn",
-  "devicePermissionLoading": "Đang kiểm tra quyền…",
+  "devicePermissionLoading": "Đang tải",
   "devicePermissionUnavailable": "Chưa đọc được trạng thái quyền",
   "devicePermissionRetry": "Kiểm tra lại quyền {{name}}",
   "devicePermissionError": "Chưa thay đổi được quyền ứng dụng. Vui lòng thử lại.",

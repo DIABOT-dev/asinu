@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthStore } from '../features/auth/auth.store';
 import { apiClient } from './apiClient';
+import { dataPermissionDisplay } from './data-permission-display';
 
 // A new provider disclosure needs fresh consent. Never migrate the old global
 // OpenAI-only grant to this account-scoped provider revision.
@@ -45,6 +46,7 @@ export async function saveAiDataConsent(): Promise<boolean> {
     await AsyncStorage.removeItem(owner.key);
     return false;
   }
+  dataPermissionDisplay.remember(owner.token, 'ai', true);
   return true;
 }
 
@@ -52,6 +54,7 @@ export async function revokeAiDataConsent(): Promise<void> {
   const owner = identity();
   if (owner) {
     await apiClient('/api/mobile/ai-consent', { method: 'DELETE', headers: { Authorization: `Bearer ${owner.token}` } });
+    dataPermissionDisplay.remember(owner.token, 'ai', false);
     await AsyncStorage.removeItem(owner.key);
   }
   await AsyncStorage.removeItem('@asinu/ai_data_consent_v1');

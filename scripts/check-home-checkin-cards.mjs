@@ -314,7 +314,7 @@ function permissionModalHarness({ language = 'vi', platform = 'ios', request } =
   const catalogs = Object.fromEntries(['settings', 'common', 'checkinCall', 'profile'].map(name =>
     [name, JSON.parse(read(`src/i18n/locales/${language}/${name}.json`))]));
   const translate = (namespace, key) => key.split('.').reduce((value, part) => value?.[part], catalogs[namespace]);
-  const calls = { requests: [], close: 0, native: 0, nativeReads: 0, nativeOff: 0, toasts: [] };
+  const calls = { requests: [], close: 0, native: 0, nativeReads: 0, nativeOff: 0, toasts: [], retries: [] };
   const auth = { token: 'account-a' };
   let cursor = 0, visible = true, focusCleanup, lastTree;
   const slots = [], effects = [];
@@ -342,10 +342,11 @@ function permissionModalHarness({ language = 'vi', platform = 'ios', request } =
     },
   };
   let nativeAccess = { notifications: true, channels: true, fullScreen: false };
-  const data = { ai: false, feed: false, busy: false, prompt: null, refresh: async () => {},
+  const data = { ai: { value: false, loading: false }, feed: { value: false, loading: false }, busy: false, prompt: null,
+    refresh: async kind => { calls.retries.push(kind); },
     change: (kind, value) => { data.prompt = value ? kind : null; },
-    cancel: () => { data.prompt = null; }, agreeAi: () => { data.ai = true; data.prompt = null; },
-    agreeFeed: () => { data.feed = true; data.prompt = null; } };
+    cancel: () => { data.prompt = null; }, agreeAi: () => { data.ai.value = true; data.prompt = null; },
+    agreeFeed: () => { data.feed.value = true; data.prompt = null; } };
   const camera = { granted: false };
 
   const { AppPermissionsModal } = evaluate(read('src/features/profile/AppPermissionsModal.tsx'), {
@@ -413,6 +414,25 @@ for (const language of ['vi', 'en']) {
     assert.equal(h.switches()[0].props.value, false);
     assert.deepEqual(h.calls.toasts.map(x => x[1]), ['success', 'success']);
   });
+  await test(`${language}: loading permission rows display a localized label with each spinner`, async () => {
+    const h = permissionModalHarness({ language });
+    const label = language === 'vi' ? 'Đang tải' : 'Loading';
+    const loadingLabels = () => h.dialogs().filter(node => node.type === 'Text' && node.props.children === label);
+    const spinners = () => h.dialogs().filter(node => node.type === 'Loading');
+    h.data.ai = { value: null, loading: true };
+    h.data.feed = { value: null, loading: true };
+    await h.settle();
+    assert.equal(loadingLabels().length, 2);
+    assert.equal(spinners().length, 2);
+    h.data.ai = { value: true, loading: false };
+    h.render();
+    assert.equal(loadingLabels().length, 1);
+    assert.equal(spinners().length, 1);
+    h.data.feed = { value: true, loading: false };
+    h.render();
+    assert.equal(loadingLabels().length, 0);
+    assert.equal(spinners().length, 0);
+  });
 }
 await test('repeated permission callbacks share one pending request and a blurred screen cannot reopen the dialog', async () => {
   let complete;
@@ -439,16 +459,22 @@ await test('data permissions avoid an off switch for an unknown value and keep c
   const h = permissionModalHarness();
   const labels = [h.translate('settings', 'aiDataConsentSettings'), h.translate('profile', 'healthFeed')];
   const dataSwitches = () => h.switches().filter(node => labels.includes(node.props.accessibilityLabel));
-  h.data.ai = h.data.feed = null;
-  h.data.loading = true;
+  h.data.ai = { value: null, loading: true };
+  h.data.feed = { value: null, loading: true };
   await h.settle();
   assert.equal(dataSwitches().length, 0);
-  assert.equal(h.dialogs().filter(node => node.type === 'Loading').length, 0);
-  h.data.ai = h.data.feed = true;
+  assert.equal(h.dialogs().filter(node => node.type === 'Loading').length, 2);
+  h.data.ai.value = h.data.feed.value = true;
   assert.equal(dataSwitches().length, 2);
   assert.ok(dataSwitches().every(node => node.props.value && node.props.disabled));
-  h.data.loading = false;
-  assert.ok(dataSwitches().every(node => node.props.value && !node.props.disabled));
+  h.data.ai.loading = false;
+  assert.deepEqual(dataSwitches().map(node => node.props.disabled), [false, true]);
+  h.data.feed = { value: null, loading: false };
+  h.render();
+  const retry = h.dialogs().find(node => node.type === 'Pressable' &&
+    node.props.accessibilityLabel === h.translate('settings', 'devicePermissionRetry').replace('{{name}}', labels[1]));
+  retry.props.onPress();
+  assert.deepEqual(h.calls.retries, ['feed']);
 });
 await test('a stale permission switch cannot request access for a different account', async () => {
   const h = permissionModalHarness(); await h.settle();

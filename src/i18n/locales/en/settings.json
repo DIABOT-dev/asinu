@@ -185,7 +185,7 @@
   "devicePermissionGranted": "Permission granted",
   "devicePermissionNotGranted": "Permission not granted",
   "devicePhotosLimited": "Selected photos only",
-  "devicePermissionLoading": "Checking permission…",
+  "devicePermissionLoading": "Loading",
   "devicePermissionUnavailable": "Permission status unavailable",
   "devicePermissionRetry": "Check {{name}} permission again",
   "devicePermissionError": "Could not change this permission. Please try again.",

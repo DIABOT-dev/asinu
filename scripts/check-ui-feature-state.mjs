@@ -2667,21 +2667,40 @@ await test('mission progress is bounded and only actual completion moves a row i
 });
 
 function dataPermissionHarness() {
-  const r = runtime(), auth = { token: 'session-a' };
+  const r = runtime(), app = controlledApp(), auth = { token: 'session-a', profile: { id: 'a' } };
   let visible = true;
-  const server = { ai: false, feed: false, fail: false, pending: null, pendingFeedRead: null };
-  const calls = { writes: [], toasts: [] };
+  let now = 0;
+  const sessionListeners = new Set();
+  const tokenStore = {
+    getToken: () => auth.token,
+    subscribeSession: listener => { sessionListeners.add(listener); },
+  };
+  const display = evaluate('src/lib/data-permission-display.ts', { './tokenStore': { tokenStore } },
+    { Date: { now: () => now } });
+  const server = { ai: false, feed: false, fail: false, pending: null, pendingAiRead: null, pendingFeedRead: null };
+  const calls = { reads: [], writes: [], toasts: [] };
   const { useDataReminderPermissions: runDataPermissions } = evaluate('src/features/profile/useDataReminderPermissions.ts', {
-    react: r.hooks, 'expo-router': r.router,
-    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+    react: { ...r.hooks, useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot() },
+    'expo-router': r.router,
+    'react-native': { AppState: app.AppState },
     'react-i18next': { useTranslation: () => ({ t: key => key }) },
     '../auth/auth.store': { useAuthStore: Object.assign(select => select(auth), { getState: () => auth }) },
+    '../../lib/data-permission-display': display,
+    '../../lib/tokenStore': { tokenStore },
     '../../lib/aiDataConsent': {
-      readAiDataConsent: async () => server.ai,
-      revokeAiDataConsent: async () => { calls.writes.push(['ai', false]); if (server.fail) throw new Error('offline'); server.ai = false; },
+      readAiDataConsent: async () => { calls.reads.push('ai'); return server.pendingAiRead ?? server.ai; },
+      revokeAiDataConsent: async () => {
+        calls.writes.push(['ai', false]);
+        if (server.fail) throw new Error('offline');
+        server.ai = false;
+        display.dataPermissionDisplay.remember(auth.token, 'ai', false);
+      },
     },
     '../notifications/notifications.api': {
-      getNotificationPreferences: async () => server.pendingFeedRead ?? {ok: true, health_feed_enabled: server.feed},
+      getNotificationPreferences: async () => {
+        calls.reads.push('feed');
+        return server.pendingFeedRead ?? { ok: true, health_feed_enabled: server.feed };
+      },
     },
     '../../stores/health-feed-preference': {
       setHealthFeedPreference: async value => {
@@ -2694,34 +2713,125 @@ function dataPermissionHarness() {
     '../../stores/toast.store': { showToast: (...args) => calls.toasts.push(args) },
   });
   const render = () => runDataPermissions(visible);
-  return { ...r, auth, server, calls, read: () => r.render(render), settle: () => r.settle(render),
+  return { ...r, app, server, calls, read: () => r.render(render), settle: () => r.settle(render),
+    advance: ms => { now += ms; },
+    changeSession: token => { auth.token = token; sessionListeners.forEach(listener => listener()); },
+    grantAi: () => { server.ai = true; display.dataPermissionDisplay.remember(auth.token, 'ai', true); },
     close: async () => { visible = false; return r.settle(render); },
     open: async () => { visible = true; return r.settle(render); } };
 }
 await test('opening relocated data permissions reads state without granting consent or sending notifications', async () => {
   const h = dataPermissionHarness(); await h.settle();
-  assert.equal(h.read().ai, false); assert.equal(h.read().feed, false);
+  assert.deepEqual(h.read().ai, { value: false, loading: false });
+  assert.deepEqual(h.read().feed, { value: false, loading: false });
   h.read().agreeAi(); h.read().agreeFeed();
   assert.deepEqual(h.calls.writes, []); assert.deepEqual(h.calls.toasts, []); h.blur();
 });
-await test('reopening data permissions retains confirmed switches while verifying a fresh response', async () => {
+await test('scroll renders, reopening and short foreground changes reuse confirmed permission reads', async () => {
+  const h = dataPermissionHarness();
+  await h.settle();
+  for (let i = 0; i < 5; i++) await h.settle();
+  await h.close();
+  await h.open();
+  h.app.state('inactive');
+  h.app.state('active');
+  h.app.state('background');
+  h.app.state('active');
+  await flush();
+  assert.deepEqual(h.calls.reads, ['ai', 'feed']);
+  assert.deepEqual(h.read().ai, { value: false, loading: false });
+  assert.deepEqual(h.read().feed, { value: false, loading: false });
+  h.blur();
+});
+await test('expired permission rows recheck silently and an offline read keeps the last value', async () => {
   const h = dataPermissionHarness();
   h.server.ai = true;
   h.server.feed = true;
   await h.settle();
   await h.close();
+  h.advance(60_001);
   let finish;
   h.server.pendingFeedRead = new Promise(resolve => { finish = resolve; });
   await h.open();
-  assert.equal(h.read().loading, true);
-  assert.equal(h.read().ai, true);
-  assert.equal(h.read().feed, true);
-  h.read().change('feed', false);
-  assert.deepEqual(h.calls.writes, []);
+  assert.deepEqual(h.read().ai, { value: true, loading: false });
+  assert.deepEqual(h.read().feed, { value: true, loading: false });
+  assert.deepEqual(h.calls.reads, ['ai', 'feed', 'ai', 'feed']);
   finish({ok: false});
   await flush();
-  assert.equal(h.read().loading, false);
-  assert.equal(h.read().feed, null);
+  assert.deepEqual(h.read().feed, { value: true, loading: false });
+  h.blur();
+});
+await test('a pending first permission read is shared across reopen and discarded on account change', async () => {
+  const h = dataPermissionHarness();
+  const previous = deferred();
+  h.server.pendingFeedRead = previous.promise;
+  await h.settle();
+  await h.close();
+  await h.open();
+  assert.deepEqual(h.calls.reads, ['ai', 'feed']);
+  h.changeSession('session-b');
+  h.server.pendingFeedRead = null;
+  await h.settle();
+  previous.resolve({ ok: true, health_feed_enabled: true });
+  await flush();
+  assert.deepEqual(h.calls.reads, ['ai', 'feed', 'ai', 'feed']);
+  assert.deepEqual(h.read().feed, { value: false, loading: false });
+  h.blur();
+});
+await test('a completed permission write stays visible when an older background read returns', async () => {
+  const h = dataPermissionHarness();
+  h.server.feed = true;
+  await h.settle();
+  h.advance(60_001);
+  const previous = deferred();
+  h.server.pendingFeedRead = previous.promise;
+  h.app.state('background');
+  h.app.state('active');
+  await flush();
+  h.read().change('feed', false);
+  await flush();
+  previous.resolve({ ok: true, health_feed_enabled: true });
+  await flush();
+  assert.deepEqual(h.read().feed, { value: false, loading: false });
+  assert.deepEqual(h.calls.writes, [['feed', false]]);
+  h.blur();
+});
+await test('AI consent can be used while the health-feed preference is still loading', async () => {
+  const h = dataPermissionHarness();
+  const feed = deferred();
+  h.server.pendingFeedRead = feed.promise;
+  await h.settle();
+  assert.deepEqual(h.read().ai, { value: false, loading: false });
+  assert.deepEqual(h.read().feed, { value: null, loading: true });
+  const repeated = h.read().refresh('feed');
+  await flush();
+  assert.deepEqual(h.calls.reads, ['ai', 'feed']);
+  h.read().change('ai', true);
+  assert.equal(h.read().prompt, 'ai');
+  feed.resolve({ ok: true, health_feed_enabled: true });
+  await repeated;
+  assert.deepEqual(h.read().feed, { value: true, loading: false });
+  assert.equal(h.read().prompt, 'ai');
+  h.blur();
+});
+await test('health feed can be saved while AI consent loads and only the failed row retries', async () => {
+  const h = dataPermissionHarness();
+  const ai = deferred();
+  h.server.pendingAiRead = ai.promise;
+  await h.settle();
+  assert.deepEqual(h.read().ai, { value: null, loading: true });
+  h.read().change('feed', true);
+  h.read().agreeFeed();
+  await flush();
+  assert.deepEqual(h.read().feed, { value: true, loading: false });
+  ai.reject(new Error('offline'));
+  await flush();
+  assert.deepEqual(h.read().ai, { value: null, loading: false });
+  h.server.pendingAiRead = null;
+  h.server.ai = true;
+  await h.read().refresh('ai');
+  assert.deepEqual(h.read().ai, { value: true, loading: false });
+  assert.deepEqual(h.calls.reads, ['ai', 'feed', 'ai']);
   h.blur();
 });
 await test('health feed requires confirmation, reports both saved states, and blocks duplicate writes', async () => {
@@ -2730,36 +2840,37 @@ await test('health feed requires confirmation, reports both saved states, and bl
   assert.deepEqual(h.calls.writes, []);
   h.read().cancel(); h.read().agreeFeed(); assert.deepEqual(h.calls.writes, []);
   h.read().change('feed', true); h.read().agreeFeed(); await flush();
-  assert.equal(h.read().feed, true);
+  assert.equal(h.read().feed.value, true);
   assert.deepEqual(h.calls.toasts.at(-1), ['healthFeedEnabled', 'success']);
   let finish; h.server.pending = new Promise(resolve => { finish = resolve; });
   h.read().change('feed', false); h.read().change('feed', false);
   assert.equal(h.read().busy, true); assert.equal(h.calls.writes.length, 2);
-  finish(); await flush(); assert.equal(h.read().feed, false);
+  finish(); await flush(); assert.equal(h.read().feed.value, false);
   assert.deepEqual(h.calls.toasts.at(-1), ['healthFeedDisabled', 'success']); h.blur();
 });
 await test('AI denial is a cancellation and withdrawing existing consent reports the saved result', async () => {
   const h = dataPermissionHarness(); await h.settle();
   h.read().change('ai', true); assert.equal(h.read().prompt, 'ai');
-  h.read().cancel(); h.read().agreeAi(); assert.equal(h.read().ai, false);
+  h.read().cancel(); h.read().agreeAi(); assert.equal(h.read().ai.value, false);
   assert.deepEqual(h.calls.writes, []); assert.deepEqual(h.calls.toasts, []);
-  h.read().change('ai', true); h.server.ai = true; h.read().agreeAi();
+  h.read().change('ai', true); h.grantAi(); h.read().agreeAi();
+  assert.equal(h.read().ai.value, true);
   assert.deepEqual(h.calls.toasts.at(-1), ['aiDataConsentGranted', 'success']);
-  h.read().change('ai', false); await flush(); assert.equal(h.read().ai, false);
+  h.read().change('ai', false); await flush(); assert.equal(h.read().ai.value, false);
   assert.deepEqual(h.calls.writes, [['ai', false]]);
   assert.deepEqual(h.calls.toasts.at(-1), ['aiDataConsentRevoked', 'success']); h.blur();
 });
 await test('failed data preference saves keep the confirmed switch and show an error', async () => {
   const h = dataPermissionHarness(); h.server.feed = true; await h.settle(); h.server.fail = true;
   h.read().change('feed', false); await flush();
-  assert.equal(h.read().feed, true); assert.equal(h.read().busy, false);
+  assert.equal(h.read().feed.value, true); assert.equal(h.read().busy, false);
   assert.deepEqual(h.calls.toasts.at(-1), ['saveError', 'error']); h.blur();
 });
 for (const leave of ['account', 'close', 'blur']) {
   await test(`${leave}: stale data permission confirmations and responses cannot change another session`, async () => {
     const h = dataPermissionHarness(); await h.settle(); h.read().change('feed', true);
     const stale = h.read();
-    if (leave === 'account') h.auth.token = 'session-b';
+    if (leave === 'account') h.changeSession('session-b');
     else if (leave === 'close') await h.close();
     else h.blur();
     stale.agreeFeed(); assert.deepEqual(h.calls.writes, []); assert.deepEqual(h.calls.toasts, []); h.blur();

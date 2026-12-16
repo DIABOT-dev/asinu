@@ -196,12 +196,31 @@ const serverGrants = new Map();
 let consentSession = { profile: { id: 'owner-one' }, token: 'session-one' };
 let pauseConsentRead = null;
 let pauseConsentWrite = null;
+const consentSessionListeners = new Set();
+const setConsentSession = session => {
+  consentSession = session;
+  consentSessionListeners.forEach(listener => listener());
+};
+const consentDisplayExports = {};
+runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/lib/data-permission-display.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, {
+  exports: consentDisplayExports,
+  require: name => {
+    assert.equal(name, './tokenStore');
+    return { tokenStore: {
+      getToken: () => consentSession.token,
+      subscribeSession: listener => { consentSessionListeners.add(listener); },
+    } };
+  },
+});
 runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/lib/aiDataConsent.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, {
   exports: consentExports,
   require: name => {
     if (name === '../features/auth/auth.store') return { useAuthStore: { getState: () => consentSession } };
+    if (name === './data-permission-display') return consentDisplayExports;
     if (name === './apiClient') return { apiClient: async (_path, options = {}) => {
       const token = options.headers.Authorization;
       if (options.method === 'PUT') {
@@ -222,20 +241,27 @@ runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/lib/aiDataCon
 assert.equal(await consentExports.hasAiDataConsent(), false);
 assert.equal(await consentExports.saveAiDataConsent(), true);
 assert.equal(await consentExports.hasAiDataConsent(), true);
-consentSession = { profile: { id: 'owner-two' }, token: 'session-two' };
+assert.equal(consentDisplayExports.dataPermissionDisplay.getSnapshot().ai.value, true);
+serverGrants.delete('Bearer session-one');
 assert.equal(await consentExports.hasAiDataConsent(), false);
-consentSession = { profile: { id: 'owner-one' }, token: 'session-one' };
+assert.equal(consentDisplayExports.dataPermissionDisplay.getSnapshot().ai.value, true);
+serverGrants.set('Bearer session-one', true);
+setConsentSession({ profile: { id: 'owner-two' }, token: 'session-two' });
+assert.equal(consentDisplayExports.dataPermissionDisplay.getSnapshot().ai.value, null);
+assert.equal(await consentExports.hasAiDataConsent(), false);
+setConsentSession({ profile: { id: 'owner-one' }, token: 'session-one' });
 pauseConsentRead = true;
 const consentRead = consentExports.hasAiDataConsent();
-consentSession = { profile: { id: 'owner-two' }, token: 'session-two' };
+setConsentSession({ profile: { id: 'owner-two' }, token: 'session-two' });
 pauseConsentRead(); pauseConsentRead = null;
 assert.equal(await consentRead, false);
 pauseConsentWrite = true;
 const consentWrite = consentExports.saveAiDataConsent();
-consentSession = { profile: { id: 'owner-one' }, token: 'session-one' };
+setConsentSession({ profile: { id: 'owner-one' }, token: 'session-one' });
 pauseConsentWrite(); pauseConsentWrite = null;
 assert.equal(await consentWrite, false);
 await consentExports.revokeAiDataConsent();
 assert.equal(await consentExports.hasAiDataConsent(), false);
+assert.equal(consentDisplayExports.dataPermissionDisplay.getSnapshot().ai.value, false);
 assert.equal(consentValues.has('@asinu/ai_data_consent_v1'), false);
 console.log('PASS server consent receipt is required and late grant/read responses cannot authorize a different session');
