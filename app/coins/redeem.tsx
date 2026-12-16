@@ -62,7 +62,7 @@ export default function RedeemCoinsScreen() {
       refreshControl={
         !reward ? (
           <LabeledRefreshControl
-            refreshing={coins.loading}
+            refreshing={coins.loading && !!coins.data && !!coins.catalog}
             onRefresh={() => void coins.refresh()}
             tintColor={colors.primaryText}
             colors={[colors.primaryText]}

@@ -162,8 +162,12 @@ export function ReminderAssistant({ preferences, disabled, onPreferences, onBusy
       disabled={unavailable || voiceBusy || !text.trim()} onPress={() => void run()}
       style={({ pressed }) => [styles.submit, { backgroundColor: colors.primaryText,
         opacity: unavailable || voiceBusy || !text.trim() ? 0.5 : pressed ? 0.8 : 1 }]}>
-      {busy && <LoadingIndicator color={colors.background} labelStyle={{ color: colors.background }} />}
-      <Text style={[styles.submitText, { color: colors.background }]}>{t(busy ? 'reminderAssistant.working' : 'reminderAssistant.submit')}</Text>
+      {busy ? (
+        <LoadingIndicator color={colors.background} label={t('reminderAssistant.working')}
+          labelStyle={[styles.submitText, { color: colors.background }]} />
+      ) : (
+        <Text style={[styles.submitText, { color: colors.background }]}>{t('reminderAssistant.submit')}</Text>
+      )}
     </Pressable>
     {!!feedback && <Text accessibilityLiveRegion="polite" style={[styles.body, { color: error ? colors.danger : colors.textSecondary }]}>{feedback}</Text>}
   </View>;

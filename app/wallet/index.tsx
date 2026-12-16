@@ -581,7 +581,7 @@ export default function WalletScreen() {
 
             <View style={styles.balanceCardContent}>
               <ScaledText style={styles.balanceLabel}>{t('currentBalance')}</ScaledText>
-              {loadingBalance ? (
+              {loadingBalance && refreshing ? null : loadingBalance ? (
                 <View style={{ marginTop: 8 }}>
                   <LoadingIndicator size="small" color="#059669" />
                 </View>
@@ -828,8 +828,7 @@ export default function WalletScreen() {
 
                     {/* Polling */}
                     <View style={styles.pendingRow}>
-                      <LoadingIndicator size="small" color="#059669" />
-                      <ScaledText style={styles.pendingText}>{t('paymentPending')}</ScaledText>
+                      <LoadingIndicator color="#059669" label={t('paymentPending')} labelStyle={styles.pendingText} />
                     </View>
                   </>
                 )}
@@ -853,7 +852,7 @@ export default function WalletScreen() {
                 accessibilityRole="button"
                 style={styles.historyToggle}
               >
-                {loadingHistory ? (
+                {loadingHistory && !refreshing ? (
                   <LoadingIndicator size="small" color="#059669" />
                 ) : (
                   <>
@@ -1017,8 +1016,7 @@ export default function WalletScreen() {
                   </View>
 
                   <View style={styles.pendingRow}>
-                    <LoadingIndicator size="small" color="#059669" />
-                    <ScaledText style={styles.pendingText}>{t('paymentPending')}</ScaledText>
+                    <LoadingIndicator color="#059669" label={t('paymentPending')} labelStyle={styles.pendingText} />
                   </View>
                 </>
               ) : null}

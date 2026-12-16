@@ -26,8 +26,7 @@ export function CareCircleQrActions() {
       <View style={[styles.codeFrame, !loading && qr && styles.qrCodeFrame]} accessible accessibilityLabel={t('qrIdentityHint')}>
         {loading ? (
           <View style={[styles.placeholder, { width: codeSize + 32, minHeight: codeSize + 32 }]}>
-            <LoadingIndicator size="large" color={colors.primaryDark} />
-            <Text style={[styles.message, { color: colors.textSecondary }]}>{t('qrCreating')}</Text>
+            <LoadingIndicator size="large" color={colors.primaryDark} label={t('qrCreating')} labelStyle={styles.message} />
           </View>
         ) : qr ? (
           <QRCode value={qr.value} getRef={(ref) => { image.current = ref; }} size={codeSize} quietZone={16} color="#0f172a" backgroundColor="#ffffff" />
@@ -49,8 +48,15 @@ export function CareCircleQrActions() {
         onPress={() => void save()}
         style={({ pressed }) => [styles.save, { opacity: pressed || saving ? 0.65 : 1 }]}
       >
-        {saving ? <LoadingIndicator color={colors.primaryDark} /> : <Ionicons name="download-outline" size={22} color={colors.primaryDark} />}
-        <Text style={[styles.retryText, { color: colors.primaryText }]}>{t(saving ? 'qrSaving' : 'qrSaveToPhotos')}</Text>
+        {saving ? (
+          <LoadingIndicator color={colors.primaryDark} label={t('qrSaving')}
+            labelStyle={[styles.retryText, { color: colors.primaryText }]} />
+        ) : (
+          <>
+            <Ionicons name="download-outline" size={22} color={colors.primaryDark} />
+            <Text style={[styles.retryText, { color: colors.primaryText }]}>{t('qrSaveToPhotos')}</Text>
+          </>
+        )}
       </Pressable>}
       <AppAlertModal {...alertState} onDismiss={dismissAlert} queued />
     </View>

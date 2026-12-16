@@ -1082,19 +1082,21 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
               <Text accessibilityRole="header" style={[styles.expertHeading, { color: colors.textPrimary }]}>
                 {t(choosingSpecialty ? "doctorConsultationChooseSpecialtyTitle" : "doctorConsultationChooseExpertTitle")}
               </Text>
-              {(directory.error || (directory.loading && (!choosingSpecialty || !specialties.length))) && (
+              {!refreshing && (directory.error || (directory.loading && (!choosingSpecialty || !specialties.length))) && (
                 <View style={styles.directoryNotice} accessibilityLiveRegion="polite">
-                  {directory.loading && <LoadingIndicator color={colors.primaryText} />}
-                  <Text
-                    accessibilityRole={directory.error ? "alert" : undefined}
-                    style={[styles.expertSupportingText, styles.expertTextColumn, { color: colors.textSecondary }]}
-                  >
-                    {t(directory.loading ? "doctorConsultationDirectoryLoading" : "doctorConsultationDirectoryError")}
-                  </Text>
-                  {directory.error && !directory.loading && (
-                    <Pressable accessibilityRole="button" onPress={handleRefresh} style={styles.expertTextAction}>
-                      <Text style={[styles.expertActionLabel, { color: colors.primaryText }]}>{t("common:retry")}</Text>
-                    </Pressable>
+                  {directory.loading ? (
+                    <LoadingIndicator color={colors.primaryText} label={t("doctorConsultationDirectoryLoading")}
+                      labelStyle={styles.expertSupportingText} />
+                  ) : (
+                    <>
+                      <Text accessibilityRole="alert"
+                        style={[styles.expertSupportingText, styles.expertTextColumn, { color: colors.textSecondary }]}>
+                        {t("doctorConsultationDirectoryError")}
+                      </Text>
+                      <Pressable accessibilityRole="button" onPress={handleRefresh} style={styles.expertTextAction}>
+                        <Text style={[styles.expertActionLabel, { color: colors.primaryText }]}>{t("common:retry")}</Text>
+                      </Pressable>
+                    </>
                   )}
                 </View>
               )}

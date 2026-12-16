@@ -164,25 +164,22 @@ export function MedicationCallLayout({
             ]}
           >
             {audioPhase === "loading" ? (
-              <LoadingIndicator color={colors.primaryText} />
+              <LoadingIndicator style={s.copy} color={colors.primaryText}
+                label={t("medicationAudioLoading")} labelStyle={s.caption} />
             ) : (
-              <Ionicons
-                name="volume-high-outline"
-                size={23}
-                color={colors.primaryText}
-              />
+              <>
+                <Ionicons name="volume-high-outline" size={23} color={colors.primaryText} />
+                <Text style={[s.caption, s.copy, { color: colors.textSecondary }]}>
+                  {t(
+                    audioPhase === "error"
+                      ? "medicationAudioUnavailable"
+                      : speaking
+                        ? "medicationAudioPlaying"
+                        : "medicationAudioReplay",
+                  )}
+                </Text>
+              </>
             )}
-            <Text style={[s.caption, s.copy, { color: colors.textSecondary }]}>
-              {t(
-                audioPhase === "loading"
-                  ? "medicationAudioLoading"
-                  : audioPhase === "error"
-                    ? "medicationAudioUnavailable"
-                    : speaking
-                      ? "medicationAudioPlaying"
-                      : "medicationAudioReplay",
-              )}
-            </Text>
             <Ionicons
               name={speaking ? "stop-circle-outline" : "play-circle-outline"}
               size={27}

@@ -14,7 +14,6 @@ interface LoadingOverlayProps {
 }
 
 export function LoadingOverlay({ visible, message }: LoadingOverlayProps) {
-  const scaledTypography = useScaledTypography();
   const { isDark } = useThemeColors();
   const styles = useMemo(() => StyleSheet.create({
     overlay: {
@@ -30,6 +29,7 @@ export function LoadingOverlay({ visible, message }: LoadingOverlayProps) {
     },
     loadingText: {
       color: '#f8fafc',
+      fontSize: 16,
       fontWeight: '700',
       textAlign: 'center',
     },
@@ -38,8 +38,7 @@ export function LoadingOverlay({ visible, message }: LoadingOverlayProps) {
     <Modal transparent visible={visible} animationType="fade">
       <View style={styles.overlay}>
         <View style={styles.loadingCard}>
-          <LoadingIndicator size="large" color="#d1d5db" labelStyle={styles.loadingText} />
-          {message && <Text style={[styles.loadingText, { fontSize: scaledTypography.size.md }]}>{message}</Text>}
+          <LoadingIndicator size="large" color="#d1d5db" label={message} labelStyle={styles.loadingText} />
         </View>
       </View>
     </Modal>

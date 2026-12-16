@@ -600,7 +600,7 @@ export default function ProfileScreen({
       )}
       <RippleRefreshScrollView
         style={styles.menuScroll}
-        refreshing={refreshing}
+        refreshing={refreshing && !showInitialSkeleton}
         onRefresh={handleRefresh}
         contentContainerStyle={[
           styles.container,
@@ -868,15 +868,11 @@ export default function ProfileScreen({
                                 color={colors.primary}
                               />
                             </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {tc(
-                                checkingUpdate
-                                  ? "appUpdate.checking"
-                                  : "appUpdate.check"
-                              )}
-                            </Text>
-                            {checkingUpdate && (
-                              <LoadingIndicator color={colors.primary} />
+                            {checkingUpdate ? (
+                              <LoadingIndicator color={colors.primary} label={tc("appUpdate.checking")}
+                                style={{ flex: 1, justifyContent: "flex-start" }} labelStyle={styles.rowLabel} />
+                            ) : (
+                              <Text allowFontScaling style={styles.rowLabel}>{tc("appUpdate.check")}</Text>
                             )}
                           </TouchableOpacity>
                           {/* Trợ giúp qua Zalo */}

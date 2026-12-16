@@ -353,11 +353,12 @@ function permissionModalHarness({ language = 'vi', platform = 'ios', request } =
   const { AppPermissionsModal } = evaluate(read('src/features/profile/AppPermissionsModal.tsx'), {
     react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { Platform: { OS: platform }, AppState: { addEventListener: () => ({ remove() {} }) },
-      ActivityIndicator: 'Loading', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', View: 'View', StyleSheet: { create: value => value, absoluteFill: {} } },
+      Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', View: 'View', StyleSheet: { create: value => value, absoluteFill: {} } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '../../components/QueuedModal': { QueuedModal: 'QueuedPermissionDialog' },
     '../../components/GlobalToastHost': { ModalToastHost: 'ToastHost' },
+    '../../components/LoadingIndicator': { LoadingIndicator: 'Loading' },
     '../../components/ScaledText': { ScaledText: 'Text' },
     '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {}, isDark: false }) },
     'expo-router': { useFocusEffect: work => { focusCleanup ??= work(); } },
@@ -415,23 +416,18 @@ for (const language of ['vi', 'en']) {
     assert.equal(h.switches()[0].props.value, false);
     assert.deepEqual(h.calls.toasts.map(x => x[1]), ['success', 'success']);
   });
-  await test(`${language}: loading permission rows display a localized label with each spinner`, async () => {
+  await test(`${language}: concurrent permission reads share one loading indicator`, async () => {
     const h = permissionModalHarness({ language });
-    const label = language === 'vi' ? 'Đang tải' : 'Loading';
-    const loadingLabels = () => h.dialogs().filter(node => node.type === 'Text' && node.props.children === label);
     const spinners = () => h.dialogs().filter(node => node.type === 'Loading');
     h.data.ai = { value: null, loading: true };
     h.data.feed = { value: null, loading: true };
     await h.settle();
-    assert.equal(loadingLabels().length, 2);
-    assert.equal(spinners().length, 2);
+    assert.equal(spinners().length, 1);
     h.data.ai = { value: true, loading: false };
     h.render();
-    assert.equal(loadingLabels().length, 1);
     assert.equal(spinners().length, 1);
     h.data.feed = { value: true, loading: false };
     h.render();
-    assert.equal(loadingLabels().length, 0);
     assert.equal(spinners().length, 0);
   });
 }
@@ -464,10 +460,11 @@ await test('data permissions avoid an off switch for an unknown value and keep c
   h.data.feed = { value: null, loading: true };
   await h.settle();
   assert.equal(dataSwitches().length, 0);
-  assert.equal(h.dialogs().filter(node => node.type === 'Loading').length, 2);
+  assert.equal(h.dialogs().filter(node => node.type === 'Loading').length, 1);
   h.data.ai.value = h.data.feed.value = true;
   assert.equal(dataSwitches().length, 2);
   assert.ok(dataSwitches().every(node => node.props.value && node.props.disabled));
+  assert.equal(h.dialogs().filter(node => node.type === 'Loading').length, 0);
   h.data.ai.loading = false;
   assert.deepEqual(dataSwitches().map(node => node.props.disabled), [false, true]);
   h.data.feed = { value: null, loading: false };

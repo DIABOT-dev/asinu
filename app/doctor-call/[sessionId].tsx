@@ -92,17 +92,14 @@ function DoctorCallHandoff() {
           else router.replace("/(tabs)/home");
         }}
       />
-      {!failed && <LoadingIndicator color={colors.primary} size="large" />}
-      <Text
-        style={{
-          fontSize: 24,
-          lineHeight: 34,
-          color: colors.textPrimary,
-          textAlign: "center",
-        }}
-      >
-        {t(failed ? "ivr.callConnectError" : "ivr.callConnecting")}
-      </Text>
+      {failed ? (
+        <Text style={{ fontSize: 24, lineHeight: 34, color: colors.textPrimary, textAlign: "center" }}>
+          {t("ivr.callConnectError")}
+        </Text>
+      ) : (
+        <LoadingIndicator color={colors.primary} size="large" label={t("ivr.callConnecting")}
+          labelStyle={{ fontSize: 24, lineHeight: 34, color: colors.textPrimary }} />
+      )}
       {failed && (
         <>
           <Pressable

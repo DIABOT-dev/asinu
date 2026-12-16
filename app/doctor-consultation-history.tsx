@@ -270,7 +270,7 @@ export default function DoctorConsultationHistoryScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <LabeledRefreshControl
-              refreshing={loading}
+              refreshing={loading && sections.length > 0}
               onRefresh={() => void loadHistory()}
             />
           }

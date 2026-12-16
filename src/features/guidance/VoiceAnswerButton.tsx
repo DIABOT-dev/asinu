@@ -243,10 +243,14 @@ export function renderVoiceAnswerButton({ press, label, t, recording, busy, disa
     onPress={() => void press()} style={({ pressed }) => ({ minHeight: 56, minWidth: 56, padding: 12, borderRadius: 14,
       alignItems: 'center', justifyContent: 'center', gap: 4,
       opacity: busy || disabled ? 0.5 : pressed ? 0.8 : 1 })}>
-    {busy ? <LoadingIndicator color={color} labelStyle={{ color: color }} /> : <Ionicons name={recording ? 'stop-circle-outline' : 'mic-outline'} size={28} color={color} />}
-    {!iconOnly && <Text allowFontScaling style={{ fontSize: 14, fontWeight: '600', color }}>
-      {busy ? t('guidance.voiceProcessing') : label}
-    </Text>}
+    {busy ? (
+      <LoadingIndicator color={color} label={iconOnly ? undefined : t('guidance.voiceProcessing')} labelStyle={{ color }} />
+    ) : (
+      <>
+        <Ionicons name={recording ? 'stop-circle-outline' : 'mic-outline'} size={28} color={color} />
+        {!iconOnly && <Text allowFontScaling style={{ fontSize: 14, fontWeight: '600', color }}>{label}</Text>}
+      </>
+    )}
   </Pressable>;
 }
 

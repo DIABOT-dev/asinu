@@ -33,7 +33,7 @@ export default function CoinsScreen() {
       }
       refreshControl={
         <LabeledRefreshControl
-          refreshing={coins.loading}
+          refreshing={coins.loading && !!coins.data}
           onRefresh={() => void coins.refresh()}
         />
       }

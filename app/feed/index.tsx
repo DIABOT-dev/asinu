@@ -370,7 +370,7 @@ export default function FeedListScreen() {
         ]}
         refreshControl={
           <LabeledRefreshControl
-            refreshing={loading}
+            refreshing={loading && (activeTab === "saved" || displayFeedItems.length > 0)}
             onRefresh={loadData}
             colors={[brandGreen]}
             tintColor={brandGreen}

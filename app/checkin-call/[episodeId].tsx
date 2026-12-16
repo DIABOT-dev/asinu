@@ -60,8 +60,7 @@ export default function CheckinCallScreen() {
   // API/audio only after authentication is ready, and unmount on logout.
   if (!hydrated || loading) return (
     <View style={[styles.root, styles.centerContainer]}>
-      <LoadingIndicator size="large" color="#059669" />
-      <Text style={styles.status}>{t('statusPreparing')}</Text>
+      <LoadingIndicator size="large" color="#059669" label={t('statusPreparing')} labelStyle={styles.status} />
     </View>
   );
   if (!token) return <Redirect href="/login" />;
@@ -796,8 +795,8 @@ function AuthenticatedCheckinCallScreen() {
   );
   const processingFeedback = busy ? (
     <View style={styles.processingFeedback}>
-      <LoadingIndicator size="small" color="#087f6d" />
-      <Text style={styles.processingText} accessibilityLiveRegion="polite">{t('playback.savingResponse')}</Text>
+      <LoadingIndicator size="small" color="#087f6d" label={t('playback.savingResponse')}
+        labelStyle={styles.processingText} accessibilityLiveRegion="polite" />
     </View>
   ) : null;
   const urgent = attempt?.severity === 'URGENT' || episodeProgress?.severity === 'URGENT' || statusKey === 'statusUserUrgent';
@@ -830,8 +829,9 @@ function AuthenticatedCheckinCallScreen() {
 
       {!attempt && (
         <View style={styles.centerContainer}>
-          {!error && <LoadingIndicator size="large" color="#059669" />}
-          <Text style={styles.status}>{error || t(statusKey)}</Text>
+          {error ? <Text style={styles.status}>{error}</Text> : (
+            <LoadingIndicator size="large" color="#059669" label={t(statusKey)} labelStyle={styles.status} />
+          )}
           {!!error && (
             <Pressable accessibilityRole="button" style={styles.replay} onPress={() => { setError(''); setReload(value => value + 1); }}>
               <Text style={styles.replayText}>{t('retry', { ns: 'common' })}</Text>
@@ -1019,11 +1019,7 @@ function AuthenticatedCheckinCallScreen() {
               onPress={() => void confirm()}
               disabled={busy}
             >
-              {busy ? (
-                <LoadingIndicator color="#ffffff" labelStyle={{ color: "#ffffff" }} size="small" />
-              ) : (
-                <Text style={styles.familyActionTextUrgent}>{t('confirmCheck')}</Text>
-              )}
+              <Text style={styles.familyActionTextUrgent}>{t('confirmCheck')}</Text>
             </Pressable>
           </View>
 
@@ -1327,7 +1323,6 @@ function AuthenticatedCheckinCallScreen() {
                   </>
                 )}
 
-                {busy && <LoadingIndicator color="#08b8a2" />}
                 <Text style={styles.triageGuarantee}>{t('triageGuarantee')}</Text>
               </View>
 

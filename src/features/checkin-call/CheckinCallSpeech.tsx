@@ -26,10 +26,15 @@ export function CheckinCallSpeech({ audio, disabled, onReplay, onStop, showTrans
   return (
     <View style={styles.root}>
       <View style={styles.statusRow}>
-        {audio.phase === 'loading'
-          ? <LoadingIndicator color={colors.primaryText} size="small" />
-          : <Ionicons name="volume-high" size={26} color={colors.primaryText} />}
-        <Text accessibilityLiveRegion="polite" style={styles.status}>{t(`playback.${audio.phase}`)}</Text>
+        {audio.phase === 'loading' ? (
+          <LoadingIndicator color={colors.primaryText} label={t('playback.loading')}
+            labelStyle={styles.status} accessibilityLiveRegion="polite" />
+        ) : (
+          <>
+            <Ionicons name="volume-high" size={26} color={colors.primaryText} />
+            <Text accessibilityLiveRegion="polite" style={styles.status}>{t(`playback.${audio.phase}`)}</Text>
+          </>
+        )}
         {audio.phase === 'playing' && (
           <View style={styles.waveform} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {[8, 14, 20, 14, 8].map((height, index) => (

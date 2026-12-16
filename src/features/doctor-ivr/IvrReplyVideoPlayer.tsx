@@ -134,9 +134,8 @@ export function IvrReplyVideoPlayer({ sessionId, onClose }: { sessionId: string;
             )}
           </View>
         ) : !source ? (
-          <View style={styles.status} accessibilityRole="progressbar" accessibilityLabel={t("ivr.openingReplyVideo")}>
-            <LoadingIndicator color={colors.primary} />
-            <Text style={{ color: colors.textSecondary }}>{t("ivr.openingReplyVideo")}</Text>
+          <View style={styles.status}>
+            <LoadingIndicator color={colors.primary} label={t("ivr.openingReplyVideo")} />
           </View>
         ) : Platform.OS === "web" ? (
           <View style={styles.screen}>

@@ -213,9 +213,16 @@ test(`${lang} ${mode} font ${multiplier}: playback actions, status and safety us
       disabled: false, showTranscript: false, onReplay, onStop });
     const nodes = speechNodes(tree);
     assert.ok(!nodes.some(node => node.type === 'Text' && node.props.children === 'Long spoken transcript'));
-    const status = nodes.find(node => node.type === 'Text' && node.props.accessibilityLiveRegion === 'polite');
-    assert.equal(status.props.children, t(`playback.${phase}`));
-    assert.equal(status.props.style.color, colors.primaryText);
+    const statuses = nodes.filter(node => node.props.accessibilityLiveRegion === 'polite');
+    assert.equal(statuses.length, 1);
+    const { props: status } = statuses[0];
+    if (phase === 'loading') {
+      assert.equal(status.label, t('playback.loading'));
+      assert.equal(status.labelStyle.color, colors.primaryText);
+    } else {
+      assert.equal(status.children, t(`playback.${phase}`));
+      assert.equal(status.style.color, colors.primaryText);
+    }
     assert.equal(tree.props.children[0].props.style.backgroundColor, colors.primaryLight);
     assert.equal(nodes.some(node => node.type === 'Spinner'), phase === 'loading');
     assert.equal(nodes.some(node => node.props.importantForAccessibility === 'no-hide-descendants'), phase === 'playing');

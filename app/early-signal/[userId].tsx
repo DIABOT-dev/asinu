@@ -106,9 +106,6 @@ export default function FamilyEarlySignalScreen() {
       {loading ? (
         <View style={styles.state}>
           <LoadingIndicator color={colors.primary} />
-          <Text style={{ color: colors.textSecondary }}>
-            {tCommon("loading")}
-          </Text>
         </View>
       ) : error || !assessment ? (
         <View style={styles.state}>

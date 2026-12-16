@@ -241,8 +241,7 @@ export function ConsultationCallScreen({ call, pendingMode, doctorName, doctorAv
             />
             {status === "loading" ? (
               <View pointerEvents="none" style={[styles.loading, { backgroundColor: colors.background }]}>
-                <LoadingIndicator color={colors.primary} />
-                <Text style={{ color: colors.textSecondary }}>{t("doctorConsultationCallConnecting")}</Text>
+                <LoadingIndicator color={colors.primary} label={t("doctorConsultationCallConnecting")} />
               </View>
             ) : null}
           </View>

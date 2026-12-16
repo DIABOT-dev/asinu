@@ -68,8 +68,7 @@ export default function SubscriptionPlansScreen() {
         </View>
         {loading && !status ? (
           <View style={styles.state}>
-            <LoadingIndicator color={colors.primary} />
-            <Text allowFontScaling style={styles.stateText}>{t("loadingPrices")}</Text>
+            <LoadingIndicator color={colors.primary} label={t("loadingPrices")} labelStyle={styles.stateText} />
           </View>
         ) : !status ? (
           <View style={styles.state}>

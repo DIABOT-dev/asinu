@@ -168,8 +168,7 @@ export default function CareCircleQrScreen() {
 
               {loading ? (
                 <View style={styles.qrLoadingBox}>
-                  <LoadingIndicator size="large" color={colors.primary} />
-                  <Text style={styles.loadingText}>{t('qrCreating')}</Text>
+                  <LoadingIndicator size="large" color={colors.primary} label={t('qrCreating')} labelStyle={styles.loadingText} />
                 </View>
               ) : qr ? (
                 <View style={styles.qrInner}>
@@ -199,8 +198,14 @@ export default function CareCircleQrScreen() {
               onPress={() => void save()}
               style={styles.refreshBtn}
             >
-              {saving ? <LoadingIndicator color={colors.primary} /> : <Ionicons name="download-outline" size={22} color={colors.primary} />}
-              <Text style={styles.refreshText}>{t(saving ? 'qrSaving' : 'qrSaveToPhotos')}</Text>
+              {saving ? (
+                <LoadingIndicator color={colors.primary} label={t('qrSaving')} labelStyle={styles.refreshText} />
+              ) : (
+                <>
+                  <Ionicons name="download-outline" size={22} color={colors.primary} />
+                  <Text style={styles.refreshText}>{t('qrSaveToPhotos')}</Text>
+                </>
+              )}
             </Pressable>}
             <AppAlertModal {...alertState} onDismiss={dismissAlert} queued />
 

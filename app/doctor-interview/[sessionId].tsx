@@ -99,8 +99,7 @@ export default function DoctorInterviewScreen() {
           backgroundColor: colors.background,
         }}
       >
-        <LoadingIndicator color={colors.primary} />
-        <Text style={{ color: colors.textPrimary }}>{t("ivr.preparing")}</Text>
+        <LoadingIndicator color={colors.primary} label={t("ivr.preparing")} labelStyle={{ color: colors.textPrimary }} />
       </View>
     );
   if (!token) return <Redirect href="/login" />;
@@ -1267,7 +1266,7 @@ export function DoctorInterviewView({
           { paddingBottom: insets.bottom + 32 },
         ]}
       >
-        {loading && <LoadingIndicator size="large" color={colors.primary} />}
+        {loading && session?.status !== "draft" && <LoadingIndicator size="large" color={colors.primary} />}
         {error && (
           <View
             style={[
@@ -1302,8 +1301,7 @@ export function DoctorInterviewView({
         )}
         {session?.status === "draft" && (
           <>
-            <LoadingIndicator color={colors.primary} />
-            <Text style={textColor}>{t("ivr.preparing")}</Text>
+            <LoadingIndicator color={colors.primary} label={t("ivr.preparing")} labelStyle={textColor} />
             {button(t("ivr.retry"), () => void load(), true)}
           </>
         )}

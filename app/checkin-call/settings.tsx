@@ -197,8 +197,11 @@ export default function CheckinCallSettingsScreen() {
   if (!value) {
     return (
       <View style={styles.center}>
-        {!loadFailed && <LoadingIndicator size="large" color="#059669" />}
-        <Text style={styles.loadingText}>{t(loadFailed ? 'settingsLoadFailed' : 'loadingSettings')}</Text>
+        {loadFailed ? (
+          <Text style={styles.loadingText}>{t('settingsLoadFailed')}</Text>
+        ) : (
+          <LoadingIndicator size="large" color="#059669" label={t('loadingSettings')} labelStyle={styles.loadingText} />
+        )}
         {loadFailed && <Pressable accessibilityRole="button" style={styles.stepBtn} onPress={() => setReload(current => current + 1)}><Text>{tc('retry')}</Text></Pressable>}
       </View>
     );

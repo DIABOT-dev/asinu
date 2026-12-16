@@ -8,6 +8,7 @@ import { ScaledText } from './ScaledText';
 
 type Props = ActivityIndicatorProps & {
   stacked?: boolean;
+  label?: string;
   labelStyle?: StyleProp<TextStyle>;
 };
 
@@ -17,6 +18,7 @@ export function LoadingIndicator({
   hidesWhenStopped = true,
   color,
   stacked = size === 'large',
+  label: customLabel,
   labelStyle,
   style,
   accessibilityRole = 'progressbar',
@@ -27,7 +29,7 @@ export function LoadingIndicator({
 }: Props) {
   const { t } = useTranslation('common');
   const { colors } = useThemeColors();
-  const label = t('loadingIndicator');
+  const label = customLabel || t('loadingIndicator');
 
   if (!animating && hidesWhenStopped) { return null; }
 

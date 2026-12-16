@@ -146,13 +146,17 @@ await test('shared spinners show visible loading text in Vietnamese and English'
     assert.equal(rendered.props.accessibilityState.busy, true);
     assert.equal(rendered.props.children[0].type, 'Spinner');
     assert.equal(rendered.props.children[1].props.children, expected);
+    const contextual = LoadingIndicator({ label: 'Current operation' });
+    assert.equal(contextual.props.accessibilityLabel, 'Current operation');
+    assert.deepEqual(contextual.props.children.map(node => node.type), ['Spinner', 'Text']);
+    assert.equal(contextual.props.children[1].props.children, 'Current operation');
     assert.equal(LoadingIndicator({ animating: false }), null);
   }
 });
 
 await test('native spinners and refresh controls are confined to components that display a label', () => {
   const labeled = {
-    ActivityIndicator: ['src/components/LoadingIndicator.tsx', 'src/features/profile/AppPermissionsModal.tsx'],
+    ActivityIndicator: ['src/components/LoadingIndicator.tsx'],
     RefreshControl: ['src/components/LabeledRefreshControl.tsx'],
   };
   for (const folder of ['app', 'src']) {

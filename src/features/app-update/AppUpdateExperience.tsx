@@ -40,6 +40,7 @@ export function AppUpdateExperience({ visible, version, phase, downloadedBytes, 
   const percent = ready ? 100 : measured ? Math.round(Math.max(0, Math.min(1, downloadedBytes / totalBytes)) * 100) : null;
   const megabytes = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
   const stageKey = phase === 'error' ? 'errorTitle' : ready ? 'readyTitle' : installing ? 'installingTitle' : phase === 'downloading' ? 'downloadingTitle' : 'preparingTitle';
+  const stageTitle = t(`appUpdate.${stageKey}`);
   const label = ready ? 'restart' : phase === 'error' ? 'retry' : 'updateNow';
 
   return (
@@ -98,23 +99,31 @@ export function AppUpdateExperience({ visible, version, phase, downloadedBytes, 
                   <Image source={APP_ICON} style={styles.appIcon} contentFit="cover" accessible={false} />
                   {ready && <View style={styles.readyCheck}><Ionicons name="checkmark" size={22} color="#F5FFFB" /></View>}
                 </View>
-                <Text accessibilityRole="header" style={[styles.title, styles.center]}>{t(`appUpdate.${stageKey}`)}</Text>
+                {percent === null ? (
+                  <LoadingIndicator stacked color="#009F96" label={stageTitle}
+                    accessibilityRole="progressbar" accessibilityValue={{ text: stageTitle }}
+                    labelStyle={[styles.title, styles.center]} />
+                ) : (
+                  <Text accessibilityRole="header" style={[styles.title, styles.center]}>{stageTitle}</Text>
+                )}
                 <Text style={[styles.subtitle, styles.center]}>{t(ready ? 'appUpdate.readyMessage' : installing ? 'appUpdate.installingMessage' : 'appUpdate.downloadingMessage')}</Text>
-                <View
-                  accessible
-                  accessibilityRole="progressbar"
-                  accessibilityLabel={t(`appUpdate.${stageKey}`)}
-                  accessibilityValue={percent === null ? { text: t(`appUpdate.${stageKey}`) } : { min: 0, max: 100, now: percent }}
-                  style={styles.progressSection}
-                >
-                  {percent === null ? <LoadingIndicator size="small" color="#009F96" /> : <View style={styles.progressLine}>
-                    <View style={styles.track}>
-                      <LinearGradient colors={['#009780', '#008D94']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${percent}%` }]} />
+                {percent !== null && (
+                  <View
+                    accessible
+                    accessibilityRole="progressbar"
+                    accessibilityLabel={stageTitle}
+                    accessibilityValue={{ min: 0, max: 100, now: percent }}
+                    style={styles.progressSection}
+                  >
+                    <View style={styles.progressLine}>
+                      <View style={styles.track}>
+                        <LinearGradient colors={['#009780', '#008D94']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${percent}%` }]} />
+                      </View>
+                      <Text style={styles.percent}>{percent}%</Text>
                     </View>
-                    <Text style={styles.percent}>{percent}%</Text>
-                  </View>}
-                  {measured && <Text style={styles.bytes}>{t('appUpdate.downloadSize', { downloaded: megabytes(downloadedBytes), total: megabytes(totalBytes) })}</Text>}
-                </View>
+                    {measured && <Text style={styles.bytes}>{t('appUpdate.downloadSize', { downloaded: megabytes(downloadedBytes), total: megabytes(totalBytes) })}</Text>}
+                  </View>
+                )}
               </View>
               <View style={[styles.photo, styles.downloadPhoto, { height: tablet ? 360 : Math.max(240, Math.min(340, height * 0.35)) }]}>
                 <Image source={DOWNLOAD} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="center" accessible={false} />

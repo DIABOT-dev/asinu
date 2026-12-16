@@ -315,8 +315,7 @@ export default function InviteScreen() {
               <>
                 {qrLoading ? (
                   <View style={styles.qrRecipientLoading}>
-                    <LoadingIndicator color={colors.primary} />
-                    <Text style={styles.foundUserPhone}>{t('qrChecking')}</Text>
+                    <LoadingIndicator color={colors.primary} label={t('qrChecking')} labelStyle={styles.foundUserPhone} />
                   </View>
                 ) : qrPreview ? (
                   <View style={styles.selectedUserCard}>

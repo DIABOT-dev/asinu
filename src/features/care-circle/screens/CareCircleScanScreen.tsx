@@ -74,10 +74,7 @@ export default function CareCircleScanScreen() {
       >
         {inboundToken ? (
           !error && (
-            <>
-              <LoadingIndicator size="large" color="#53e4d1" labelStyle={styles.message} />
-              <Text style={styles.message}>{t("qrChecking")}</Text>
-            </>
+            <LoadingIndicator size="large" color="#53e4d1" label={t("qrChecking")} labelStyle={styles.message} />
           )
         ) : cameraAvailable ? (
           <View style={styles.viewfinder}>

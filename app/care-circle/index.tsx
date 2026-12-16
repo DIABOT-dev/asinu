@@ -448,7 +448,7 @@ export default function CareCircleScreen() {
           nativeScrollRef={guideScrollRef}
           onScroll={event => { guideScrollOffset.current = event.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={32}
-          refreshing={refreshing}
+          refreshing={refreshing && !showInitialSkeleton}
           onRefresh={() => { void refresh(); setFamilyFeaturesRevision(value => value + 1); }}
           style={styles.container}
           contentContainerStyle={{

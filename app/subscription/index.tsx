@@ -523,15 +523,11 @@ export default function SubscriptionScreen() {
                 loading && styles.protectedHeaderButtonDisabled,
               ]}
             >
-              {loading ? (
-                <LoadingIndicator stacked color={colors.primary} />
-              ) : (
-                <>
-                  <Ionicons name="shield-checkmark-outline" size={27} color={isDark ? "#8bdce3" : "#398ea5"} />
-                  <View style={styles.protectedCountBadge}>
-                    <Text style={styles.protectedCountBadgeText}>{protectedMemberCount}</Text>
-                  </View>
-                </>
+              <Ionicons name="shield-checkmark-outline" size={27} color={isDark ? "#8bdce3" : "#398ea5"} />
+              {!loading && (
+                <View style={styles.protectedCountBadge}>
+                  <Text style={styles.protectedCountBadgeText}>{protectedMemberCount}</Text>
+                </View>
               )}
             </Pressable>
           </View>

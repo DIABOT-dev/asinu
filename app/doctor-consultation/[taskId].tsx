@@ -2813,7 +2813,7 @@ function DoctorConsultationThread({
               )}
             </Pressable>
           </View>
-        ) : (
+        ) : !loading && (
           <View
             style={[
               styles.closedComposer,
@@ -2824,9 +2824,7 @@ function DoctorConsultationThread({
               },
             ]}
           >
-            {statusUnknown ? (
-              <LoadingIndicator color={colors.textSecondary} size="small" />
-            ) : (
+            {!statusUnknown && (
               <Image
                 source={asinuConsultationLocked}
                 style={styles.closedComposerIcon}
@@ -2846,7 +2844,7 @@ function DoctorConsultationThread({
                   : "doctorConsultationConversationClosed"
               )}
             </Text>
-            {statusUnknown && !loading && (
+            {statusUnknown && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t("common:retry")}

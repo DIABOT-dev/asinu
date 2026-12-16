@@ -651,8 +651,7 @@ function OnboardingForm({ savedProfile }: { savedProfile: SavedOnboardingProfile
   if (saving) {
     return (
       <View style={styles.centered}>
-        <LoadingIndicator size="large" color="#008080" />
-        <Text style={styles.loadingText}>{t('savingInfo')}</Text>
+        <LoadingIndicator size="large" color="#008080" label={t('savingInfo')} labelStyle={styles.loadingText} />
       </View>
     );
   }

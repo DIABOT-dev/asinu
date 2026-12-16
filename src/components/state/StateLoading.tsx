@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { View,StyleSheet } from 'react-native';
-import { ScaledText as Text } from '../ScaledText';
 import { colors, spacing } from '../../styles';
 import { useThemeColors } from '../../hooks/useThemeColors';
 
@@ -39,8 +38,8 @@ export const StateLoading = ({ message, overlay = true }: StateLoadingProps) => 
   return (
     <View style={styles.container}>
       <View style={styles.indicatorWrap}>
-        <LoadingIndicator color={overlay ? '#d1d5db' : colors.primary} size="large" labelStyle={styles.text} />
-        {message && <Text style={styles.text}>{message}</Text>}
+        <LoadingIndicator color={overlay ? '#d1d5db' : colors.primary} size="large"
+          label={message} labelStyle={styles.text} />
       </View>
     </View>
   );

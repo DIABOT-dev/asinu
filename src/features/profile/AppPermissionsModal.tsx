@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QueuedModal } from '../../components/QueuedModal';
 import { ModalToastHost } from '../../components/GlobalToastHost';
+import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { ScaledText as Text } from '../../components/ScaledText';
 import { useThemeColors } from '../../hooks/useThemeColors';
 import { useDevicePermission } from './useDevicePermission';
@@ -23,6 +24,9 @@ import { isDoctorFeaturesEnabled } from '../../lib/appEnv';
 
 type Props = { visible: boolean; onClose: () => void };
 
+const devicePermissionBusy = (state: ReturnType<typeof useDevicePermission>) =>
+  state.loading || state.pending || (!state.permission && !state.failed);
+
 /** Controllers stay in the screen while the queued dialog yields to OS permission UI. */
 export function AppPermissionsModal({ visible, onClose }: Props) {
   const { t } = useTranslation('settings');
@@ -39,6 +43,15 @@ export function AppPermissionsModal({ visible, onClose }: Props) {
   const data = useDataReminderPermissions(visible);
   const reminders = useTaskReminderPreference();
   const sharing = useSpecialistSharingPermission();
+  const cameraBusy = camera.pending || !camera.permission;
+  const remindersBusy = reminders.loading || reminders.pending;
+  const remindersUnavailable = reminders.failed || (!reminders.loading && !reminders.available);
+  const sharingBusy = sharing.loading || sharing.busy;
+  const loadingPermissions = cameraBusy
+    || [notifications, microphone, photos].some(state => !state.failed && devicePermissionBusy(state))
+    || (isDoctorFeaturesEnabled && !sharing.failed && sharingBusy)
+    || (!remindersUnavailable && remindersBusy)
+    || [data.ai, data.feed].some(permission => permission.value === null && permission.loading);
   const [android, setAndroid] = useState<AndroidCallPermissions | null>(null);
   const [yielding, setYielding] = useState(false);
   const mounted = useRef(true);
@@ -104,20 +117,14 @@ export function AppPermissionsModal({ visible, onClose }: Props) {
 
   const row = (key: string, label: string, icon: React.ComponentProps<typeof Ionicons>['name'],
     granted: boolean | null, busy: boolean, unavailable: boolean, change: (enabled: boolean) => Promise<unknown>,
-    retry?: () => Promise<unknown>, { native = true, stableControl = false } = {}) => {
-    const showLoading = !unavailable && (granted === null || (busy && !stableControl));
+    retry?: () => Promise<unknown>, { native = true } = {}) => {
     return (
       <View key={key} style={styles.row}>
         <Ionicons name={icon} size={23} color={colors.primaryDark} accessible={false} />
         <View style={styles.copy}>
           <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text>
-          {showLoading && <Text accessibilityLiveRegion="polite"
-            style={[styles.status, { color: colors.textSecondary }]}>{t('devicePermissionLoading')}</Text>}
           {unavailable && <Text style={[styles.status, { color: colors.textSecondary }]}>{t('devicePermissionUnavailable')}</Text>}
         </View>
-        {showLoading && <View style={granted === null ? styles.loadingControl : undefined}>
-          <ActivityIndicator color={colors.primary} accessible={false} importantForAccessibility="no" />
-        </View>}
         {unavailable && retry ? <Pressable accessibilityRole="button" style={styles.retry}
           accessibilityLabel={t('devicePermissionRetry', { name: label })} onPress={() => native ? requestChange(retry) : void retry()}>
           <Ionicons name="refresh-outline" size={22} color={colors.primaryDark} />
@@ -131,7 +138,7 @@ export function AppPermissionsModal({ visible, onClose }: Props) {
   };
   const deviceRow = (key: string, icon: React.ComponentProps<typeof Ionicons>['name'], state: ReturnType<typeof useDevicePermission>) =>
     row(key, t(key), icon, state.permission?.granted === true || state.permission?.accessPrivileges === 'limited',
-      state.loading || state.pending || (!state.permission && !state.failed), state.failed, async enabled => {
+      devicePermissionBusy(state), state.failed, async enabled => {
         const result = await state.change(enabled);
         if (focused.current && useAuthStore.getState().token === token && result !== undefined)
           notifyResult(t(key), enabled, result ? result.granted || result.accessPrivileges === 'limited' : null);
@@ -149,11 +156,14 @@ export function AppPermissionsModal({ visible, onClose }: Props) {
             <Ionicons name="close" size={24} color={colors.textSecondary} />
           </Pressable>
         </View>
+        {loadingPermissions && (
+          <LoadingIndicator color={colors.primary} accessibilityLiveRegion="polite" />
+        )}
         <ScrollView style={styles.scroll} showsVerticalScrollIndicator bounces={false}>
           {deviceRow('deviceNotifications', 'notifications-outline', notifications)}
           {deviceRow('deviceMicrophone', 'mic-outline', microphone)}
           {row('camera', t('cameraQrPermission'), 'camera-outline', camera.permission?.granted === true,
-            camera.pending || !camera.permission, false, async enabled => {
+            cameraBusy, false, async enabled => {
               const result = await camera.change(enabled);
               if (focused.current && useAuthStore.getState().token === token)
                 notifyResult(t('cameraQrPermission'), enabled, result?.granted ?? null);
@@ -171,16 +181,16 @@ export function AppPermissionsModal({ visible, onClose }: Props) {
             })}
           <Text accessibilityRole="header" style={[styles.sectionHeading, { color: colors.textPrimary, borderColor: colors.border }]}>{tp('sectionData')}</Text>
           {isDoctorFeaturesEnabled && row('specialist', t('specialistSharing'), 'finger-print-outline', sharing.enabled === true,
-            sharing.loading || sharing.busy, sharing.failed, async value => { sharing.request(value); }, sharing.refresh, { native: false })}
+            sharingBusy, sharing.failed, async value => { sharing.request(value); }, sharing.refresh, { native: false })}
           {row('ai', t('aiDataConsentSettings'), 'sparkles-outline', data.ai.value, data.busy || data.ai.loading,
             data.ai.value === null && !data.ai.loading, async value => { data.change('ai', value); },
-            () => data.refresh('ai'), { native: false, stableControl: true })}
+            () => data.refresh('ai'), { native: false })}
           {row('reminders', t('taskReminders'), 'alarm-outline', reminders.enabled,
-            reminders.loading || reminders.pending, reminders.failed || (!reminders.loading && !reminders.available), reminders.change,
+            remindersBusy, remindersUnavailable, reminders.change,
             async () => reminders.refresh())}
           {row('feed', tp('healthFeed'), 'bookmark-outline', data.feed.value, data.busy || data.feed.loading,
             data.feed.value === null && !data.feed.loading, async value => { data.change('feed', value); },
-            () => data.refresh('feed'), { native: false, stableControl: true })}
+            () => data.refresh('feed'), { native: false })}
         </ScrollView>
         <ModalToastHost />
       </View>
@@ -218,7 +228,6 @@ const styles = StyleSheet.create({
   label: { fontSize: 16, fontWeight: '600' },
   status: { fontSize: 12 },
   retry: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  loadingControl: { width: 48, height: 30, alignItems: 'center', justifyContent: 'center' },
   sectionHeading: { fontSize: 17, fontWeight: '700', marginTop: 12, paddingTop: 16, paddingHorizontal: 8, borderTopWidth: 1 },
   confirmButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: 12 },
 });
