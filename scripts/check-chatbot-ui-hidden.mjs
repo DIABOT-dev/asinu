@@ -95,6 +95,7 @@ await test("legacy and structured server flags cannot reopen chatbot UI", async 
     const loaded = evaluate(read("src/features/app-config/flags.store.ts"), {
       zustand: { create: createStore },
       "./flags.api": { flagsApi: { fetchFlags: async () => flags } },
+      "../../lib/tokenStore": { tokenStore: { getToken: () => "test-session", subscribeSession() {} } },
     });
     await loaded.useFlagsStore.getState().fetchFlags();
     const state = loaded.useFlagsStore.getState();
@@ -106,6 +107,44 @@ await test("legacy and structured server flags cannot reopen chatbot UI", async 
     assert.deepEqual(state.care_circle, enabledFlags.care_circle);
     loadedStores.push(loaded);
   }
+});
+
+await test("flags share a short-lived read and discard results from a previous session", async () => {
+  let token = "alice";
+  let onSession;
+  let now = 20_000;
+  const requests = [];
+  const { useFlagsStore: store } = evaluate(read("src/features/app-config/flags.store.ts"), {
+    zustand: { create: createStore },
+    "./flags.api": { flagsApi: { fetchFlags: () => new Promise(resolve => requests.push(resolve)) } },
+    "../../lib/tokenStore": { tokenStore: {
+      getToken: () => token,
+      subscribeSession: listener => { onSession = listener; },
+    } },
+  }, { Date: { now: () => now } });
+
+  const fetch = store.getState().fetchFlags;
+  const first = fetch();
+  const concurrent = fetch();
+  assert.equal(requests.length, 1);
+  requests[0](enabledFlags);
+  await Promise.all([first, concurrent]);
+  await fetch();
+  assert.equal(requests.length, 1);
+
+  now += 15_000;
+  const expired = fetch();
+  assert.equal(requests.length, 2);
+  token = "bob";
+  onSession();
+  assert.equal(store.getState().checkin, undefined);
+  const nextAccount = fetch();
+  requests[1]({ plan_code: "antam_8" });
+  await expired;
+  assert.equal(store.getState().plan_code, undefined);
+  requests[2]({ plan_code: "free" });
+  await nextAccount;
+  assert.equal(store.getState().plan_code, "free");
 });
 
 await test("direct chatbot links redirect home before chat content can mount", () => {

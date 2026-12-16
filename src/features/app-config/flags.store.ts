@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { tokenStore } from '../../lib/tokenStore';
 import { flagsApi, FeatureFlags, ChatbotFlags, CareCircleFlags } from './flags.api';
 
 type LockedFlags = {
@@ -20,6 +21,8 @@ const defaultFlags: FeatureFlags & LockedFlags = {
   chatbot: undefined,
   care_circle: undefined,
   tier: undefined,
+  plan_code: undefined,
+  checkin: undefined,
 };
 
 const hardDisabledFlags: LockedFlags = {
@@ -28,7 +31,7 @@ const hardDisabledFlags: LockedFlags = {
   // MVP v1.0.0: Intentionally hard-disabled by Tech Lead
   ENABLE_FAMILY_MODE: false,
   // MVP v1.0.0: Intentionally hard-disabled by Tech Lead
-  ENABLE_ADVANCED_AI: false
+  ENABLE_ADVANCED_AI: false,
 };
 
 type FlagState = FeatureFlags & LockedFlags & {
@@ -36,20 +39,41 @@ type FlagState = FeatureFlags & LockedFlags & {
   fetchFlags: () => Promise<void>;
 };
 
+const FLAGS_TTL_MS = 15_000;
+let flagsFetchedAt = 0;
+let flagsRead: Promise<void> | null = null;
+
 export const useFlagsStore = create<FlagState>((set) => ({
   ...defaultFlags,
   status: 'idle',
   async fetchFlags() {
-    set({ status: 'loading' });
-    try {
-      const flags = await flagsApi.fetchFlags();
-      set({ ...flags, ...hardDisabledFlags, status: 'success' });
-    } catch (error) {
+    if (!tokenStore.getToken()) { return; }
+    if (flagsRead) { return flagsRead; }
+    if (Date.now() - flagsFetchedAt < FLAGS_TTL_MS) { return; }
 
-      set({ ...defaultFlags, status: 'error' });
-    }
-  }
+    set({ status: 'loading' });
+    const request = flagsApi.fetchFlags()
+      .then((flags) => {
+        if (flagsRead !== request) { return; }
+        flagsFetchedAt = Date.now();
+        set({ ...defaultFlags, ...flags, ...hardDisabledFlags, status: 'success' });
+      })
+      .catch(() => {
+        if (flagsRead === request) { set({ ...defaultFlags, status: 'error' }); }
+      })
+      .finally(() => {
+        if (flagsRead === request) { flagsRead = null; }
+      });
+    flagsRead = request;
+    return request;
+  },
 }));
+
+tokenStore.subscribeSession(() => {
+  flagsFetchedAt = 0;
+  flagsRead = null;
+  useFlagsStore.setState({ ...defaultFlags, status: 'idle' });
+});
 
 /**
  * Chatbot UI is hidden in this app release, including direct links.

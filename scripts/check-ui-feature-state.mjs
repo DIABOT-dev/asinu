@@ -1869,7 +1869,7 @@ function homePollingHarness() {
   const auth = { profile: { id: 'alice' }, token: 'alice-session' };
   const run = screenLifecycle('app/(tabs)/home/index.tsx', text =>
     /^use(?:Focus)?Effect\(/.test(text) && text.includes('AppState.addEventListener'), {
-    ...r.hooks, ...r.router, ...app, auth, fetchFromBackend: async () => { calls++; },
+    ...r.hooks, ...r.router, ...app, auth, refreshUnreadCount: async () => { calls++; },
   }, 'const profile = auth.profile; const profileId = profile?.id; const sessionToken = auth.token;');
   return { ...r, app, auth, run, calls: () => calls };
 }
@@ -1890,7 +1890,7 @@ await test('a profile object refresh does not restart home notification requests
 await test('opening notifications leaves its screen as the sole owner of the first read', () => {
   let reads = 0; const routes = [];
   const run = screenLifecycle('app/(tabs)/home/index.tsx', text => text.startsWith('const handleOpenNotifications ='), {
-    useCallback: fn => fn, fetchFromBackend: () => { reads++; }, router: { push: path => routes.push(path) },
+    useCallback: fn => fn, refreshUnreadCount: () => { reads++; }, router: { push: path => routes.push(path) },
   }, '', 'handleOpenNotifications');
   run()(); assert.deepEqual(routes, ['/notifications']); assert.equal(reads, 0);
 });
@@ -1921,6 +1921,19 @@ function preferenceApiHarness() {
   });
   return { api, calls, pending, setToken: value => { token = value; }, onSave: fn => { listener = fn; } };
 }
+await test('home badge requests the count and can read an older inbox response', async () => {
+  const h = preferenceApiHarness();
+  const modern = h.api.fetchUnreadCount(false);
+  assert.match(h.calls[0].path, /summary=unread.*include_doctor_care=false/);
+  h.pending[0].resolve({ ok: true, unreadCount: 7 });
+  assert.equal(await modern, 7);
+  const legacy = h.api.fetchUnreadCount(false);
+  h.pending[1].resolve({
+    ok: true, pagination: { unreadCount: 4 },
+    notifications: [{ type: 'doctor_care', is_read: false }, { type: 'demo:doctor_care', is_read: true }],
+  });
+  assert.equal(await legacy, 3);
+});
 await test('home feed realtime updates unsubscribe on blur and load fresh data on return', async () => {
   const r = runtime(); const listeners = new Set(); let reads = 0;
   const run = screenLifecycle('app/(tabs)/home/index.tsx', text =>

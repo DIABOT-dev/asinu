@@ -29,13 +29,25 @@ export interface NotificationsResponse {
 /**
  * Fetch notifications from backend
  */
-export async function fetchNotifications(page = 1, limit = 20): Promise<NotificationsResponse> {
-  return apiClient<NotificationsResponse>(`/api/notifications?page=${page}&limit=${limit}`, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-    }
-  });
+export function fetchNotifications(page = 1, limit = 20, includeDoctorCare = true): Promise<NotificationsResponse> {
+  return apiClient<NotificationsResponse>(
+    `/api/notifications?page=${page}&limit=${limit}&include_doctor_care=${includeDoctorCare}`,
+  );
+}
+
+export async function fetchUnreadCount(includeDoctorCare: boolean): Promise<number> {
+  const response = await apiClient<NotificationsResponse & { unreadCount?: number }>(
+    `/api/notifications?summary=unread&limit=50&include_doctor_care=${includeDoctorCare}`,
+  );
+  if (response.ok && typeof response.unreadCount === 'number') { return response.unreadCount; }
+  // Older backends ignore the summary parameter and return the first inbox page.
+  if (response.ok && response.pagination) {
+    const hidden = includeDoctorCare ? 0 : response.notifications?.filter(
+      ({ type, is_read }) => !is_read && (type === 'doctor_care' || type === 'demo:doctor_care'),
+    ).length ?? 0;
+    return Math.max(0, response.pagination.unreadCount - hidden);
+  }
+  throw new Error('Could not load unread notifications');
 }
 
 /**

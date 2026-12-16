@@ -460,8 +460,6 @@ export default function HomeScreen() {
   const fetchFlags = useFlagsStore((s) => s.fetchFlags);
   const { t: tt } = useTranslation('tree');
   const [showEarlySignal, setShowEarlySignal] = useState(false);
-  // Refresh check-in and Care Circle flags whenever the home screen is focused.
-  useFocusEffect(useCallback(() => { fetchFlags().catch(() => {}); }, [fetchFlags]));
   const router = useRouter();
   useFocusEffect(useCallback(() => () => setShowEarlySignal(false), []));
   const {
@@ -485,11 +483,14 @@ export default function HomeScreen() {
   const profile = useAuthStore((state) => state.profile);
   const sessionToken = useAuthStore((state) => state.token);
   const profileId = profile?.id;
+  useFocusEffect(useCallback(() => {
+    if (sessionToken) { fetchFlags().catch(() => {}); }
+  }, [fetchFlags, sessionToken]));
   useEffect(() => { setShowEarlySignal(false); }, [profileId]);
   const guideScrollRef = useRef<ScrollView>(null);
   const guideScrollOffset = useRef(0);
   const unreadCount = useNotificationStore(s => s.unreadCount);
-  const fetchFromBackend = useNotificationStore(s => s.fetchFromBackend);
+  const refreshUnreadCount = useNotificationStore(s => s.refreshUnreadCount);
   const insets = useSafeAreaInsets();
   const scaledTypography = useScaledTypography();
   const { colors: themeColors, isDark } = useThemeColors();
@@ -511,7 +512,7 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     if (!profileId || !sessionToken) return;
     const refresh = () => {
-      if (AppState.currentState === 'active') void fetchFromBackend();
+      if (AppState.currentState === 'active') void refreshUnreadCount();
     };
     refresh();
     const interval = setInterval(refresh, 30000);
@@ -519,7 +520,7 @@ export default function HomeScreen() {
       if (state === 'active') refresh();
     });
     return () => { clearInterval(interval); sub.remove(); };
-  }, [fetchFromBackend, profileId, sessionToken]));
+  }, [refreshUnreadCount, profileId, sessionToken]));
 
   // Navigate to checkin — check session trước, hiện modal nếu đã done
   const [showAlreadyDoneModal, setShowAlreadyDoneModal] = useState(false);
@@ -649,15 +650,14 @@ export default function HomeScreen() {
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     refreshAll();
-    await fetchFromBackend();
+    await refreshUnreadCount({ force: true });
     if (profile) {
       try {
         await refreshHealthFeed();
       } catch {}
     }
     setRefreshing(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, refreshHealthFeed]); // refreshAll/fetchFromBackend are stable store actions
+  }, [profile, refreshAll, refreshHealthFeed, refreshUnreadCount]);
 
   const hasData = Boolean(missions.length || logs.length || healthScore);
   const loading = (logsStatus === 'loading' || missionsStatus === 'loading') && !hasData;
@@ -874,7 +874,7 @@ export default function HomeScreen() {
               setShowAlreadyDoneModal(false);
               setShowEarlySignal(false);
               void refreshAll();
-              void fetchFromBackend();
+              void refreshUnreadCount({ force: true });
             }} />}
             <HomeGiftCard headless />
           </View>

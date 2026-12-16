@@ -5,9 +5,10 @@ import {
     deleteAllNotifications,
     deleteNotification,
     fetchNotifications,
+    fetchUnreadCount,
     markAllNotificationsAsRead,
     markNotificationAsRead,
-    NotificationData
+    NotificationData,
 } from '../features/notifications/notifications.api';
 
 interface NotificationStore {
@@ -23,6 +24,7 @@ interface NotificationStore {
   _hiddenUnreadIds: Set<string>;
   reset: () => void;
   fetchFromBackend: (options?: { page?: number; append?: boolean }) => Promise<void>;
+  refreshUnreadCount: (options?: { force?: boolean }) => Promise<void>;
   addNotification: (notification: Omit<Notification, 'id' | 'timestamp' | 'read'>) => void;
   markAsRead: (notificationId: string) => Promise<boolean>;
   markAllAsRead: () => Promise<boolean>;
@@ -53,6 +55,24 @@ function convertNotification(data: NotificationData): Notification {
   };
 }
 
+const UNREAD_COUNT_TTL_MS = 5_000;
+let unreadCountFetchedAt = 0;
+let unreadCountRead: Promise<void> | null = null;
+const unreadCountWrites = new Set<symbol>();
+
+function invalidateUnreadCount() {
+  unreadCountFetchedAt = 0;
+  unreadCountRead = null;
+}
+
+function trackUnreadCountWrite() {
+  const write = Symbol();
+  unreadCountWrites.add(write);
+  return () => {
+    if (unreadCountWrites.delete(write)) { invalidateUnreadCount(); }
+  };
+}
+
 export const useNotificationStore = create<NotificationStore>((set, get) => ({
   notifications: [],
   unreadCount: 0,
@@ -66,15 +86,40 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   _generation: 0,
   _hiddenUnreadIds: new Set(),
   // Local-only reset. Logging out must never delete inbox history on the server.
-  reset: () => set((state) => ({
-    _generation: state._generation + 1,
-    _hiddenUnreadIds: new Set(),
-    notifications: [], unreadCount: 0, loading: false, loadingMore: false,
-    hasMore: true, page: 0, error: null, _fetching: false,
-  })),
+  reset: () => {
+    unreadCountWrites.clear();
+    invalidateUnreadCount();
+    set((state) => ({
+      _generation: state._generation + 1,
+      _hiddenUnreadIds: new Set(),
+      notifications: [], unreadCount: 0, loading: false, loadingMore: false,
+      hasMore: true, page: 0, error: null, _fetching: false,
+    }));
+  },
+  refreshUnreadCount: async ({ force = false } = {}) => {
+    if (unreadCountRead) { return unreadCountRead; }
+    if (get()._fetching || unreadCountWrites.size > 0) { return; }
+    if (!force && Date.now() - unreadCountFetchedAt < UNREAD_COUNT_TTL_MS) { return; }
+
+    const request = fetchUnreadCount(isDoctorCareEnabled)
+      .then((unreadCount) => {
+        if (unreadCountRead !== request) { return; }
+        unreadCountFetchedAt = Date.now();
+        set({ unreadCount });
+      })
+      .catch(() => {
+        // Keep the last badge value until a later refresh succeeds.
+      })
+      .finally(() => {
+        if (unreadCountRead === request) { unreadCountRead = null; }
+      });
+    unreadCountRead = request;
+    return request;
+  },
   fetchFromBackend: async ({ page = 1, append = false } = {}) => {
     // Prevent concurrent fetches (mount + AppState + interval can overlap)
     if (get()._fetching) return;
+    invalidateUnreadCount();
     const generation = get()._generation;
     set({ _fetching: true });
     if (append) set({ loadingMore: true });
@@ -85,7 +130,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       let nextPage = page;
       const hiddenUnreadIds = new Set(append ? get()._hiddenUnreadIds : []);
       while (true) {
-        const response = await fetchNotifications(nextPage, 50);
+        const response = await fetchNotifications(nextPage, 50, isDoctorCareEnabled);
         if (generation !== get()._generation) return;
         if (!response.ok || !response.notifications) {
           throw new Error('Could not load notifications');
@@ -112,6 +157,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
             (item) => !get().notifications.some((current) => current.id === item.id),
           )]
           : incoming;
+        unreadCountFetchedAt = Date.now();
         set({
           _hiddenUnreadIds: hiddenUnreadIds,
           notifications,
@@ -132,7 +178,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     }
   },
 
-  addNotification: (notification) =>
+  addNotification: (notification) => {
+    invalidateUnreadCount();
     set((state) => {
       const newNotification: Notification = {
         ...notification,
@@ -140,42 +187,50 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
         timestamp: new Date(),
         read: false,
       };
-      
-      const notifications = [newNotification, ...state.notifications];
-      const unreadCount = notifications.filter(n => !n.read).length;
-      
-      return { notifications, unreadCount };
-    }),
+
+      return {
+        notifications: [newNotification, ...state.notifications],
+        unreadCount: state.unreadCount + 1,
+      };
+    });
+  },
 
   markAsRead: async (notificationId) => {
+    invalidateUnreadCount();
     const generation = get()._generation;
     const prev = get().notifications;
+    const prevUnread = get().unreadCount;
     // Optimistic update
     set((state) => {
       const notifications = state.notifications.map((n) =>
         n.id === notificationId ? { ...n, read: true } : n
       );
-      const unreadCount = notifications.filter(n => !n.read).length;
+      const wasUnread = state.notifications.some(n => n.id === notificationId && !n.read);
+      const unreadCount = Math.max(0, state.unreadCount - Number(wasUnread));
       return { notifications, unreadCount };
     });
 
     // Sync to backend — rollback on failure
     const numericId = parseInt(notificationId);
     if (!isNaN(numericId)) {
+      const finishWrite = trackUnreadCountWrite();
       try {
         const response = await markNotificationAsRead(numericId);
         if (!response.ok) throw new Error(response.error || 'Could not mark notification as read');
         return true;
       } catch {
         if (generation !== get()._generation) return false;
-        set({ notifications: prev, unreadCount: prev.filter(n => !n.read).length });
+        set({ notifications: prev, unreadCount: prevUnread });
         return false;
+      } finally {
+        finishWrite();
       }
     }
     return true;
   },
 
   markAllAsRead: async () => {
+    invalidateUnreadCount();
     const generation = get()._generation;
     const prev = get().notifications;
     const prevUnread = get().unreadCount;
@@ -186,6 +241,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     }));
 
     // Sync to backend — rollback on failure
+    const finishWrite = trackUnreadCountWrite();
     try {
       const response = await markAllNotificationsAsRead();
       if (!response.ok) throw new Error(response.error || 'Could not mark notifications as read');
@@ -194,19 +250,26 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       if (generation !== get()._generation) return false;
       set({ notifications: prev, unreadCount: prevUnread });
       return false;
+    } finally {
+      finishWrite();
     }
   },
 
   removeNotification: async (notificationId) => {
+    invalidateUnreadCount();
     const generation = get()._generation;
     const prev = get().notifications;
     const prevUnread = get().unreadCount;
-    set((state) => ({
-      notifications: state.notifications.filter((n) => n.id !== notificationId),
-      unreadCount: state.notifications.filter((n) => n.id !== notificationId && !n.read).length,
-    }));
+    set((state) => {
+      const wasUnread = state.notifications.some(n => n.id === notificationId && !n.read);
+      return {
+        notifications: state.notifications.filter(n => n.id !== notificationId),
+        unreadCount: Math.max(0, state.unreadCount - Number(wasUnread)),
+      };
+    });
     const numericId = parseInt(notificationId);
     if (!isNaN(numericId)) {
+      const finishWrite = trackUnreadCountWrite();
       try {
         const response = await deleteNotification(numericId);
         if (!response.ok) throw new Error(response.error || 'Could not delete notification');
@@ -215,16 +278,20 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
         if (generation !== get()._generation) return false;
         set({ notifications: prev, unreadCount: prevUnread });
         return false;
+      } finally {
+        finishWrite();
       }
     }
     return true;
   },
 
   clearAll: async () => {
+    invalidateUnreadCount();
     const generation = get()._generation;
     const prev = get().notifications;
     const prevUnread = get().unreadCount;
     set({ notifications: [], unreadCount: 0, hasMore: false, page: 0 });
+    const finishWrite = trackUnreadCountWrite();
     try {
       const response = await deleteAllNotifications();
       if (!response.ok) throw new Error(response.error || 'Could not delete notifications');
@@ -233,6 +300,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       if (generation !== get()._generation) return false;
       set({ notifications: prev, unreadCount: prevUnread });
       return false;
+    } finally {
+      finishWrite();
     }
   },
 }));
