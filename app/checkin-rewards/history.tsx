@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Screen } from '../../src/components/Screen';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ScreenBackButton } from '../../src/components/ScreenHeaderButton';
 import { ScaledText as Text } from '../../src/components/ScaledText';
 import { useThemeColors } from '../../src/hooks/useThemeColors';
@@ -36,6 +36,20 @@ function giftPage({ items, nextBefore }: { items: CheckinGift[]; nextBefore: str
   return { items: page, before: items.length > SCROLL_PAGE_SIZE ? page.at(-1)!.day : nextBefore };
 }
 
+function fortuneCopy(fortune: CheckinGift['loc']) {
+  const text = fortune?.text?.trim() ?? '';
+  const paragraphBreak = /\r?\n[^\S\r\n]*\r?\n/.exec(text);
+  if (paragraphBreak) {
+    return {
+      title: text.slice(0, paragraphBreak.index).trim(),
+      detail: text.slice(paragraphBreak.index + paragraphBreak[0].length).trim(),
+    };
+  }
+  // Older wish entries stored the greeting and the follow-up as one paragraph.
+  const sentences = fortune?.type === 'wish' ? /^(.+?[.!?…]+)\s+(\p{Lu}[\s\S]*)$/u.exec(text) : null;
+  return { title: sentences?.[1] ?? text, detail: sentences?.[2] ?? '' };
+}
+
 function AccountHistory({ account, token }: { account: string; token: string }) {
   const { t, i18n } = useTranslation('home');
   const { colors, isDark = false } = useThemeColors();
@@ -50,7 +64,11 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
   const [error, setError] = useState<'initial' | 'next' | null>(null);
   const [reload, setReload] = useState(0);
 
-  const isDarkMode = Boolean(isDark);
+  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    dateStyle: 'long',
+  }), [i18n.language]);
+  const accent = isDark ? colors.primaryText : '#007c70';
   const sameSession = useCallback(() => {
     const auth = useAuthStore.getState();
     return String(auth.profile?.id) === account && auth.token === token;
@@ -123,16 +141,25 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
   }, `${reload}:${i18n.language}`, page?.token === token && nextBefore.current !== null);
 
   return (
-    <Screen
-      style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom }}
+    <LinearGradient
+      colors={isDark ? [colors.primaryLight, colors.background] : ['#e9f6f2', '#edf7f5']}
+      style={[styles.screen, {
+        paddingTop: insets.top + 2,
+        paddingBottom: insets.bottom,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+      }]}
     >
       <View style={styles.headerContainer}>
-        <ScreenBackButton
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace('/home')
-          }
-        />
-
+        <View style={styles.headerSide}>
+          <ScreenBackButton
+            iconColor={accent}
+            style={styles.backButton}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/home')
+            }
+          />
+        </View>
         <Text
           accessibilityRole="header"
           style={[styles.headerTitle, { color: colors.textPrimary }]}
@@ -148,23 +175,19 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
       </View>
 
       <FlatList
+        style={styles.list}
         data={items}
         keyExtractor={(item) => item.id}
         {...pagingScroll.scrollProps}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingBottom: insets.bottom + 32 },
-          pagingScroll.minimumContentSize,
-        ]}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.listContent, pagingScroll.minimumContentSize]}
         renderItem={({ item, index }) => {
           const dateObj = new Date(item.day + 'T12:00:00+07:00');
-          const formattedDate = new Intl.DateTimeFormat(i18n.language, {
-            timeZone: 'Asia/Ho_Chi_Minh',
-            dateStyle: 'long',
-          }).format(dateObj);
+          const formattedDate = Number.isNaN(dateObj.getTime()) ? item.day : dateFormatter.format(dateObj);
+          const date = i18n.language.startsWith('vi') ? formattedDate.replace(/^ngày\s+/i, '') : formattedDate;
           const displayDate =
-            formattedDate.charAt(0).toLocaleUpperCase(i18n.language) +
-            formattedDate.slice(1);
+            date.charAt(0).toLocaleUpperCase(i18n.language) + date.slice(1);
+          const { title, detail } = fortuneCopy(item.loc);
           const badgeImage =
             index % 2 === 0 ? fortuneCloverBadgeArt : fortuneHeartBadgeArt;
 
@@ -172,52 +195,35 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
             <View
               style={[
                 styles.fortuneCard,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: isDarkMode ? colors.border : '#edf4f3',
-                },
+                { backgroundColor: isDark ? colors.surface : '#f8fcfb' },
               ]}
             >
-              {/* Floating decorative badge on top right */}
-              <Image
-                source={badgeImage}
-                style={styles.cardBadgeArt}
-                contentFit="contain"
-                accessible={false}
-              />
-
-              {/* Date pill badge */}
-              <View
-                style={[
-                  styles.datePill,
-                  {
-                    backgroundColor: isDarkMode
-                      ? 'rgba(20, 184, 166, 0.15)'
-                      : '#e8f7f4',
-                  },
-                ]}
-              >
-                <Ionicons name="calendar-outline" size={15} color="#14b8a6" />
-                <Text style={styles.dateText}>
-                  {t('checkinGift.historyDay', { date: displayDate })}
-                </Text>
+              <View style={styles.cardHeading}>
+                <View style={styles.cardCopy}>
+                  <View style={styles.dateRow}>
+                    <Ionicons name="calendar-outline" size={18} color={accent} accessible={false} />
+                    <Text style={[styles.dateText, { color: accent }]}>
+                      {t('checkinGift.historyDay', { date: displayDate })}
+                    </Text>
+                  </View>
+                  {!!title && (
+                    <Text style={[styles.fortuneTitle, { color: colors.textPrimary }]}>
+                      {title}
+                    </Text>
+                  )}
+                </View>
+                <Image
+                  source={badgeImage}
+                  style={styles.cardBadgeArt}
+                  contentFit="contain"
+                  accessible={false}
+                />
               </View>
-
-              {/* Message text */}
-              <Text
-                style={[
-                  styles.fortuneText,
-                  {
-                    color: colors.textPrimary,
-                    fontStyle:
-                      item.loc?.serif || item.loc?.type === 'proverb'
-                        ? 'italic'
-                        : 'normal',
-                  },
-                ]}
-              >
-                {item.loc?.text}
-              </Text>
+              {!!detail && (
+                <Text style={[styles.fortuneDetail, { color: colors.textPrimary }]}>
+                  {detail}
+                </Text>
+              )}
 
               {/* Draw ticket details if present */}
               {!!item.ticket && (
@@ -225,14 +231,14 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
                   style={[
                     styles.ticketBox,
                     {
-                      backgroundColor: isDarkMode
+                      backgroundColor: isDark
                         ? 'rgba(20, 184, 166, 0.12)'
                         : '#f0fdfa',
                     },
                   ]}
                 >
                   <View style={styles.ticketInfo}>
-                    <Ionicons name="ticket-outline" size={16} color="#0d9488" />
+                    <Ionicons name="ticket-outline" size={16} color={accent} accessible={false} />
                     <Text
                       style={[
                         styles.ticketNumberText,
@@ -257,7 +263,7 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
                     <Text
                       style={[
                         styles.ticketRulesText,
-                        { color: colors.primary },
+                        { color: accent },
                       ]}
                     >
                       {t('checkinGift.rules')}
@@ -306,86 +312,90 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
           </View>
         }
       />
-    </Screen>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   headerContainer: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 4,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 640,
   },
+  headerSide: { width: 66, flexShrink: 0 },
+  backButton: { backgroundColor: 'transparent' },
   headerHeroArt: {
-    width: 64,
-    height: 64,
+    width: 66,
+    height: 54,
     flexShrink: 0,
   },
   headerTitle: {
     flex: 1,
     minWidth: 0,
-    fontSize: 22,
+    fontSize: 23,
     fontWeight: '700',
+    textAlign: 'center',
   },
+  list: { flex: 1 },
   listContent: {
-    paddingHorizontal: 20,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
     paddingTop: 12,
+    paddingBottom: 28,
     gap: 16,
   },
   fortuneCard: {
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    position: 'relative',
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 2,
+    borderRadius: 16,
+    padding: 18,
+    gap: 10,
   },
+  cardHeading: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  cardCopy: { flex: 1, minWidth: 0, gap: 10 },
   cardBadgeArt: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
-    width: 76,
-    height: 76,
-    zIndex: 0,
+    width: 56,
+    height: 56,
+    flexShrink: 0,
   },
-  datePill: {
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    zIndex: 1,
+    gap: 8,
   },
   dateText: {
-    fontSize: 13,
+    flexShrink: 1,
+    fontSize: 15,
     fontWeight: '600',
-    color: '#0d9488',
   },
-  fortuneText: {
-    fontSize: 17,
-    lineHeight: 26,
-    fontWeight: '600',
-    marginTop: 14,
-    maxWidth: '76%',
-    zIndex: 1,
+  fortuneTitle: {
+    fontSize: 19,
+    lineHeight: 29,
+    fontWeight: '700',
+  },
+  fortuneDetail: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '400',
   },
   ticketBox: {
-    marginTop: 14,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    zIndex: 1,
+    gap: 8,
   },
   ticketInfo: {
     flexDirection: 'row',
