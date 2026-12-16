@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useGuardedRouter as useRouter } from "../../hooks/useGuardedRouter";
 import * as ImagePicker from "expo-image-picker";
@@ -824,6 +824,7 @@ export function useMedicationSetup() {
       ? !!draft.length
       : confirmedItems && validSlots && assignedItems);
   const owned = !!token && !!user && owner.current === scopeKey;
+  const viewedDraftSession = draftSession.current;
   return {
     data: owned ? data : null,
     step: owned ? step : 1,
@@ -834,48 +835,45 @@ export function useMedicationSetup() {
     timingLimitExceeded,
     slots: owned ? slots : [],
     loading,
+    draftSessionId: owned ? viewedDraftSession?.id : undefined,
     draftStatus,
     draftErrorKey,
     retryDraft,
     exitDraft,
-    discardDraft: () => {
-      if (!current(viewVersion) || busy || listening) return;
+    discardDraft: async () => {
       const expected = viewVersion;
-      Alert.alert(t("deleteDraftTitle"), t("deleteDraftBody"), [
-        { text: t("cancel"), style: "cancel" },
-        {
-          text: t("deleteDraft"),
-          style: "destructive",
-          onPress: async () => {
-            if (!current(expected)) return;
-            setBusy(true);
-            try {
-              await draftSession.current?.remove();
-              if (!current(expected)) return;
-              draftSession.current = createDraftSession();
-              draftLoaded.current = true;
-              setDraft([]);
-              setSlots([]);
-              setPhoto(null);
-              setPhotoMediaId(null);
-              setScanFailures(0);
-              setStep(1);
-              savedBody.current = null;
-              requestId.current = randomUUID();
-              if (draftId || newPlan !== "1")
-                router.replace({
-                  pathname: "/medication/setup",
-                  params: { patientId: patient, newPlan: "1" },
-                });
-              useToastStore.getState().show(t("draftDeleted"), "success");
-            } catch (error) {
-              if (current(expected)) v21Error(error, t, "draftDeleteError");
-            } finally {
-              if (current(expected)) setBusy(false);
-            }
-          },
-        },
-      ]);
+      if (!viewedDraftSession || viewedDraftSession !== draftSession.current ||
+          !current(expected) || saving.current || busy || listening) return;
+      const operation = {};
+      saving.current = operation;
+      setBusy(true);
+      try {
+        await viewedDraftSession.remove();
+        if (!current(expected)) return;
+        draftSession.current = createDraftSession();
+        draftLoaded.current = true;
+        setDraft([]);
+        setSlots([]);
+        setPhoto(null);
+        setPhotoMediaId(null);
+        setScanFailures(0);
+        setStep(1);
+        savedBody.current = null;
+        requestId.current = randomUUID();
+        if (draftId || newPlan !== "1")
+          router.replace({
+            pathname: "/medication/setup",
+            params: { patientId: patient, newPlan: "1" },
+          });
+        useToastStore.getState().show(t("draftDeleted"), "success");
+      } catch (error) {
+        if (current(expected)) v21Error(error, t, "draftDeleteError");
+      } finally {
+        if (saving.current === operation) {
+          saving.current = null;
+          if (current(expected)) setBusy(false);
+        }
+      }
     },
     busy,
     scanning: current(viewVersion) && scanning,

@@ -15,6 +15,7 @@ import { Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { AiDataConsentModal } from "../../components/AiDataConsentModal";
+import { AppAlertModal } from "../../components/AppAlertModal";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import {
@@ -143,11 +144,16 @@ export function MedicationSetupPanel({
   setup: MedicationSetupController;
 }) {
   const { t } = useTranslation("v21");
+  const [draftDeletion, setDraftDeletion] = useState<{
+    sessionId: string;
+    confirm: () => Promise<void>;
+  } | null>(null);
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
   const title = { color: colors.textPrimary };
   const { data, step, draft, slots, busy, listening } = setup;
   const disabled = busy || !data;
+  const hasDraft = draft.length > 0 || !!setup.photo || slots.length > 0;
   const quickNames = medicationQuickNames(data?.conditions);
   return (
     <KeyboardAvoidingView
@@ -178,7 +184,7 @@ export function MedicationSetupPanel({
           <Text accessibilityRole="header" style={[s.heading, title, s.flex]}>
             {t("setupTitle")}
           </Text>
-          {(draft.length > 0 || setup.photo || slots.length > 0) && (
+          {hasDraft && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("saveDraftAndLeave")}
@@ -264,44 +270,40 @@ export function MedicationSetupPanel({
         <Text accessibilityRole="header" style={[s.stepTitle, title]}>
           {t(`doseStep${step}`)}
         </Text>
-        {setup.draftStatus !== "idle" && (
-          <View style={s.draftStatus}>
-            <Ionicons
-              name={
-                setup.draftStatus === "error"
-                  ? "cloud-offline-outline"
-                  : setup.draftStatus === "saved"
-                  ? "cloud-done-outline"
-                  : "cloud-upload-outline"
-              }
-              size={18}
-              color={
-                setup.draftStatus === "error"
-                  ? colors.danger
-                  : colors.primaryText
-              }
-            />
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[
-                s.caption,
-                s.flex,
-                {
-                  color:
+        {(setup.draftStatus !== "idle" || hasDraft) && (
+          <View style={s.draftControls}>
+            {setup.draftStatus !== "idle" && (
+              <View style={s.draftStatus}>
+                <Ionicons
+                  name={
                     setup.draftStatus === "error"
-                      ? colors.danger
-                      : colors.textSecondary,
-                },
-              ]}
-            >
-              {t(
-                setup.draftStatus === "error"
-                  ? setup.draftErrorKey
-                  : setup.draftStatus === "saved"
-                  ? "draftSaved"
-                  : "draftSaving"
-              )}
-            </Text>
+                      ? "cloud-offline-outline"
+                      : setup.draftStatus === "saved"
+                      ? "cloud-done-outline"
+                      : "cloud-upload-outline"
+                  }
+                  size={18}
+                  color={setup.draftStatus === "error" ? colors.danger : colors.primaryText}
+                  accessible={false}
+                />
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={[
+                    s.caption,
+                    s.flex,
+                    { color: setup.draftStatus === "error" ? colors.danger : colors.textSecondary },
+                  ]}
+                >
+                  {t(
+                    setup.draftStatus === "error"
+                      ? setup.draftErrorKey
+                      : setup.draftStatus === "saved"
+                      ? "draftSaved"
+                      : "draftSaving"
+                  )}
+                </Text>
+              </View>
+            )}
             {setup.draftStatus === "error" && (
               <Pressable
                 accessibilityRole="button"
@@ -309,42 +311,35 @@ export function MedicationSetupPanel({
                 accessibilityState={{ disabled: busy || listening }}
                 disabled={busy || listening}
                 onPress={() => void setup.retryDraft()}
-                style={{
-                  minHeight: 44,
-                  justifyContent: "center",
-                  paddingHorizontal: 8,
-                }}
+                style={s.draftAction}
               >
-                <Text style={[s.label, { color: colors.primaryText }]}>
+                <Text style={[s.caption, s.draftActionLabel, { color: colors.primaryText }]}>
                   {t("retry")}
                 </Text>
               </Pressable>
             )}
+            {hasDraft && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("deleteDraft")}
+                accessibilityState={{ disabled: busy || listening }}
+                disabled={busy || listening}
+                onPress={() => {
+                  if (!setup.draftSessionId) return;
+                  setDraftDeletion({ sessionId: setup.draftSessionId, confirm: setup.discardDraft });
+                }}
+                style={({ pressed }) => [
+                  s.draftAction,
+                  (pressed || busy || listening) && s.disabled,
+                ]}
+              >
+                <Ionicons name="trash-outline" size={18} color={colors.danger} accessible={false} />
+                <Text style={[s.caption, s.draftActionLabel, { color: colors.danger }]}>
+                  {t("deleteDraft")}
+                </Text>
+              </Pressable>
+            )}
           </View>
-        )}
-        {(draft.length > 0 || setup.photo || slots.length > 0) && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("deleteDraft")}
-            disabled={busy || listening}
-            onPress={setup.discardDraft}
-            style={{
-              minHeight: 44,
-              alignSelf: "flex-end",
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            <Ionicons
-              name="trash-outline"
-              size={18}
-              color={colors.textSecondary}
-            />
-            <Text style={[s.caption, { color: colors.textSecondary }]}>
-              {t("deleteDraft")}
-            </Text>
-          </Pressable>
         )}
         {!data ? (
           <View style={s.empty}>
@@ -439,10 +434,8 @@ export function MedicationSetupPanel({
                 />
                 {!setup.scanning && (busy || listening) && (
                   <View style={s.status}>
-                    <LoadingIndicator color={colors.primary} />
-                    <Text style={[s.label, title, s.flex]}>
-                      {t(listening ? "voiceListening" : "loading")}
-                    </Text>
+                    <LoadingIndicator color={colors.primary}
+                      label={listening ? t("voiceListening") : undefined} labelStyle={[s.label, title]} />
                   </View>
                 )}
               </>
@@ -819,7 +812,9 @@ export function MedicationSetupPanel({
               !setup.canContinue && s.disabled,
             ]}
           >
-            {busy && <LoadingIndicator color={colors.surface} labelStyle={{ color: colors.surface }} />}
+            {busy && !setup.scanning && step !== 2 && (
+              <LoadingIndicator color={colors.surface} labelStyle={{ color: colors.surface }} />
+            )}
             <Text style={[s.buttonText, { color: colors.surface }]}>
               {t(step === 4 ? (data.self ? "save" : "sendConsent") : "next")}
             </Text>
@@ -831,6 +826,18 @@ export function MedicationSetupPanel({
         visible={setup.consent}
         onDecline={setup.declineAi}
         onAgree={setup.agreeAi}
+      />
+      <AppAlertModal
+        visible={hasDraft && !!draftDeletion && draftDeletion.sessionId === setup.draftSessionId}
+        title={t("deleteDraftTitle")}
+        message={t("deleteDraftBody")}
+        buttons={[
+          { text: t("cancel"), style: "cancel" },
+          { text: t("deleteDraft"), style: "destructive", onPress: draftDeletion?.confirm },
+        ]}
+        onDismiss={() => setDraftDeletion(null)}
+        queued
+        scrollable
       />
     </KeyboardAvoidingView>
   );

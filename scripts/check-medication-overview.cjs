@@ -50,18 +50,25 @@ let count = 0;
 async function test(name, work) { await work(); count++; console.log('PASS ' + name); }
 function answerActions(med, tab = 'today') {
   const calls = [];
+  const slots = [];
+  let cursor = 0;
   const display = { exports: {} };
   new Function('module', 'exports', ts.transpileModule(fs.readFileSync('src/features/v21/medication-dose-display.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(display, display.exports);
   const jsx = (type, props) => ({ type, props });
   const adapters = {
-    react: { useState: initial => [initial, () => {}] },
+    react: { useState: initial => {
+      const index = cursor++;
+      slots[index] ??= { value: initial };
+      return [slots[index].value, value => { slots[index].value = value; }];
+    } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@expo/vector-icons': { Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' },
-    'react-native': { ActivityIndicator: 'Spinner', Alert: {}, KeyboardAvoidingView: 'View', Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 393, fontScale: 1 }), Pressable: 'Pressable', RefreshControl: 'Refresh', ScrollView: 'Scroll', StyleSheet: { create: x => x }, Switch: 'Switch', TextInput: 'Input', View: 'View' },
+    '@expo/vector-icons': { Feather: 'Feather', Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' },
+    'react-native': { ActivityIndicator: 'Spinner', KeyboardAvoidingView: 'View', Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 393, fontScale: 1 }), Pressable: 'Pressable', RefreshControl: 'Refresh', ScrollView: 'Scroll', StyleSheet: { create: x => x }, Switch: 'Switch', TextInput: 'Input', View: 'View' },
     'expo-router': { Stack: {} },
     'react-i18next': { useTranslation: () => ({ t: (key, options) => key === 'remindersOffForMember' ? `${key} ${options.name}` : key }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
+    '../../components/AppAlertModal': { AppAlertModal: 'AppAlert' },
     '../../components/LabeledRefreshControl': { LabeledRefreshControl: 'Refresh' },
     '../../components/QueuedModal': { QueuedModal: 'Modal' },
     '../../components/ScaledText': { ScaledText: 'Text' },
@@ -71,7 +78,7 @@ function answerActions(med, tab = 'today') {
     '../../lib/env': { env: { apiBaseUrl: 'https://api.example.test' } },
     './HealthCoinIcon': { HealthCoinIcon: 'Coin' },
     './useMedicationOverview': { useMedicationOverview: () => med },
-    './medication-overview.styles': { medicationStyles: {} },
+    './medication-overview.styles': { medicationStyles: {}, medicationOverviewLightColors: {} },
     './medication-input': { validMedicationNote: () => true },
     './MedicationPurposeTags': { MedicationPurposeTags: 'Tags' },
     './MedicationBackground': { MedicationBackground: 'Background' },
@@ -83,12 +90,33 @@ function answerActions(med, tab = 'today') {
   const module = { exports: {} };
   const code = ts.transpileModule(fs.readFileSync('src/features/v21/MedicationOverviewScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function('module', 'exports', 'require', code)(module, module.exports, id => { assert.ok(id in adapters, id); return adapters[id]; });
-  const tree = module.exports.MedicationOverviewPanel({ med, tab, onAnswer: id => calls.push(id), onAdd: () => calls.push('add'), onTabChange: value => calls.push(`tab:${value}`), onConsent: id => calls.push(`consent:${id}`) });
   const nodes = value => !value || typeof value !== 'object' ? [] : Array.isArray(value) ? value.flatMap(nodes) : [value, ...nodes(value.props?.children)];
-  return { calls, nodes: nodes(tree), actions: nodes(tree).filter(node => node.type === 'Pressable' && node.props.accessibilityLabel?.startsWith('medicationAnswerAction ')),
+  const render = (currentMed = med) => {
+    cursor = 0;
+    return nodes(module.exports.MedicationOverviewPanel({ med: currentMed, tab, onAnswer: id => calls.push(id), onAdd: () => calls.push('add'), onTabChange: value => calls.push(`tab:${value}`), onConsent: id => calls.push(`consent:${id}`) }));
+  };
+  const rendered = render();
+  return { calls, render, nodes: rendered, actions: rendered.filter(node => node.type === 'Pressable' && node.props.accessibilityLabel?.startsWith('medicationAnswerAction ')),
     sheet: () => nodes(module.exports.MedicationScheduleSheet({ med })) };
 }
 (async () => {
+  await test('a draft confirmation uses the app modal and becomes invalid after changing patient', async () => {
+    const h = harness();
+    h.server.drafts = [{ id: 'draft-1', revision: 3 }, { id: 'draft-2', revision: 2 }];
+    const view = answerActions(await h.settle(), 'schedules');
+    view.nodes.find(node => node.type === 'Draft' && node.props.draft.id === 'draft-2').props.onDelete();
+    const alert = view.render().find(node => node.type === 'AppAlert').props;
+    assert.equal(alert.visible, true);
+    assert.equal(alert.queued, true);
+    assert.equal(alert.buttons[1].style, 'destructive');
+    assert.ok(!h.calls.some(([operation]) => operation === 'removeDraft'));
+    h.read().selectPatient(2);
+    const switched = view.render(await h.settle()).find(node => node.type === 'AppAlert').props;
+    assert.equal(switched.visible, false);
+    await alert.buttons[1].onPress();
+    assert.ok(!h.calls.some(([operation]) => operation === 'removeDraft'));
+    h.blur();
+  });
   await test('a family deep link loads only the requested relative', async () => {
     const h = harness(2);
     const med = await h.settle();
@@ -133,6 +161,43 @@ function answerActions(med, tab = 'today') {
       assert.ok(add); assert.equal(add.props.disabled, false); add.props.onPress(); assert.deepEqual(view.calls, ['add']);
       const busy = answerActions({ ...h.read(), busy: true }, tab);
       assert.equal(busy.nodes.find(node => node.type === 'Pressable' && node.props.accessibilityLabel === 'addSchedule').props.disabled, true);
+    }
+    h.blur();
+  });
+  await test('today and weekly progress use their own totals and show the selected owner', async () => {
+    const h = harness();
+    const med = await h.settle();
+    const doses = [
+      { id: 'morning', state: 'TAKEN', time_local: '07:00', scheduled_at: '2026-11-06T07:00:00+07:00' },
+      { id: 'evening', state: 'SCHEDULED', time_local: '18:30', scheduled_at: '2026-11-06T18:30:00+07:00' },
+      { id: 'cancelled', state: 'CANCELLED', time_local: '20:00', scheduled_at: '2026-11-06T20:00:00+07:00' },
+    ];
+    const view = answerActions({ ...med, doses, now: Date.parse('2026-11-06T13:21:00+07:00'), patients: [med.patients[0]] });
+    const progress = view.nodes.filter(node => node.type?.name === 'DoseProgress').map(node => node.type(node.props));
+    assert.deepEqual(progress.map(node => node.props.accessibilityValue), [
+      { min: 0, max: 2, now: 1 },
+      { min: 0, max: 3, now: 2 },
+    ]);
+    assert.ok(progress.every(node => node.props.accessibilityRole === 'progressbar'));
+    assert.equal(progress[0].props.children.props.style[1].width, '50%');
+    assert.ok(view.nodes.some(node => node.type === 'Feather' && node.props.name === 'sunrise'));
+    for (const label of ['myself', 'TAKEN', 'medicationLater', 'weekCoins']) {
+      assert.ok(view.nodes.some(node => node.type === 'Text' && node.props.children === label));
+    }
+    h.blur();
+  });
+  await test('initial load, refresh and delayed doses each show one loading indicator', async () => {
+    const h = harness();
+    const med = await h.settle();
+    for (const [override, expectedRefresh, expectedInline] of [
+      [{ data: null, loading: true }, false, 1],
+      [{ loading: true, todayLoading: true }, true, 0],
+      [{ loading: false, todayLoading: true }, false, 1],
+    ]) {
+      const { nodes } = answerActions({ ...med, ...override, doses: [] });
+      const scroll = nodes.find(node => node.props.testID === 'medication-overview-scroll');
+      assert.equal(scroll.props.refreshControl.props.refreshing, expectedRefresh);
+      assert.equal(nodes.filter(node => node.type === 'Spinner').length, expectedInline);
     }
     h.blur();
   });

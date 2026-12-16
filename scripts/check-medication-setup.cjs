@@ -20,7 +20,7 @@ function harness({self=true}={}) {
   class NativeForm { constructor(){this.parts=[];} append(...args){this.parts.push(args);} }
   const data={self,items:[],schedules:[],conditions:[],flags:{scan:true},meals:{breakfast:'06:30',lunch:'11:30',dinner:'18:00',bedtime:'21:30'}};
   const t=key=>key;
-  const deps={react,'react-native':{Platform:{OS:'ios'},AppState:{addEventListener:(_event,fn)=>{appStates.add(fn);return {remove:()=>appStates.delete(fn)};}},Alert:{alert:(...args)=>calls.push(['alert',...args])}},
+  const deps={react,'react-native':{Platform:{OS:'ios'},AppState:{addEventListener:(_event,fn)=>{appStates.add(fn);return {remove:()=>appStates.delete(fn)};}}},
     'expo-router':{useLocalSearchParams:()=>route,useFocusEffect:fn=>{focusCallback=fn;return react.useEffect(fn,[fn]);},useRouter:()=>({back:()=>navigation.push('back'),replace:path=>navigation.push(path)})},
     '../auth/auth.store':{useAuthStore},
     '../../hooks/useGuardedRouter':{useGuardedRouter:()=>({back:()=>navigation.push('back'),replace:path=>navigation.push(path)})},
@@ -70,6 +70,7 @@ function timeUIHarness(file, exportName, props) {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '../../components/ScaledText': { ScaledText: 'Text' },
     '../../components/AiDataConsentModal': { AiDataConsentModal: 'Consent' },
+    '../../components/AppAlertModal': { AppAlertModal: 'AppAlert' },
     '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
     '../checkin-call/CallSettingPicker': { CallSettingPicker: 'Picker' },
     './medication-input': inputs.exports,
@@ -347,8 +348,26 @@ function timeUIHarness(file, exportName, props) {
     assert.equal(result.ok,undefined);assert.equal(result.source.ok,undefined);assert.equal(result.token,'verified-token');assert.equal(h.read().draftStatus,'saved');h.blur();
   });
   await test('discarding a restored draft requires confirmation and clears it without deleting saved schedules',async()=>{
-    const h=harness();h.server.draft=savedDraft();await h.settle();h.read().discardDraft();assert.ok(!h.calls.some(x=>x[0]==='removeDraft'));
-    await h.calls.find(x=>x[0]==='alert')[3][1].onPress();assert.equal(h.calls.filter(x=>x[0]==='removeDraft').length,1);assert.equal(h.read().step,1);assert.deepEqual(h.read().draft,[]);h.blur();
+    const h = harness(); h.server.draft = savedDraft(); await h.settle();
+    const ui = timeUIHarness('MedicationSetupScreen', 'MedicationSetupPanel', { setup: h.read() });
+    const open = () => ui.render().find(node => node.type === 'Pressable' && node.props.accessibilityLabel === 'deleteDraft').props.onPress();
+    const modal = () => ui.render().find(node => node.type === 'AppAlert').props;
+    assert.equal(modal().visible, false);
+    open();
+    assert.equal(modal().visible, true);
+    assert.equal(modal().queued, true);
+    assert.equal(modal().buttons[0].style, 'cancel');
+    modal().onDismiss();
+    assert.equal(modal().visible, false);
+    assert.ok(!h.calls.some(x => x[0] === 'removeDraft'));
+    open(); const dialog = modal();
+    assert.equal(dialog.buttons[1].style, 'destructive');
+    dialog.onDismiss();
+    await Promise.all([dialog.buttons[1].onPress(), dialog.buttons[1].onPress()]);
+    assert.equal(h.calls.filter(x => x[0] === 'removeDraft').length, 1);
+    assert.equal(h.read().step, 1);
+    assert.deepEqual(h.read().draft, []);
+    h.blur();
   });
   await test('an account switch during a pending draft flush cannot submit the old setup under the new account',async()=>{
     const h=harness();await h.settle();await h.toReview();let release;h.server.draftPending=new Promise(r=>{release=r;});h.read().next();await flush();
@@ -387,7 +406,7 @@ function timeUIHarness(file, exportName, props) {
   });
   await test('discarding one draft resets to an independent blank editor without loading another draft',async()=>{
     const h=harness(),old=savedDraft(),other=savedDraft();h.server.drafts=[old,other];h.route.draftId=old.id;await h.settle();
-    h.read().discardDraft();await h.calls.find(x=>x[0]==='alert')[3][1].onPress();
+    await h.read().discardDraft();
     assert.deepEqual(h.read().draft,[]);assert.equal(h.read().step,1);assert.equal(h.server.overviewReads,1);
     h.read().addManual();h.read().update(0,{display_name:'Đơn riêng mới'});await h.read().retryDraft();assert.notEqual(h.calls.find(x=>x[0]==='draft')[2].id,old.id);
     assert.equal(h.calls.filter(x=>x[0]==='removeDraft').length,1);h.blur();

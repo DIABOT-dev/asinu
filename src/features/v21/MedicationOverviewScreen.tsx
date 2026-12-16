@@ -1,9 +1,8 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   useWindowDimensions,
@@ -17,6 +16,7 @@ import {
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppAlertModal } from "../../components/AppAlertModal";
 import { LabeledRefreshControl } from "../../components/LabeledRefreshControl";
 import { QueuedModal } from "../../components/QueuedModal";
 import { ScaledText as Text } from "../../components/ScaledText";
@@ -29,7 +29,10 @@ import {
   useMedicationOverview,
   type MedicationOverviewController,
 } from "./useMedicationOverview";
-import { medicationStyles as s } from "./medication-overview.styles";
+import {
+  medicationOverviewLightColors,
+  medicationStyles as s,
+} from "./medication-overview.styles";
 import type { MedDose } from "./v21.api";
 import { validMedicationNote } from "./medication-input";
 import { MedicationPurposeTags } from "./MedicationPurposeTags";
@@ -59,6 +62,48 @@ const doseIcons: Record<MedDose["state"], keyof typeof Ionicons.glyphMap> = {
   SKIPPED_NO_DEVICE: "phone-portrait-outline",
   CANCELLED: "close-circle-outline",
 };
+
+function doseTimeIcon(time: string): keyof typeof Feather.glyphMap {
+  const hour = Number.parseInt(time, 10);
+  if (hour >= 0 && hour < 5) return "moon";
+  if (hour >= 5 && hour < 11) return "sunrise";
+  if (hour >= 11 && hour < 17) return "sun";
+  if (hour >= 21 && hour < 24) return "moon";
+  return "clock";
+}
+
+function DoseProgress({
+  taken,
+  total,
+  label,
+  trackColor,
+  fillColor,
+}: {
+  taken: number;
+  total: number;
+  label: string;
+  trackColor: string;
+  fillColor: string;
+}) {
+  const filled = Math.max(0, Math.min(taken, total));
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: total, now: filled }}
+      style={[s.progressTrack, { backgroundColor: trackColor }]}
+    >
+      <View
+        style={[
+          s.progressFill,
+          { width: `${(filled / total) * 100}%`, backgroundColor: fillColor },
+        ]}
+      />
+    </View>
+  );
+}
+
 function Button({
   label,
   onPress,
@@ -128,7 +173,23 @@ export function MedicationOverviewPanel({
   onAnswer,
 }: PanelProps) {
   const { t } = useTranslation("v21");
-  const { colors, isDark } = useThemeColors();
+  const [draftDeletion, setDraftDeletion] = useState<{
+    patientId: number;
+    draftId: string;
+    confirm: () => Promise<void>;
+  } | null>(null);
+  const theme = useThemeColors();
+  const { isDark } = theme;
+  const colors = isDark
+    ? {
+        ...theme.colors,
+        tabInactive: theme.colors.textSecondary,
+        mutedIcon: theme.colors.textSecondary,
+        progressTrack: theme.colors.border,
+        weekSurface: theme.colors.primaryLight,
+        warningText: "#f0c47a",
+      }
+    : { ...theme.colors, ...medicationOverviewLightColors };
   const [choosePatient, setChoosePatient] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const appFontSize = useScaledFontSize(14);
@@ -137,6 +198,8 @@ export function MedicationOverviewPanel({
     Number(med.patientId) === Number(med.self)
       ? t("myself")
       : med.patients.find((p) => Number(p.id) === Number(med.patientId))?.name;
+  const canChoosePatient = med.patients.length > 1;
+  const refreshing = med.loading && !!med.data;
   const caption = { color: colors.textSecondary },
     title = { color: colors.textPrimary },
     tint = { color: colors.primaryText };
@@ -145,6 +208,14 @@ export function MedicationOverviewPanel({
   const totalToday = med.doses.filter(
     (dose) => dose.state !== "CANCELLED"
   ).length;
+  const patientLabel = (
+    <>
+      <Feather name="user" size={21} color={colors.primaryText} accessible={false} />
+      <Text style={[s.title, tint, s.copy]}>
+        {personName || t("forWhom")}
+      </Text>
+    </>
+  );
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
       <View style={s.chrome}>
@@ -155,7 +226,7 @@ export function MedicationOverviewPanel({
             onPress={onBack}
             style={s.iconButton}
           >
-            <Ionicons name="arrow-back" size={23} color={colors.textPrimary} />
+            <Feather name="arrow-left" size={23} color={colors.primaryText} accessible={false} />
           </Pressable>
           <View style={s.copy}>
             <Text
@@ -178,7 +249,7 @@ export function MedicationOverviewPanel({
               (pressed || !med.data || med.busy || med.loading) && s.disabled,
             ]}
           >
-            <Ionicons name="add-outline" size={28} color={colors.primaryText} />
+            <Feather name="plus" size={23} color={colors.primaryText} accessible={false} />
           </Pressable>
         </View>
         <View
@@ -199,16 +270,22 @@ export function MedicationOverviewPanel({
               style={[
                 s.tab,
                 tab === key && {
-                  backgroundColor: colors.surface,
+                  backgroundColor: colors.primaryLight,
                 },
               ]}
             >
+              <MaterialCommunityIcons
+                name={key === "today" ? "calendar-month-outline" : "calendar-blank-outline"}
+                size={23}
+                color={tab === key ? colors.primaryText : colors.mutedIcon}
+                accessible={false}
+              />
               <Text
                 style={[
                   s.tabText,
                   {
                     color:
-                      tab === key ? colors.primaryText : colors.textSecondary,
+                      tab === key ? colors.primaryText : colors.tabInactive,
                   },
                 ]}
               >
@@ -221,39 +298,37 @@ export function MedicationOverviewPanel({
             </Pressable>
           ))}
         </View>
-        {med.patients.length > 1 && (
+        {(canChoosePatient || personName) && (
           <View
             style={[
               s.patientCard,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${t("forWhom")} ${personName || ""}`}
-              accessibilityState={{
-                expanded: choosePatient,
-                disabled: med.busy,
-              }}
-              disabled={med.busy}
-              onPress={() => setChoosePatient((open) => !open)}
-              style={s.patient}
-            >
-              <Ionicons
-                name="person-outline"
-                size={19}
-                color={colors.primaryText}
-              />
-              <Text style={[s.title, tint, s.copy]}>
-                {personName || t("forWhom")}
-              </Text>
-              <Ionicons
-                name={choosePatient ? "chevron-up" : "chevron-down"}
-                size={18}
-                color={colors.textSecondary}
-              />
-            </Pressable>
-            {choosePatient && (
+            {canChoosePatient ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${t("forWhom")} ${personName || ""}`}
+                accessibilityState={{
+                  expanded: choosePatient,
+                  disabled: med.busy,
+                }}
+                disabled={med.busy}
+                onPress={() => setChoosePatient((open) => !open)}
+                style={s.patient}
+              >
+                {patientLabel}
+                <Feather
+                  name={choosePatient ? "chevron-up" : "chevron-down"}
+                  size={18}
+                  color={colors.textSecondary}
+                  accessible={false}
+                />
+              </Pressable>
+            ) : (
+              <View style={s.patient}>{patientLabel}</View>
+            )}
+            {canChoosePatient && choosePatient && (
               <ScrollView
                 style={[s.people, { borderTopColor: colors.border }]}
                 contentContainerStyle={s.peopleContent}
@@ -275,6 +350,7 @@ export function MedicationOverviewPanel({
                       accessibilityLabel={label}
                       disabled={med.busy}
                       onPress={() => {
+                        setDraftDeletion(null);
                         med.selectPatient(person.id);
                         setChoosePatient(false);
                       }}
@@ -310,7 +386,7 @@ export function MedicationOverviewPanel({
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <LabeledRefreshControl
-            refreshing={med.loading}
+            refreshing={refreshing}
             onRefresh={() => void med.refresh()}
             tintColor={colors.primary}
           />
@@ -331,21 +407,16 @@ export function MedicationOverviewPanel({
         )}
         {!med.data ? (
           <View style={s.empty}>
-            {med.loading && (
+            {med.loading ? (
               <LoadingIndicator
                 accessibilityLabel={t("loading")}
                 color={colors.primary}
               />
+            ) : (
+              <Text style={[s.caption, caption, s.center]}>
+                {t(med.failed ? "error" : "featureUnavailable")}
+              </Text>
             )}
-            <Text style={[s.caption, caption, s.center]}>
-              {t(
-                med.loading
-                  ? "loading"
-                  : med.failed
-                  ? "error"
-                  : "featureUnavailable"
-              )}
-            </Text>
           </View>
         ) : (
           <>
@@ -357,16 +428,16 @@ export function MedicationOverviewPanel({
                     draft={draft}
                     onContinue={() => onContinue(draft.id)}
                     disabled={med.busy || med.loading}
-                    onDelete={() =>
-                      Alert.alert(t("deleteDraftTitle"), t("deleteDraftBody"), [
-                        { text: t("cancel"), style: "cancel" },
-                        {
-                          text: t("deleteDraft"),
-                          style: "destructive",
-                          onPress: () => void med.removeDraft(draft.id),
+                    onDelete={() => {
+                      if (!med.data) return;
+                      setDraftDeletion({
+                        patientId: med.data.patientId,
+                        draftId: draft.id,
+                        confirm: async () => {
+                          await med.removeDraft(draft.id);
                         },
-                      ])
-                    }
+                      });
+                    }}
                   />
                 ))}
               </View>
@@ -392,24 +463,41 @@ export function MedicationOverviewPanel({
             {tab === "today" ? (
               <>
                 {med.doses.length > 0 && (
-                  <View style={s.sectionHeader}>
-                    <Text
-                      accessibilityRole="header"
-                      style={[s.sectionTitle, title]}
-                    >
-                      {t("todayDoses")}
-                    </Text>
-                    {totalToday > 0 && (
-                      <Text style={[s.caption, caption]}>
-                        {t("medicationTodayProgress", {
-                          taken: takenToday,
-                          total: totalToday,
-                        })}
+                  <View style={s.todayHeader}>
+                    <View style={s.sectionHeading}>
+                      <MaterialCommunityIcons
+                        name="pill"
+                        size={24}
+                        color={colors.primaryText}
+                        accessible={false}
+                      />
+                      <Text
+                        accessibilityRole="header"
+                        style={[s.sectionTitle, s.copy, title]}
+                      >
+                        {t("todayDoses")}
                       </Text>
+                    </View>
+                    {totalToday > 0 && (
+                      <>
+                        <Text style={[s.caption, caption]}>
+                          {t("medicationTodayProgress", {
+                            taken: takenToday,
+                            total: totalToday,
+                          })}
+                        </Text>
+                        <DoseProgress
+                          taken={takenToday}
+                          total={totalToday}
+                          label={t("todayDoses")}
+                          trackColor={colors.progressTrack}
+                          fillColor={colors.primaryText}
+                        />
+                      </>
                     )}
                   </View>
                 )}
-                {med.todayLoading && !med.doses.length && (
+                {med.todayLoading && !med.doses.length && !refreshing && (
                   <LoadingIndicator
                     accessibilityLabel={t("loading")}
                     color={colors.primary}
@@ -426,122 +514,148 @@ export function MedicationOverviewPanel({
                     )}
                   </Empty>
                 )}
-                <View style={s.list}>
-                  {med.doses.map((dose) => {
-                    const status = medicationDoseStatusKey(
-                      dose,
-                      med.now,
-                      med.data!.remindersEnabled !== false
-                    );
-                    const color = [
-                      "OUT_OF_MEDS",
-                      "UNCONFIRMED",
-                      "medicationOverdue",
-                    ].includes(status)
-                      ? isDark
-                        ? "#f0c47a"
-                        : "#996515"
-                      : ["TAKEN", "CALLING"].includes(dose.state)
-                      ? colors.primaryText
-                      : colors.textSecondary;
-                    const elapsed = med.now - Date.parse(dose.scheduled_at);
-                    // A missed first call returns to SCHEDULED while waiting
-                    // for its retry. Keep the same two-hour answer window as
-                    // the detail API, using the controller's server clock.
-                    const canAnswer =
-                      med.data!.self &&
-                      ["SCHEDULED", "CALLING", "UNCONFIRMED"].includes(
-                        dose.state
-                      ) &&
-                      Number.isFinite(elapsed) &&
-                      elapsed <= 2 * 60 * 60 * 1000 &&
-                      (dose.state !== "SCHEDULED" || elapsed >= 0);
-                    const focus =
-                      dose.state === "CALLING" || status === "medicationDueNow";
-                    return (
-                      <View
-                        key={dose.id}
-                        style={[
-                          s.dose,
-                          { borderColor: colors.border },
-                          focus && [
-                            s.doseFocus,
-                            {
-                              backgroundColor: colors.primaryLight,
-                              borderColor: colors.primaryText,
-                            },
-                          ],
-                        ]}
-                      >
-                        <View style={[s.doseTop, compact && s.doseTopCompact]}>
-                          <Text style={[s.time, title]}>
-                            {dose.time_local.slice(0, 5)}
-                          </Text>
-                          <View style={s.doseStatus}>
-                            <Ionicons
-                              name={doseIcons[dose.state]}
-                              size={19}
-                              color={color}
-                              accessible={false}
-                            />
-                            <Text style={[s.doseStatusText, { color }]}>
-                              {t(status)}
-                            </Text>
+                {med.doses.length > 0 && (
+                  <View style={[s.list, { backgroundColor: colors.surface }]}>
+                    {med.doses.map((dose) => {
+                      const status = medicationDoseStatusKey(
+                        dose,
+                        med.now,
+                        med.data!.remindersEnabled !== false
+                      );
+                      const color = [
+                        "OUT_OF_MEDS",
+                        "UNCONFIRMED",
+                        "medicationOverdue",
+                      ].includes(status)
+                        ? colors.warningText
+                        : ["TAKEN", "CALLING"].includes(dose.state)
+                        ? colors.primaryText
+                        : colors.textSecondary;
+                      const elapsed = med.now - Date.parse(dose.scheduled_at);
+                      // A missed first call returns to SCHEDULED while waiting
+                      // for its retry. Keep the same two-hour answer window as
+                      // the detail API, using the controller's server clock.
+                      const canAnswer =
+                        med.data!.self &&
+                        ["SCHEDULED", "CALLING", "UNCONFIRMED"].includes(
+                          dose.state
+                        ) &&
+                        Number.isFinite(elapsed) &&
+                        elapsed <= 2 * 60 * 60 * 1000 &&
+                        (dose.state !== "SCHEDULED" || elapsed >= 0);
+                      const focus =
+                        dose.state === "CALLING" || status === "medicationDueNow";
+                      return (
+                        <View
+                          key={dose.id}
+                          style={[
+                            s.dose,
+                            focus && [
+                              s.doseFocus,
+                              { backgroundColor: colors.primaryLight },
+                            ],
+                          ]}
+                        >
+                          <View style={s.doseTop}>
+                            <View style={s.doseSymbol}>
+                              <Feather
+                                name={doseTimeIcon(dose.time_local)}
+                                size={24}
+                                color={status === "medicationLater" ? colors.mutedIcon : colors.primaryText}
+                                accessible={false}
+                              />
+                            </View>
+                            <View style={[s.doseDetails, compact && s.doseDetailsCompact]}>
+                              <Text style={[s.doseTime, title]}>
+                                {dose.time_local.slice(0, 5)}
+                              </Text>
+                              <View style={s.doseStatus}>
+                                <Ionicons
+                                  name={doseIcons[dose.state]}
+                                  size={18}
+                                  color={color}
+                                  accessible={false}
+                                />
+                                <Text style={[s.doseStatusText, { color }]}>
+                                  {t(status)}
+                                </Text>
+                              </View>
+                            </View>
                           </View>
-                        </View>
-                        {canAnswer && (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`${t(
-                              "medicationAnswerAction"
-                            )} ${dose.time_local.slice(0, 5)}`}
-                            accessibilityState={{ disabled: med.busy }}
-                            disabled={med.busy}
-                            onPress={() => onAnswer(dose.id)}
-                            style={({ pressed }) => [
-                              s.answerButton,
-                              { backgroundColor: colors.primaryText },
-                              (pressed || med.busy) && s.disabled,
-                            ]}
-                          >
-                            <Text
-                              style={[s.buttonText, { color: colors.surface }]}
+                          {canAnswer && (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`${t(
+                                "medicationAnswerAction"
+                              )} ${dose.time_local.slice(0, 5)}`}
+                              accessibilityState={{ disabled: med.busy }}
+                              disabled={med.busy}
+                              onPress={() => onAnswer(dose.id)}
+                              style={({ pressed }) => [
+                                s.answerButton,
+                                { backgroundColor: colors.primaryText },
+                                (pressed || med.busy) && s.disabled,
+                              ]}
                             >
-                              {t("medicationAnswerAction")}
-                            </Text>
-                            <Ionicons
-                              name="arrow-forward"
-                              size={19}
-                              color={colors.surface}
-                              accessible={false}
-                            />
-                          </Pressable>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
+                              <Text
+                                style={[s.buttonText, { color: colors.surface }]}
+                              >
+                                {t("medicationAnswerAction")}
+                              </Text>
+                              <Ionicons
+                                name="arrow-forward"
+                                size={19}
+                                color={colors.surface}
+                                accessible={false}
+                              />
+                            </Pressable>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
                 {!med.data.schedules.length && !drafts.length && (
                   <Button label={t("addSchedule")} onPress={onAdd} />
                 )}
                 {med.weekly && med.weekly.total > 0 && (
-                  <View style={[s.week, { borderColor: colors.border }]}>
-                    <Text style={[s.sectionTitle, title]}>
-                      {t("weekTitle")}
-                    </Text>
-                    <Text style={[s.title, title]}>
-                      {t("weekAdherence", med.weekly)}
-                    </Text>
-                    {med.weekly.skipped > 0 && (
-                      <Text style={[s.title, title]}>
-                        {t("weekSkipped", { count: med.weekly.skipped })}
+                  <View style={s.week}>
+                    <View style={s.sectionHeading}>
+                      <MaterialCommunityIcons
+                        name="calendar-blank-outline"
+                        size={24}
+                        color={colors.primaryText}
+                        accessible={false}
+                      />
+                      <Text
+                        accessibilityRole="header"
+                        style={[s.sectionTitle, s.copy, title]}
+                      >
+                        {t("weekTitle")}
                       </Text>
-                    )}
-                    <View style={s.status}>
-                      <HealthCoinIcon size={22} />
-                      <Text style={[s.title, tint]}>
-                        {t("weekCoins", { count: med.weekly.coins })}
+                    </View>
+                    <View style={[s.weekCard, { backgroundColor: colors.weekSurface }]}>
+                      <Text style={[s.weekText, title]}>
+                        {t("weekAdherence", med.weekly)}
                       </Text>
+                      <DoseProgress
+                        taken={med.weekly.taken}
+                        total={med.weekly.total}
+                        label={t("weekTitle")}
+                        trackColor={colors.progressTrack}
+                        fillColor={colors.primaryText}
+                      />
+                      {med.weekly.skipped > 0 && (
+                        <Text style={[s.weekText, title]}>
+                          {t("weekSkipped", { count: med.weekly.skipped })}
+                        </Text>
+                      )}
+                      <View style={[s.status, s.weekReward]}>
+                        <HealthCoinIcon size={22} />
+                        <Text style={[s.weekCoins, s.copy, tint]}>
+                          {t("weekCoins", { count: med.weekly.coins })}
+                        </Text>
+                      </View>
                     </View>
                   </View>
                 )}
@@ -744,6 +858,19 @@ export function MedicationOverviewPanel({
         )}
       </ScrollView>
       <MedicationScheduleSheet med={med} />
+      <AppAlertModal
+        visible={!!draftDeletion && med.data?.patientId === draftDeletion.patientId &&
+          drafts.some((draft) => draft.id === draftDeletion.draftId)}
+        title={t("deleteDraftTitle")}
+        message={t("deleteDraftBody")}
+        buttons={[
+          { text: t("cancel"), style: "cancel" },
+          { text: t("deleteDraft"), style: "destructive", onPress: draftDeletion?.confirm },
+        ]}
+        onDismiss={() => setDraftDeletion(null)}
+        queued
+        scrollable
+      />
     </View>
   );
 }
@@ -1040,7 +1167,7 @@ export default function MedicationOverviewScreen() {
 function MedicationOverviewRoute({ initialPatient }: { initialPatient?: number }) {
   const med = useMedicationOverview(initialPatient);
   const router = useGuardedRouter();
-  const { colors } = useThemeColors();
+  const { colors, isDark } = useThemeColors();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>(initialPatient !== undefined ? "schedules" : "today");
   return (
@@ -1052,7 +1179,7 @@ function MedicationOverviewRoute({ initialPatient }: { initialPatient?: number }
           paddingBottom: insets.bottom,
           paddingLeft: insets.left,
           paddingRight: insets.right,
-          backgroundColor: colors.background,
+          backgroundColor: isDark ? colors.background : medicationOverviewLightColors.background,
         },
       ]}
     >
