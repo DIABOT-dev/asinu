@@ -63,7 +63,7 @@ import {
   type CallAudioState,
 } from "../../src/features/checkin-call/checkin-call.audio";
 import { DEFAULT_NARRATOR, readNarratorPreference, type NarratorId } from "../../src/features/checkin-call/narrator-preference";
-import { canAcceptIvrSnapshot, ivrAutomaticNarration, submittedIvrAnswers } from "../../src/features/doctor-ivr/ivr-state";
+import { canAcceptIvrSnapshot, ivrAutomaticNarration, ivrReplyContent, submittedIvrAnswers } from "../../src/features/doctor-ivr/ivr-state";
 import { Audio } from "../../src/lib/audio";
 import { runNativePermission } from "../../src/lib/native-permissions";
 import { readAiDataConsent } from "../../src/lib/aiDataConsent";
@@ -292,7 +292,7 @@ function AuthenticatedDoctorInterview() {
             return loadIvrAnswerAudio(ivrPromptAudio[promptLanguage].closing);
           }
         } else if (kind === "reply") {
-          value = await ivrApi.replyAudio(id, narrator);
+          value = await ivrApi.replyAudio(id, narrator, question === "explanation" ? question : undefined);
         } else if (kind === "selected") {
           try {
             value = await ivrApi.answerAudio(id, question, option, narrator);
@@ -948,8 +948,9 @@ function AuthenticatedDoctorInterview() {
     });
   }, []);
 
-  const listenResult = useCallback(async (automatic = false) => {
-    const reply = state.current?.doctor_reply;
+  const listenResult = useCallback(async () => {
+    const { summary, explanation } = ivrReplyContent(state.current);
+    const reply = explanation || summary;
     if (!reply || !focused.current || checkingReplyConsent.current) return;
     const epoch = screenEpoch.current;
     const intent = ++playbackIntent.current;
@@ -959,10 +960,14 @@ function AuthenticatedDoctorInterview() {
       const consented = await readAiDataConsent();
       if (!focused.current || screenEpoch.current !== epoch || playbackIntent.current !== intent) return;
       if (!consented) {
-        if (!automatic) setAiConsent("reply");
+        setAiConsent("reply");
         return;
       }
-      await audio.current?.play({ key: "reply", text: reply, language: "vi" });
+      await audio.current?.play({
+        key: explanation ? "reply:explanation" : "reply",
+        text: reply,
+        language: "vi",
+      });
     } catch {
       if (focused.current && screenEpoch.current === epoch && playbackIntent.current === intent)
         setError(t("ivr.replyAudioUnavailable"));
@@ -983,8 +988,7 @@ function AuthenticatedDoctorInterview() {
     if (narrationKind === "question" && !replay()) return;
     lastAutoNarration.current = narrationKey;
     if (narrationKind === "closing") listenClosing();
-    if (narrationKind === "reply") void listenResult(true);
-  }, [narrationKey, narrationKind, replay, listenClosing, listenResult]);
+  }, [narrationKey, narrationKind, replay, listenClosing]);
   const status = session?.status;
   useEffect(() => {
     if (status && !["in_progress", "completed", "reported", "replied", "closed"].includes(status)) stopPlayback();
@@ -1161,6 +1165,9 @@ export function DoctorInterviewView({
     insets = useSafeAreaInsets(),
     { colors, isDark } = useThemeColors();
   const [videoSessionId, setVideoSessionId] = useState<string | null>(null);
+  const [expandedReplyId, setExpandedReplyId] = useState<string | null>(null);
+  const { summary: replySummary, explanation: replyExplanation } = ivrReplyContent(session);
+  const replyExpanded = session?.id === expandedReplyId;
   const hasReply = !!session && hasDoctorIvrReply(session);
   useLayoutEffect(() => {
     if (hasReply) contentScroll?.current?.scrollTo({ y: 0, animated: false });
@@ -1625,6 +1632,41 @@ export function DoctorInterviewView({
                 {session.safety_notice}
               </Text>
             )}
+            {!!replySummary && (
+              <Text testID="doctor-ivr-reply-summary" style={[styles.body, textColor]}>
+                {replySummary}
+              </Text>
+            )}
+            {!!replyExplanation && (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: replyExpanded }}
+                  onPress={() => {
+                    if (replyExpanded) stopResultAudio();
+                    setExpandedReplyId(replyExpanded ? null : session.id);
+                  }}
+                  style={styles.resultDetailsToggle}
+                >
+                  <Text style={[styles.resultDetailsLabel, { color: colors.primaryText }]}>
+                    {t(replyExpanded ? "ivr.hideReplyExplanation" : "ivr.showReplyExplanation")}
+                  </Text>
+                  <Ionicons
+                    name={replyExpanded ? "chevron-up" : "chevron-down"}
+                    color={colors.primaryText}
+                    size={18}
+                  />
+                </Pressable>
+                {replyExpanded && (
+                  <View style={styles.resultActions}>
+                    <Text testID="doctor-ivr-reply-explanation" style={[styles.body, textColor]}>
+                      {replyExplanation}
+                    </Text>
+                    {button(t("ivr.listenReplyExplanation"), () => void listenResult(), true, resultAudioPlaying)}
+                  </View>
+                )}
+              </>
+            )}
             <View style={styles.resultActions}>
               {session.doctor_reply_video && button(
                 t("ivr.watchReplyVideo"),
@@ -1637,7 +1679,8 @@ export function DoctorInterviewView({
                 false,
                 true,
               )}
-              {session.doctor_reply && button(t("ivr.listenResult"), () => void listenResult(), true, resultAudioPlaying)}
+              {replySummary && !replyExplanation &&
+                button(t("ivr.listenResult"), () => void listenResult(), true, resultAudioPlaying)}
               {awaitingReview && listenClosing && (!awaitingRecording || session.safety_notice) &&
                 button(t("ivr.listenClosing"), listenClosing, true, resultAudioPlaying)}
               {resultAudioPlaying && button(t("ivr.stopAudio"), stopResultAudio, true)}
@@ -1684,20 +1727,9 @@ export function DoctorInterviewView({
                 />
               </View>
             )}
-            {(session.doctor_reply || (!session.doctor_reply_video && !awaitingRecording)) && (
-              <Text
-                style={[
-                  styles.body,
-                  !session.doctor_reply && styles.centerText,
-                  textColor,
-                ]}
-              >
-                {session.doctor_reply ||
-                  t(
-                    awaitingReview
-                      ? "ivr.waitDoctor"
-                      : "ivr.contactDoctor"
-                  )}
+            {!replySummary && !session.doctor_reply_video && !awaitingRecording && (
+              <Text style={[styles.body, styles.centerText, textColor]}>
+                {t(awaitingReview ? "ivr.waitDoctor" : "ivr.contactDoctor")}
               </Text>
             )}
             {reviewedAnswers.length > 0 && (
@@ -1811,6 +1843,14 @@ const styles = StyleSheet.create({
   invitationLogo: { width: 68, height: 68, borderRadius: radius.lg },
   resultArt: { width: 210, height: 110, alignSelf: "center" },
   resultActions: { gap: spacing.sm },
+  resultDetailsToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: spacing.xs,
+    minHeight: 44,
+  },
+  resultDetailsLabel: { fontSize: 15, fontWeight: "600" },
   resultVideoButton: { minHeight: 66, flexDirection: "row", gap: spacing.sm },
   resultVideoLabel: { fontSize: 18, fontWeight: "700", flexShrink: 1 },
   centerText: { textAlign: "center" },

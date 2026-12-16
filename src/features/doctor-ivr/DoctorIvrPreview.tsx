@@ -404,8 +404,7 @@ function PreviewSession({
     lastAutoNarration.current = narrationKey;
     if (narrationKind === "question") replay();
     if (narrationKind === "closing") listenClosing();
-    if (narrationKind === "reply") void listenResult();
-  }, [listenClosing, listenResult, narrationKey, narrationKind, replay]);
+  }, [listenClosing, narrationKey, narrationKind, replay]);
   const advance = (
     current: DoctorInterviewViewState,
     answerType: string

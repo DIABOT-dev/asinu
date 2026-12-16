@@ -179,6 +179,8 @@ await api.closingAudio("session-a");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/closing-audio");
 await api.replyAudio("session-a", "anh-khoi");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/reply-audio");
+await api.replyAudio("session-a", "anh-khoi", "explanation");
+assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/reply-audio?part=explanation");
 assert.equal(calls.at(-1).options.headers.Authorization, "Bearer token-a");
 assert.equal(calls.at(-1).options.headers["X-Asinu-Narrator"], "anh-khoi");
 assert.equal(calls.at(-1).options.timeoutMs, 150000);
@@ -201,7 +203,7 @@ console.log(
   "PASS the API preserves authorization and rejects responses after the active account changes"
 );
 
-const { canAcceptIvrSnapshot, canReviewIvrAnswers, ivrAutomaticNarration, ivrInvitationUnavailable, submittedIvrAnswers } = evaluate(
+const { canAcceptIvrSnapshot, canReviewIvrAnswers, ivrAutomaticNarration, ivrInvitationUnavailable, ivrReplyContent, submittedIvrAnswers } = evaluate(
   "src/features/doctor-ivr/ivr-state.ts",
   {}
 );
@@ -230,12 +232,18 @@ assert.equal(canReviewIvrAnswers("cancelled"), false);
   assert.equal(closing.kind, "closing");
   assert.equal(ivrAutomaticNarration({ ...complete, status: "reported" }, ready).key, closing.key);
   assert.equal(ivrAutomaticNarration(complete, { ...ready, pendingRecording: true }), null);
-  const reply = { ...complete, status: "replied", doctor_reply: "Đây là kết quả." };
-  assert.equal(ivrAutomaticNarration(reply, ready).kind, "reply");
-  assert.equal(ivrAutomaticNarration({ ...reply, status: "closed" }, ready).key,
-    ivrAutomaticNarration(reply, ready).key);
+  const summary = "Việc cần làm trước.";
+  const explanation = "Giải thích đã được bác sĩ duyệt.";
+  const text = `${summary}\n\n${explanation}`;
+  const reply = { ...complete, status: "replied", doctor_reply: text };
+  assert.deepEqual(ivrReplyContent(reply), { summary: text, explanation: undefined });
+  const structured = { ...reply, doctor_reply_sections: { summary, explanation } };
+  assert.deepEqual(ivrReplyContent(structured), { summary, explanation });
+  assert.equal(ivrAutomaticNarration(reply, ready), null);
+  assert.equal(ivrAutomaticNarration(structured, ready), null);
+  assert.equal(ivrAutomaticNarration({ ...structured, status: "closed" }, ready), null);
   assert.equal(ivrAutomaticNarration({ ...reply, doctor_reply: null, doctor_reply_video: {} }, ready), null);
-  console.log("PASS questions resume after recording and the closing and reply are distinct automatic audio tracks");
+  console.log("PASS questions and closing can play automatically, while conclusions only play on request");
 }
 const storedAnswers = submittedIvrAnswers({
   content: { questions: [

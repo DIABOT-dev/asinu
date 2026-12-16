@@ -36,13 +36,17 @@ export function ivrAutomaticNarration(
       key: JSON.stringify([session.id, session.current_question_id, session.revision, visit, speechRate]),
     };
   }
-  if (["replied", "closed"].includes(session.status) && session.doctor_reply?.trim()) {
-    return { kind: "reply" as const, key: `${session.id}:reply` };
-  }
   if (["completed", "reported"].includes(session.status) && (!pendingRecording || session.safety_notice)) {
     return { kind: "closing" as const, key: `${session.id}:closing:${Boolean(session.safety_notice)}` };
   }
   return null;
+}
+
+export function ivrReplyContent(session: IvrSession | null) {
+  return {
+    summary: session?.doctor_reply_sections?.summary?.trim() || session?.doctor_reply?.trim(),
+    explanation: session?.doctor_reply_sections?.explanation?.trim(),
+  };
 }
 
 export function submittedIvrAnswers(session: IvrSession) {

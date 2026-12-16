@@ -35,6 +35,7 @@ export type IvrSession = {
   response_timeout_seconds?: number;
   channel?: "app" | "call" | "both";
   doctor_reply: string | null;
+  doctor_reply_sections?: { summary: string; explanation: string };
   doctor_reply_video?: { url: string | null };
   follow_up_chat_open?: boolean;
   follow_up_until?: string | null;
@@ -112,9 +113,10 @@ export const ivrApi = {
     request<{ base64: string; mimeType: string }>(
       `sessions/${encodeURIComponent(id)}/closing-audio`, undefined, 30000, narrator
     ),
-  replyAudio: (id: string, narrator?: NarratorId) =>
+  replyAudio: (id: string, narrator?: NarratorId, part?: "explanation") =>
     request<{ base64: string; mimeType: string }>(
-      `sessions/${encodeURIComponent(id)}/reply-audio`, undefined, 150000, narrator
+      `sessions/${encodeURIComponent(id)}/reply-audio${part === "explanation" ? "?part=explanation" : ""}`,
+      undefined, 150000, narrator
     ),
   voice: async (id: string, fields: Record<string, string>, uri: string) => {
     const form = new FormData();
