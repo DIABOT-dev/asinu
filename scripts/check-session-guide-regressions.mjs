@@ -88,6 +88,8 @@ await test('home unread counts share requests and keep prior inbox rows', async 
   assert.equal(reads, 1);
   assert.deepEqual(store.getState().notifications.map(item => item.id), ['existing']);
   assert.equal(store.getState().unreadCount, 12);
+  store.getState().addNotification({ title: 'Push', body: 'Push' });
+  assert.equal(store.getState().unreadCount, 13);
   api.fetchUnreadCount = async () => { reads++; return 2; };
   await store.getState().refreshUnreadCount({ force: true });
   assert.equal(reads, 2);
