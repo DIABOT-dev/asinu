@@ -451,6 +451,7 @@
   "doctorConsultationEmergencyNotice": "Tư vấn từ xa không thay thế cấp cứu. Nếu đau ngực dữ dội, khó thở, ngất, co giật hoặc có dấu hiệu nguy hiểm, hãy gọi 115 hoặc đến cơ sở y tế gần nhất.",
   "doctorConsultationEmergencyConfirm": "Tôi xác nhận các câu trả lời phản ánh đúng tình trạng hiện tại.",
   "doctorConsultationRateDoctor": "Đánh giá chuyên gia",
+  "doctorConsultationRatingStars": "{{score}} trên 5 sao",
   "doctorConsultationRatingPlaceholder": "Nhận xét của bạn (không bắt buộc)",
   "doctorConsultationSubmitRating": "Gửi đánh giá",
   "doctorConsultationRatingSuccess": "Cảm ơn bạn đã đánh giá chuyên gia.",

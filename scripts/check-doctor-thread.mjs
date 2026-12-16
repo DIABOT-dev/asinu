@@ -243,6 +243,8 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       "../../src/components/ScaledTextInput": { ScaledTextInput: "Input" },
       "../../src/components/TypingIndicator": { TypingDots: "TypingDots" },
       "../../src/components/AppAlertModal": { AppAlertModal: "Alert" },
+      "../../src/components/GlobalToastHost": { ModalToastHost: "ModalToast" },
+      "../../src/components/QueuedModal": { QueuedModal: "RatingModal" },
       "../../src/components/AppActionSheetModal": {
         AppActionSheetModal: "Actions",
       },
@@ -1044,26 +1046,41 @@ await test("completed follow-up stays messageable only within the server-approve
   }
 });
 
-await test("a saved rating stays visible and repeated taps submit only once", async () => {
+await test("stars open a keyboard-aware rating dialog and a saved rating stays visible", async () => {
   const h = harness("vi", { status: "completed", rateable: true });
   try {
     const starButtons = (tree) => nodes(tree).filter((node) =>
       node.type === "Button" && ["star", "star-outline"].includes(node.props.children?.props?.name)
     );
-    starButtons(await h.settle())[4].props.onPress();
-    const ready = h.render();
-    const submit = nodes(ready).find((node) =>
-      node.type === "Button" && node.props.children?.props?.children === h.t("doctorConsultationSubmitRating")
+    const thread = await h.settle();
+    const field = (tree) => nodes(tree).find((node) =>
+      node.type === "Input" && node.props.placeholder === h.t("doctorConsultationRatingPlaceholder")
     );
+    assert.equal(field(thread), undefined);
+    starButtons(thread)[4].props.onPress();
+    const modal = () => nodes(h.render()).find((node) => node.type === "RatingModal");
+    const dialog = modal();
+    assert.equal(nodes(dialog).find((node) => node.type === "Keyboard").props.behavior, "padding");
+    assert.equal(nodes(dialog).find((node) => node.type === "Scroll").props.keyboardShouldPersistTaps, "handled");
+    assert.equal(field(dialog).props.multiline, true);
+    assert.equal(starButtons(dialog)[4].props.accessibilityState.selected, true);
+    starButtons(dialog)[3].props.onPress();
+    field(modal()).props.onChangeText("  Tư vấn rõ ràng  ");
+    const submit = nodes(modal()).find((node) => node.props?.accessibilityLabel === h.t("doctorConsultationSubmitRating"));
     submit.props.onPress();
     submit.props.onPress();
-    assert.equal(h.calls.filter(({ url }) => url.endsWith("/rating")).length, 1);
+    const ratings = h.calls.filter(({ url }) => url.endsWith("/rating"));
+    assert.equal(ratings.length, 1);
+    assert.equal(ratings[0].input.body.score, 4);
+    assert.equal(ratings[0].input.body.comment, "Tư vấn rõ ràng");
     assert.ok(h.texts(await h.settle()).includes(h.t("doctorConsultationRatingSuccess")));
+    assert.equal(modal(), undefined);
 
     const reopened = harness("vi", { status: "completed", rateable: false, rating_score: 4 });
     try {
       const tree = await reopened.settle();
-      assert.equal(starButtons(tree).filter((node) => node.props.children.props.name === "star").length, 4);
+      assert.equal(nodes(tree).filter((node) => node.type === "Icon" && node.props.name === "star").length, 4);
+      assert.equal(starButtons(tree).length, 0);
       assert.ok(!reopened.texts(tree).includes(reopened.t("doctorConsultationSubmitRating")));
     } finally {
       reopened.cleanup();

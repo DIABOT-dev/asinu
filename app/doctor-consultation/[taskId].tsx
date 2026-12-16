@@ -42,6 +42,8 @@ import { ScaledText as Text } from "../../src/components/ScaledText";
 import { ScaledTextInput as TextInput } from "../../src/components/ScaledTextInput";
 import { TypingDots } from "../../src/components/TypingIndicator";
 import { AppAlertModal } from "../../src/components/AppAlertModal";
+import { ModalToastHost } from "../../src/components/GlobalToastHost";
+import { QueuedModal } from "../../src/components/QueuedModal";
 import {
   AppActionSheetModal,
   type AppActionSheetAction,
@@ -61,6 +63,7 @@ const asinuConsultationLocked = require("../../assets/images/doctor-consultation
 
 const messageReactions = ["👍", "❤️", "😊", "😂", "😆", "😍", "😮", "😕", "😢", "😡", "🙏", "👏"] as const;
 const statusRecheckMs = 5 * 60_000;
+const ratingScores = [1, 2, 3, 4, 5];
 const pendingStatusRecheckMs = 60_000;
 const consultationSupportIntervalMs = 60_000;
 const chatProgressKeys: Readonly<Record<string, string>> = {
@@ -407,6 +410,7 @@ function DoctorConsultationThread({
   const recordingStartedAtRef = useRef(0);
   const [rating, setRating] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
+  const [ratingModalVisible, setRatingModalVisible] = useState(false);
   const [ratingSubmitting, setRatingSubmitting] = useState(false);
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
   const [rateable, setRateable] = useState(false);
@@ -812,6 +816,13 @@ function DoctorConsultationThread({
       setVoicePlayback(null);
       photoAttempt.current++;
       setPhoto(null);
+      ratingRequest.current = null;
+      setRatingModalVisible(false);
+      setRating(0);
+      setRatingComment("");
+      setRatingSubmitting(false);
+      setRatingSubmitted(false);
+      setRateable(false);
       callRequestRef.current = null;
       setCallingMode(null);
       setCancellingCall(false);
@@ -865,6 +876,7 @@ function DoctorConsultationThread({
   useEffect(() => {
     setRating(0);
     setRatingComment("");
+    setRatingModalVisible(false);
     setRatingSubmitted(false);
     setRatingSubmitting(false);
     setRateable(false);
@@ -1308,6 +1320,7 @@ function DoctorConsultationThread({
     if (!taskId || !rateable || rating < 1 || ratingSubmitted || ratingRequest.current) return;
     const requestId = createClientMessageId();
     const token = tokenStore.getToken();
+    if (!token) return;
     const current = () => ratingRequest.current === requestId && tokenStore.getToken() === token;
     ratingRequest.current = requestId;
     setRatingSubmitting(true);
@@ -1328,15 +1341,46 @@ function DoctorConsultationThread({
       setRating(response.data?.score ?? rating);
       setRatingSubmitted(true);
       setRateable(false);
+      setRatingModalVisible(false);
+      setRatingComment("");
       showToast(t("doctorConsultationRatingSuccess"), "success");
-    } catch {
-      if (current()) showToast(t("doctorConsultationRatingNotReady"), "error");
+    } catch (error) {
+      if (current()) showToast(getApiErrorMessage(error, t, "common:saveError"), "error");
     } finally {
       if (ratingRequest.current === requestId) {
         ratingRequest.current = null;
         setRatingSubmitting(false);
       }
     }
+  };
+
+  const renderRatingStars = (selected: number, onSelect?: (score: number) => void) => (
+    <View
+      style={styles.stars}
+      accessible={!onSelect}
+      accessibilityLabel={onSelect ? undefined : t("doctorConsultationRatingStars", { score: selected })}
+    >
+      {ratingScores.map((score) => {
+        const icon = <Ionicons accessible={false} name={score <= selected ? "star" : "star-outline"} size={28} color={colors.premiumDark} />;
+        return onSelect ? (
+          <Pressable
+            key={score}
+            style={styles.ratingStar}
+            accessibilityRole="button"
+            accessibilityLabel={t("doctorConsultationRatingStars", { score })}
+            accessibilityState={{ selected: score === selected, disabled: ratingSubmitting }}
+            disabled={ratingSubmitting}
+            onPress={() => onSelect(score)}
+          >
+            {icon}
+          </Pressable>
+        ) : <View key={score} style={styles.ratingStar}>{icon}</View>;
+      })}
+    </View>
+  );
+
+  const closeRating = () => {
+    if (!ratingRequest.current) { setRatingModalVisible(false); }
   };
 
   const visibleMessages = messages.filter((message) => !message.is_deleted_for_me);
@@ -2612,7 +2656,6 @@ function DoctorConsultationThread({
               </View>
             ) : null}
 
-            {/* Rating Section if available */}
             {(rateable || ratingSubmitted) && (
               <View style={styles.ratingCard}>
                 <Text
@@ -2620,63 +2663,15 @@ function DoctorConsultationThread({
                 >
                   {t("doctorConsultationRateDoctor")}
                 </Text>
-                <View style={styles.stars}>
-                  {[1, 2, 3, 4, 5].map((score) => (
-                    <Pressable
-                      key={score}
-                      disabled={ratingSubmitted || ratingSubmitting}
-                      onPress={() => setRating(score)}
-                      hitSlop={6}
-                    >
-                      <Ionicons
-                        name={score <= rating ? "star" : "star-outline"}
-                        size={30}
-                        color="#f59e0b"
-                      />
-                    </Pressable>
-                  ))}
-                </View>
-                {ratingSubmitted ? (
+                {renderRatingStars(ratingSubmitted ? rating : 0, ratingSubmitted ? undefined : (score) => {
+                  composerInputRef.current?.blur();
+                  setRating(score);
+                  setRatingModalVisible(true);
+                })}
+                {ratingSubmitted && (
                   <Text style={{ color: colors.textSecondary }}>
                     {t("doctorConsultationRatingSuccess")}
                   </Text>
-                ) : (
-                  <>
-                    <TextInput
-                      maxLength={1000}
-                      onChangeText={setRatingComment}
-                      placeholder={t("doctorConsultationRatingPlaceholder")}
-                      placeholderTextColor={colors.textSecondary}
-                      style={[
-                        styles.ratingInput,
-                        {
-                          color: colors.textPrimary,
-                          backgroundColor: colors.background,
-                          borderColor: colors.border,
-                        },
-                      ]}
-                      value={ratingComment}
-                    />
-                    <Pressable
-                      disabled={rating < 1 || ratingSubmitting}
-                      onPress={() => void submitRating()}
-                      style={[
-                        styles.ratingButton,
-                        {
-                          backgroundColor: "#00A88F",
-                          opacity: rating < 1 || ratingSubmitting ? 0.55 : 1,
-                        },
-                      ]}
-                    >
-                      {ratingSubmitting ? (
-                        <ActivityIndicator color="#fff" />
-                      ) : (
-                        <Text style={styles.ratingButtonText}>
-                          {t("doctorConsultationSubmitRating")}
-                        </Text>
-                      )}
-                    </Pressable>
-                  </>
                 )}
               </View>
             )}
@@ -2864,6 +2859,63 @@ function DoctorConsultationThread({
           </View>
         )}
       </KeyboardAvoidingView>
+      {focused && ratingModalVisible && rateable && !ratingSubmitted && (
+        <QueuedModal visible transparent animationType="fade" onRequestClose={closeRating}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={[styles.ratingOverlay, { paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.sm }]}
+          >
+            <Pressable
+              accessible={false}
+              style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
+              onPress={closeRating}
+            />
+            <View accessibilityViewIsModal style={[styles.ratingDialog, { backgroundColor: colors.surface }]}>
+              <ScrollView style={styles.ratingScroll} contentContainerStyle={styles.ratingDialogContent}
+                keyboardShouldPersistTaps="handled" bounces={false}>
+                <View style={styles.ratingDialogHeader}>
+                  <Text accessibilityRole="header" style={[styles.ratingTitle, styles.ratingDialogTitle, { color: colors.textPrimary }]}>
+                    {t("doctorConsultationRateDoctor")}
+                  </Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t("common:close")}
+                    disabled={ratingSubmitting} style={styles.ratingStar} onPress={closeRating}>
+                    <Ionicons accessible={false} name="close" size={23} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+                {renderRatingStars(rating, setRating)}
+                <TextInput
+                  accessibilityLabel={t("doctorConsultationRatingPlaceholder")}
+                  editable={!ratingSubmitting}
+                  multiline
+                  maxLength={1000}
+                  onChangeText={setRatingComment}
+                  placeholder={t("doctorConsultationRatingPlaceholder")}
+                  placeholderTextColor={colors.textSecondary}
+                  style={[styles.ratingInput, {
+                    color: colors.textPrimary,
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  }]}
+                  value={ratingComment}
+                />
+                <Pressable accessibilityRole="button" accessibilityLabel={t("doctorConsultationSubmitRating")}
+                  accessibilityState={{ busy: ratingSubmitting, disabled: rating < 1 || ratingSubmitting }}
+                  disabled={rating < 1 || ratingSubmitting}
+                  onPress={() => void submitRating()}
+                  style={[styles.ratingButton, {
+                    backgroundColor: colors.primaryText,
+                    opacity: rating < 1 || ratingSubmitting ? 0.55 : 1,
+                  }]}>
+                  {ratingSubmitting ? <ActivityIndicator color={colors.surface} /> : (
+                    <Text style={[styles.ratingButtonText, { color: colors.surface }]}>{t("doctorConsultationSubmitRating")}</Text>
+                  )}
+                </Pressable>
+              </ScrollView>
+              <ModalToastHost />
+            </View>
+          </KeyboardAvoidingView>
+        </QueuedModal>
+      )}
       {photo && (
         <ConsultationPhotoViewer key={photo.attempt} uri={photo.uri} label={photo.attachment.name}
           mimeType={photo.attachment.mime_type}
@@ -3519,13 +3571,23 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   ratingTitle: { fontSize: 16, fontWeight: "800" },
-  stars: { flexDirection: "row", gap: spacing.sm },
+  stars: { flexDirection: "row", gap: spacing.xs },
+  ratingStar: { width: 44, minHeight: 44, flexShrink: 1, alignItems: "center", justifyContent: "center" },
+  ratingOverlay: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: spacing.md },
+  ratingDialog: { width: "100%", maxWidth: 440, maxHeight: "100%", flexShrink: 1, borderRadius: radius.xl },
+  ratingScroll: { flexGrow: 0, flexShrink: 1 },
+  ratingDialogContent: { padding: spacing.md, gap: spacing.sm },
+  ratingDialogHeader: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  ratingDialogTitle: { flex: 1 },
   ratingInput: {
     borderRadius: radius.md,
     borderWidth: 1,
     fontSize: 14,
-    minHeight: 46,
+    minHeight: 96,
+    maxHeight: 160,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    textAlignVertical: "top",
   },
   ratingButton: {
     alignItems: "center",
@@ -3533,5 +3595,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     minHeight: 46,
   },
-  ratingButtonText: { color: "#fff", fontSize: 15, fontWeight: "800" },
+  ratingButtonText: { fontSize: 15, fontWeight: "800" },
 });

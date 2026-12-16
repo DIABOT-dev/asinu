@@ -451,6 +451,7 @@
   "doctorConsultationEmergencyNotice": "Remote consultation is not emergency care. For severe chest pain, breathing difficulty, fainting, seizures, or other danger signs, call emergency services or go to the nearest emergency facility.",
   "doctorConsultationEmergencyConfirm": "I confirm that my answers reflect my current condition.",
   "doctorConsultationRateDoctor": "Rate your specialist",
+  "doctorConsultationRatingStars": "{{score}} out of 5 stars",
   "doctorConsultationRatingPlaceholder": "Optional comment",
   "doctorConsultationSubmitRating": "Submit rating",
   "doctorConsultationRatingSuccess": "Thank you for rating your specialist.",
