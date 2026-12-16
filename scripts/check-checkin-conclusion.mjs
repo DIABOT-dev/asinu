@@ -123,6 +123,7 @@ test('the shared circular back button defaults to a white arrow and permits an e
     'src/components/ScreenHeaderButton.tsx',
     {
       '@expo/vector-icons': { Ionicons: 'Icon' },
+      '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
       'react-native': {
         ActivityIndicator: 'Spinner',
         Image: 'Image',

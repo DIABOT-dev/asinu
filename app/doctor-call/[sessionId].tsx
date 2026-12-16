@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Pressable, View } from "react-native";
 import { Redirect, Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -91,7 +92,7 @@ function DoctorCallHandoff() {
           else router.replace("/(tabs)/home");
         }}
       />
-      {!failed && <ActivityIndicator color={colors.primary} size="large" />}
+      {!failed && <LoadingIndicator color={colors.primary} size="large" />}
       <Text
         style={{
           fontSize: 24,

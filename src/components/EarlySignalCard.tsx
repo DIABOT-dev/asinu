@@ -1,8 +1,8 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -251,7 +251,7 @@ export function EarlySignalCard({ refreshKey = 0, healthScore = null, compact = 
             )}
           </View>
           {loading || evaluating ? (
-            <ActivityIndicator color={colors.primary} />
+            <LoadingIndicator color={colors.primary} />
           ) : !plain ? (
             <Ionicons
               name="chevron-forward"
@@ -299,7 +299,7 @@ export function EarlySignalCard({ refreshKey = 0, healthScore = null, compact = 
             </View>
           </View>
 
-          {modalOnly && loading && <ActivityIndicator color={colors.primary} />}
+          {modalOnly && loading && <LoadingIndicator color={colors.primary} />}
           {modalOnly && loadFailed && <Pressable onPress={load} accessibilityRole="button">
             <Text style={styles.body}>{t('earlyErrorBody')} {t('earlyRetry')}</Text>
           </Pressable>}
@@ -337,7 +337,7 @@ export function EarlySignalCard({ refreshKey = 0, healthScore = null, compact = 
             </>
           )}
           {modalOnly && !assessment && !loading && <Pressable accessibilityRole="button" onPress={evaluate} disabled={evaluating} style={styles.evaluateButton}>
-            {evaluating ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.evaluateText}>{t('earlyEvaluate')}</Text>}
+            {evaluating ? <LoadingIndicator color={colors.primary} /> : <Text style={styles.evaluateText}>{t('earlyEvaluate')}</Text>}
           </Pressable>}
           {!!assessment?.disclaimer && (
             <Text style={styles.disclaimer}>{assessment.disclaimer}</Text>

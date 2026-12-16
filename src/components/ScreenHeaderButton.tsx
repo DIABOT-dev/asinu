@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Image, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Image, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { colors } from '../styles';
 import { ScaledText as Text } from './ScaledText';
@@ -42,8 +43,12 @@ export function ScreenSaveButton({ onPress, accessibilityLabel, disabled, style 
       onPress={onPress}
       style={({ pressed }) => [styles.saveButton, style, pressed && styles.pressed, disabled && styles.disabled]}
     >
-      {disabled ? <ActivityIndicator size="small" color={colors.primary} /> : <Image source={asinuSticker} style={styles.saveMascot} resizeMode="contain" />}
-      <Text style={styles.saveLabel}>{t('save')}</Text>
+      {disabled ? <LoadingIndicator size="small" color={colors.primary} /> : (
+        <>
+          <Image source={asinuSticker} style={styles.saveMascot} resizeMode="contain" />
+          <Text style={styles.saveLabel}>{t('save')}</Text>
+        </>
+      )}
     </Pressable>
   );
 }

@@ -1,8 +1,10 @@
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LabeledRefreshControl } from '../../../src/components/LabeledRefreshControl';
 import { NotificationIcon } from '../../../src/components/NotificationIcon';
 import { ScaledText as Text } from '../../../src/components/ScaledText';
 import { Screen } from '../../../src/components/Screen';
@@ -100,8 +102,9 @@ export default function MemberNotificationsScreen() {
           data={notifications}
           keyExtractor={item => String(item.id)}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.lg }]}
-          refreshing={busy === 'initial'}
-          onRefresh={() => void load(null)}
+          refreshControl={
+            <LabeledRefreshControl refreshing={busy === 'initial'} onRefresh={() => void load(null)} />
+          }
           renderItem={({ item }) => (
             <View style={[styles.item, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <NotificationIcon type={item.type} size={26} />
@@ -132,7 +135,7 @@ export default function MemberNotificationsScreen() {
             <Pressable accessibilityRole="button" style={styles.button}
               disabled={busy === 'more'} accessibilityState={{ busy: busy === 'more', disabled: busy === 'more' }}
               onPress={() => void load(data.nextBefore)}>
-              {busy === 'more' ? <ActivityIndicator color={colors.primaryText} /> : (
+              {busy === 'more' ? <LoadingIndicator color={colors.primaryText} /> : (
                 <Text style={{ color: colors.primaryText }}>
                   {failure === 'pagination' ? tc('retry') : t('familyNotificationsMore')}
                 </Text>

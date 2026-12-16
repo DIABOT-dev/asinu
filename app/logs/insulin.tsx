@@ -3,8 +3,8 @@ import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -148,7 +148,7 @@ export default function InsulinLogScreen() {
         >
           {isLoading ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={categoryColors.insulin} />
+              <LoadingIndicator size="large" color={categoryColors.insulin} />
             </View>
           ) : (
             <ScrollView

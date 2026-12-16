@@ -50,6 +50,7 @@ function harness(language, options = {}) {
   const useAuthStore = Object.assign(select => select(auth), { getState: () => auth,
     setState: patch => { calls.profileWrites.push(patch); Object.assign(auth, patch); } });
   const globals = { ...runtime,
+    LoadingIndicator: 'ActivityIndicator',
     ...Object.fromEntries(['View', 'Text', 'Pressable', 'ScrollView', 'Screen', 'Image', 'Ionicons', 'MaterialCommunityIcons', 'ActivityIndicator', 'LinearGradient', 'Svg', 'Path', 'QRCode'].map(name => [name, name])),
     Stack: { Screen: 'Stack' },
     useTranslation: ns => ({ t: translators[ns] }), useSafeAreaInsets: () => ({ top: 59, bottom: 34 }),

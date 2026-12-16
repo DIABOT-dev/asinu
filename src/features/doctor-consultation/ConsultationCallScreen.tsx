@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAudioPlayer } from "expo-audio";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, AppState, Image, Linking, Modal, Pressable, StyleSheet, TurboModuleRegistry, View } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { AppState, Image, Linking, Modal, Pressable, StyleSheet, TurboModuleRegistry, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type WebView from "react-native-webview";
 import type { WebViewMessageEvent } from "react-native-webview";
@@ -240,7 +241,7 @@ export function ConsultationCallScreen({ call, pendingMode, doctorName, doctorAv
             />
             {status === "loading" ? (
               <View pointerEvents="none" style={[styles.loading, { backgroundColor: colors.background }]}>
-                <ActivityIndicator color={colors.primary} />
+                <LoadingIndicator color={colors.primary} />
                 <Text style={{ color: colors.textSecondary }}>{t("doctorConsultationCallConnecting")}</Text>
               </View>
             ) : null}

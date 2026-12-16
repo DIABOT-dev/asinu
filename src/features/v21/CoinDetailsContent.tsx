@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Pressable,
   View,
   useWindowDimensions,
@@ -108,7 +108,7 @@ function CoinButton({
         pressed && { opacity: 0.7 },
       ]}
     >
-      {busy && <ActivityIndicator size="small" color={ink} />}
+      {busy && <LoadingIndicator size="small" color={ink} labelStyle={{ color: ink }} />}
       <Text style={[s.buttonText, { color: ink }]}>{label}</Text>
     </Pressable>
   );
@@ -529,7 +529,7 @@ export function CoinHistoryTab({
         ))}
       </View>
       {coins.historyLoading && (
-        <ActivityIndicator
+        <LoadingIndicator
           color={colors.primary}
           accessibilityLabel={t("loading")}
         />

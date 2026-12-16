@@ -5,8 +5,8 @@ import { randomUUID } from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Image,
   type LayoutChangeEvent,
   Modal,
@@ -583,7 +583,7 @@ export default function WalletScreen() {
               <ScaledText style={styles.balanceLabel}>{t('currentBalance')}</ScaledText>
               {loadingBalance ? (
                 <View style={{ marginTop: 8 }}>
-                  <ActivityIndicator size="small" color="#059669" />
+                  <LoadingIndicator size="small" color="#059669" />
                 </View>
               ) : balance === null ? (
                 <ScaledText style={styles.balanceLabel}>{t('loadError')}</ScaledText>
@@ -755,7 +755,7 @@ export default function WalletScreen() {
               </View>
               <ScaledText style={styles.generateTitle}>{t('generateQR')}</ScaledText>
               {creatingQR ? (
-                <ActivityIndicator size="small" color="#059669" />
+                <LoadingIndicator size="small" color="#059669" />
               ) : (
                 <Ionicons name="chevron-forward" size={20} color="#059669" />
               )}
@@ -828,7 +828,7 @@ export default function WalletScreen() {
 
                     {/* Polling */}
                     <View style={styles.pendingRow}>
-                      <ActivityIndicator size="small" color="#059669" />
+                      <LoadingIndicator size="small" color="#059669" />
                       <ScaledText style={styles.pendingText}>{t('paymentPending')}</ScaledText>
                     </View>
                   </>
@@ -854,7 +854,7 @@ export default function WalletScreen() {
                 style={styles.historyToggle}
               >
                 {loadingHistory ? (
-                  <ActivityIndicator size="small" color="#059669" />
+                  <LoadingIndicator size="small" color="#059669" />
                 ) : (
                   <>
                     <ScaledText style={styles.seeAllText}>
@@ -1017,7 +1017,7 @@ export default function WalletScreen() {
                   </View>
 
                   <View style={styles.pendingRow}>
-                    <ActivityIndicator size="small" color="#059669" />
+                    <LoadingIndicator size="small" color="#059669" />
                     <ScaledText style={styles.pendingText}>{t('paymentPending')}</ScaledText>
                   </View>
                 </>

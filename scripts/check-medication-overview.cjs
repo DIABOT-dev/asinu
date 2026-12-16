@@ -61,6 +61,8 @@ function answerActions(med, tab = 'today') {
     'expo-router': { Stack: {} },
     'react-i18next': { useTranslation: () => ({ t: (key, options) => key === 'remindersOffForMember' ? `${key} ${options.name}` : key }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
+    '../../components/LabeledRefreshControl': { LabeledRefreshControl: 'Refresh' },
     '../../components/QueuedModal': { QueuedModal: 'Modal' },
     '../../components/ScaledText': { ScaledText: 'Text' },
     '../../hooks/useGuardedRouter': { useGuardedRouter: () => ({}) },

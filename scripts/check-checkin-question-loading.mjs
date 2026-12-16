@@ -101,6 +101,7 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
     return { remove: () => listeners.delete(name) };
   };
   const catalog = JSON.parse(fs.readFileSync(`src/i18n/locales/${language}/home.json`, 'utf8'));
+  const common = JSON.parse(fs.readFileSync(`src/i18n/locales/${language}/common.json`, 'utf8'));
   const theme = evaluate('src/styles/theme.ts', {});
   const component = evaluate(
     'src/features/checkin/CheckinQuestionLoading.tsx',
@@ -128,8 +129,9 @@ function harness({ language = 'vi', first = false, active = true } = {}) {
       'react-i18next': {
         useTranslation: () => ({
           t: (key, values = {}) => {
-            assert.ok(catalog[key], `${language}: ${key}`);
-            return catalog[key].replace('{{percent}}', values.percent);
+            const copy = key.startsWith('common:') ? common[key.slice(7)] : catalog[key];
+            assert.ok(copy, `${language}: ${key}`);
+            return copy.replace('{{percent}}', values.percent);
           },
         }),
       },
@@ -225,6 +227,7 @@ for (const language of ['vi', 'en'])
           (node) => node.props?.accessibilityRole === 'progressbar',
         );
         assert.equal(progress.props.accessibilityState.busy, true);
+        assert.ok(nodes(tree).some(node => node.props?.children === (language === 'vi' ? 'Đang tải' : 'Loading')));
         if (first) {
           assert.equal(progress.props.accessibilityValue.now, 5);
           assert.equal(progress.props.accessibilityValue.text, catalogEstimate(language, 5));

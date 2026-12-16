@@ -4,8 +4,8 @@ import { Stack } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Image,
   Modal,
   Platform,
@@ -541,7 +541,7 @@ export default function CareCircleScreen() {
                             disabled={actionLoading === invitation.id}
                           >
                             {actionLoading === invitation.id ? (
-                              <ActivityIndicator size="small" color="#fff" />
+                              <LoadingIndicator size="small" color="#fff" labelStyle={{ color: "#fff" }} />
                             ) : (
                               <>
                                 <Ionicons name="checkmark" size={16} color="#fff" />
@@ -614,7 +614,7 @@ export default function CareCircleScreen() {
                             disabled={actionLoading === invitation.id}
                           >
                             {actionLoading === invitation.id ? (
-                              <ActivityIndicator size="small" color={iconColors.danger} />
+                              <LoadingIndicator size="small" color={iconColors.danger} />
                             ) : (
                               <Ionicons name="close-circle" size={22} color={iconColors.danger} />
                             )}
@@ -870,7 +870,7 @@ export default function CareCircleScreen() {
                   activeOpacity={0.7}
                 >
                   {isEditSaving ? (
-                    <ActivityIndicator size="small" color={colors.textSecondary} />
+                    <LoadingIndicator size="small" color={colors.textSecondary} />
                   ) : (
                     <Text style={[styles.modalSaveBtnText, editSaveDisabled && styles.modalSaveBtnTextDisabled]}>{tc('save')}</Text>
                   )}

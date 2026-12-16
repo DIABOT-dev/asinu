@@ -248,6 +248,7 @@ for (const lang of ['vi', 'en']) {
       const { default: Screen } = evaluate('src/features/care-circle/screens/CareCircleScanScreen.tsx', {
         react: runtime.react,
         'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+        '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
         'react-native': { View: 'View', Text: 'Text', Image: 'Image', ScrollView: 'ScrollView', Pressable: 'Pressable', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value, absoluteFill: {} } },
         'expo-camera': { CameraView: 'Camera', useCameraPermissions: () => [{ granted, canAskAgain: false }, () => assert.fail('Photo selection must not request camera')] },
         'expo-linear-gradient': { LinearGradient: 'Gradient' }, 'expo-linking': { openSettings: () => {} },

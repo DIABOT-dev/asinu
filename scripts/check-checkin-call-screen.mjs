@@ -46,6 +46,7 @@ function render({ lang = 'vi', role = 'USER', triage = false, busy = false, ende
   const audioStops = [];
   const imports = {
     react: { __esModule: true, default: hooks, ...hooks },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'ActivityIndicator' },
     'react-native': { View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator',
       Image: 'Image', Platform: { OS: 'ios' }, AppState: { currentState: 'active' }, StyleSheet: { create: styles => styles } },
     '@expo/vector-icons': { Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' },
@@ -195,6 +196,7 @@ test(`${lang} ${mode} font ${multiplier}: playback actions, status and safety us
   const colors = mode === 'light' ? theme.lightColors : theme.darkColors;
   const imports = {
     react: { __esModule: true, default: React, useMemo: create => create() },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': { View: 'View', Pressable: 'Pressable', ActivityIndicator: 'Spinner', StyleSheet: { create: styles => styles, hairlineWidth: 0.5 } },
     '@expo/vector-icons': { Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' },
     'react-i18next': { useTranslation: () => ({ t }) },

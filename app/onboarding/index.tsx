@@ -2,8 +2,8 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Image,
   Linking,
   Modal,
@@ -433,8 +433,7 @@ export default function OnboardingScreen() {
         </>
       ) : (
         <>
-          <ActivityIndicator size="large" color="#008080" />
-          <Text style={styles.loadingText}>{tc('loading')}</Text>
+          <LoadingIndicator size="large" color="#008080" />
         </>
       )}
     </View>
@@ -652,7 +651,7 @@ function OnboardingForm({ savedProfile }: { savedProfile: SavedOnboardingProfile
   if (saving) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#008080" />
+        <LoadingIndicator size="large" color="#008080" />
         <Text style={styles.loadingText}>{t('savingInfo')}</Text>
       </View>
     );

@@ -3,8 +3,8 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Keyboard,
   Modal,
   Pressable,
@@ -315,7 +315,7 @@ export default function InviteScreen() {
               <>
                 {qrLoading ? (
                   <View style={styles.qrRecipientLoading}>
-                    <ActivityIndicator color={colors.primary} />
+                    <LoadingIndicator color={colors.primary} />
                     <Text style={styles.foundUserPhone}>{t('qrChecking')}</Text>
                   </View>
                 ) : qrPreview ? (
@@ -376,7 +376,7 @@ export default function InviteScreen() {
               disabled={!canSearch}
             >
               {searchLoading
-                ? <ActivityIndicator size="small" color="#FFFFFF" />
+                ? <LoadingIndicator size="small" color="#FFFFFF" labelStyle={{ color: "#FFFFFF" }} />
                 : <Text style={styles.sendBtnText}>{tc('continue')}</Text>}
             </Pressable>}
             </GuideTarget>}
@@ -515,7 +515,7 @@ export default function InviteScreen() {
             accessibilityLabel={t('sendInvite')}
           >
             {loading ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <LoadingIndicator size="small" color="#FFFFFF" labelStyle={{ color: "#FFFFFF" }} />
             ) : (
               <>
                 <Ionicons name="paper-plane-outline" size={18} color="#FFFFFF" />

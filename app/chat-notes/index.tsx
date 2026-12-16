@@ -5,8 +5,8 @@ import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   FlatList,
   Modal,
   Pressable,
@@ -318,7 +318,7 @@ export default function ChatNotesScreen() {
         }
         ListFooterComponent={
           loading ? (
-            <View style={styles.footerLoader}><ActivityIndicator size="small" color={colors.primary} /></View>
+            <View style={styles.footerLoader}><LoadingIndicator size="small" color={colors.primary} /></View>
           ) : null
         }
         renderItem={({ item }) => (

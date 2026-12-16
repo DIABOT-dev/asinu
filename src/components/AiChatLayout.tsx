@@ -3,8 +3,8 @@ import { Audio } from '@/lib/audio';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
@@ -138,6 +138,7 @@ export const AiChatLayout = ({
       alignItems: 'center',
       justifyContent: 'center',
     },
+    micLoading: { width: 68, height: 'auto', minHeight: 48, paddingVertical: 3 },
   }), [isDark]);
   const [draft, setDraft] = useState('');
   const [isRecording, setIsRecording] = useState(false);
@@ -439,11 +440,11 @@ export const AiChatLayout = ({
       <View style={styles.composer}>
         <Pressable
           onPress={handleMicPress}
-          style={[styles.micButton, ]}
+          style={[styles.micButton, isTranscribing && styles.micLoading]}
           disabled={isTranscribing}
         >
           {isTranscribing ? (
-            <ActivityIndicator size="small" color={colors.primary} />
+            <LoadingIndicator stacked size="small" color={colors.primary} />
           ) : (
             <MaterialCommunityIcons
               name={isRecording ? 'stop-circle' : 'microphone'}

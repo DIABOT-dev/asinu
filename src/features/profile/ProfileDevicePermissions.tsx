@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   Switch,
@@ -60,7 +60,7 @@ function DevicePermissionRow({
           </Text>
         ) : null}
       </View>
-      {loading || pending ? <ActivityIndicator color={colors.primary} /> : null}
+      {loading || pending ? <LoadingIndicator color={colors.primary} /> : null}
       {failed ? (
         <Pressable
           accessibilityRole="button"

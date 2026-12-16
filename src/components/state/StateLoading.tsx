@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { useTranslation } from 'react-i18next';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { View,StyleSheet } from 'react-native';
 import { ScaledText as Text } from '../ScaledText';
 import { colors, spacing } from '../../styles';
 import { useThemeColors } from '../../hooks/useThemeColors';
@@ -11,9 +11,7 @@ type StateLoadingProps = {
 };
 
 export const StateLoading = ({ message, overlay = true }: StateLoadingProps) => {
-  const { t } = useTranslation('common');
   const { isDark } = useThemeColors();
-  const displayMessage = message ?? t('loading');
   const styles = useMemo(() => StyleSheet.create({
     container: {
       ...(overlay ? StyleSheet.absoluteFill : null),
@@ -41,8 +39,8 @@ export const StateLoading = ({ message, overlay = true }: StateLoadingProps) => 
   return (
     <View style={styles.container}>
       <View style={styles.indicatorWrap}>
-        <ActivityIndicator color={overlay ? '#d1d5db' : colors.primary} size="large" />
-        <Text style={styles.text}>{displayMessage}</Text>
+        <LoadingIndicator color={overlay ? '#d1d5db' : colors.primary} size="large" labelStyle={styles.text} />
+        {message && <Text style={styles.text}>{message}</Text>}
       </View>
     </View>
   );

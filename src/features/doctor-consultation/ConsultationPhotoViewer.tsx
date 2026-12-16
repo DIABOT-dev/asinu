@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, View } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -92,7 +93,7 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
             onPress={() => void download(mimeType, resolveDownloadUrl)}
             style={styles.control}
           >
-            {downloading ? <ActivityIndicator color={foreground} /> : (
+            {downloading ? <LoadingIndicator color={foreground} labelStyle={{ color: foreground }} /> : (
               <Ionicons accessible={false} name="download-outline" color={foreground} size={22} />
             )}
           </Pressable>
@@ -118,7 +119,7 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
           ) : width > 0 && height > 0 && (
             <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, doubleTap)}>
               <View style={styles.imageArea} collapsable={false}>
-                {!source && <ActivityIndicator color={foreground} />}
+                {!source && <LoadingIndicator color={foreground} labelStyle={{ color: foreground }} />}
                 <Animated.View style={[styles.imagePosition, imageStyle, { width: imageWidth, height: imageHeight }]}>
                   <Image
                     accessibilityLabel={label}

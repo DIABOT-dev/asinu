@@ -70,6 +70,7 @@ function renderer(file, name, imports) {
       },
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': { View: 'View', Pressable: 'Button', ActivityIndicator: 'Spinner', Platform: { OS: 'ios' }, AppState: {
       currentState: 'active',
       addEventListener: (_event, fn) => { appListeners.add(fn); return { remove: () => appListeners.delete(fn) }; },

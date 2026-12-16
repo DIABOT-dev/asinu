@@ -1,7 +1,8 @@
 import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useThemeColors } from "../../hooks/useThemeColors";
@@ -55,7 +56,7 @@ export function ConsultationPaymentPanel({ payment, busy, check, close }: {
               </Pressable>
             )}
             <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{ busy, disabled: busy }} style={styles.action} onPress={check}>
-              {busy ? <ActivityIndicator color={colors.primaryText} /> : <Text style={{ color: colors.primaryText }}>{t("doctorPaymentCheck")}</Text>}
+              {busy ? <LoadingIndicator color={colors.primaryText} /> : <Text style={{ color: colors.primaryText }}>{t("doctorPaymentCheck")}</Text>}
             </Pressable>
             <Pressable accessibilityRole="button" disabled={busy} style={styles.action} onPress={close}>
               <Text style={{ color: colors.textSecondary }}>{t("doctorPaymentClose")}</Text>

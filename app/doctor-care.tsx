@@ -1,8 +1,8 @@
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -301,7 +301,7 @@ export default function DoctorCareScreen() {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
-        {loading ? <ActivityIndicator color={colors.primary} /> : null}
+        {loading ? <LoadingIndicator color={colors.primary} /> : null}
         {failed ? (
           <View style={styles.section}>
             <Text style={styles.text}>{t("doctorCareError")}</Text>

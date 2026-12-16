@@ -145,6 +145,7 @@ function controlHarness(file, imports = {}, runEffects = false) {
         return [slots[index].value, value => { slots[index].value = value; }];
       } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': { Pressable: 'Pressable', View: 'View', Text: 'Text', Switch: 'Switch',
       ActivityIndicator: 'Spinner', Platform: { OS: 'ios' }, StyleSheet: { create: value => value },
       AppState: { addEventListener: (_name, fn) => { appListeners.add(fn); return { remove: () => appListeners.delete(fn) }; } } },

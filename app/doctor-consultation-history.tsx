@@ -2,8 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Image,
   SectionList,
   Pressable,
@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LabeledRefreshControl } from "../src/components/LabeledRefreshControl";
 import { ScaledText as Text } from "../src/components/ScaledText";
 import { Screen } from "../src/components/Screen";
 import { ScreenBackButton } from "../src/components/ScreenHeaderButton";
@@ -267,13 +268,16 @@ export default function DoctorConsultationHistoryScreen() {
             { paddingBottom: insets.bottom + 24 },
           ]}
           showsVerticalScrollIndicator={false}
-          refreshing={loading}
-          onRefresh={() => void loadHistory()}
+          refreshControl={
+            <LabeledRefreshControl
+              refreshing={loading}
+              onRefresh={() => void loadHistory()}
+            />
+          }
           ListEmptyComponent={
             loading ? (
               <View style={styles.state}>
-                <ActivityIndicator color={colors.primary} />
-                <Text style={styles.stateText}>{tCommon("loading")}</Text>
+                <LoadingIndicator color={colors.primary} />
               </View>
             ) : error ? (
               <View style={styles.state}>

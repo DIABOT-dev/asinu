@@ -111,6 +111,7 @@ const theme = load("src/styles/theme.ts");
 const statusAppearance = load("src/features/doctor-consultation/consultation-status-appearance.ts", {
   "../../styles/theme": theme,
 });
+
 // API response fixtures keep mobile state tests independent of a backend checkout.
 function evaluateConsultationScreening({ answers = [], locale = "vi" }) {
   const catalog = JSON.parse(read(`src/i18n/locales/${locale}/home.json`));
@@ -176,6 +177,45 @@ async function test(name, run) {
   console.log(`PASS ${name}`);
 }
 
+for (const language of ["vi", "en"]) for (const platform of ["ios", "android"]) {
+  await test(`${language}/${platform}: pull-to-refresh labels the native indicator without changing its callback`, () => {
+    const labels = JSON.parse(read(`src/i18n/locales/${language}/common.json`));
+    const { LabeledRefreshControl } = load("src/components/LabeledRefreshControl.tsx", {
+      "react-i18next": { useTranslation: () => ({ t: key => labels[key] }) },
+      "react-native": {
+        Platform: { OS: platform }, RefreshControl: "Refresh", View: "View",
+        StyleSheet: { create: value => value },
+      },
+      "./ScaledText": { ScaledText: "Text" },
+      "../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
+    });
+    const label = language === "vi" ? "Đang tải" : "Loading";
+    const child = { type: "NativeScrollView", props: {} };
+    const style = { flex: 1 };
+    let calls = 0;
+    const onRefresh = () => { calls++; };
+    const render = refreshing => LabeledRefreshControl({
+      children: platform === "android" ? child : undefined, style, refreshing, onRefresh, progressViewOffset: 10,
+    });
+    const idle = render(false);
+    const active = render(true);
+    const native = nodes(active).find(node => node.type === "Refresh");
+    assert.equal(native.props.refreshing, true);
+    native.props.onRefresh();
+    assert.equal(calls, 1);
+    assert.equal(active.props.style, style);
+    if (platform === "ios") {
+      assert.equal(native.props.title, label);
+    } else {
+      assert.equal(native.props.children, child);
+      const overlay = active.props.children.find(node => node.props?.pointerEvents === "none");
+      assert.equal(overlay.props.children.props.children, label);
+      assert.equal(overlay.props.style[1].top, 78);
+      assert.ok(!nodes(idle).some(node => node.type === "Text"));
+    }
+  });
+}
+
 async function historyHarness(tasks, isDark = false) {
   const runtime = hooks();
   const navigation = [];
@@ -219,6 +259,8 @@ async function historyHarness(tasks, isDark = false) {
     "react-native-safe-area-context": {
       useSafeAreaInsets: () => ({ top: 59, bottom: 34 }),
     },
+    "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
+    "../src/components/LabeledRefreshControl": { LabeledRefreshControl: "Refresh" },
     "../src/components/ScaledText": { ScaledText: "Text" },
     "../src/components/Screen": { Screen: "Screen" },
     "../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
@@ -528,6 +570,8 @@ function harness(language = "vi", platform = "ios") {
     "../src/features/doctor-consultation/useConsultationDirectory":
       directoryHook,
     "../src/lib/native-permissions": { runNativePermission: (run) => run() },
+    "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
+    "../src/components/LabeledRefreshControl": { LabeledRefreshControl: "Refresh" },
     "../src/components/ScaledText": { ScaledText: "Text" },
     "../src/components/AppAlertModal": { AppAlertModal: "Alert" },
     "../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
@@ -1440,6 +1484,7 @@ function loadIntake(runtime, width, fontScale, adapters = {}) {
       "react-i18next": {
         useTranslation: () => ({ t: (key) => catalog[key] ?? key }),
       },
+      "@/components/LoadingIndicator": { LoadingIndicator: "Loading" },
       "../../components/ScaledText": { ScaledText: "Text" },
       "../../components/ScaledTextInput": { ScaledTextInput: "Input" },
       "../../components/AiDataConsentModal": {},
@@ -1539,6 +1584,7 @@ await test("the symptom mic waits for consent, previews speech, and only adds fi
   const dictation = load("src/features/guidance/VoiceAnswerInput.tsx", {
     react: {},
     "react-native": {},
+    "@/components/LoadingIndicator": { LoadingIndicator: "Loading" },
     "../../components/ScaledTextInput": {},
     "./GuidanceProvider": {},
     "./VoiceAnswerButton": {},

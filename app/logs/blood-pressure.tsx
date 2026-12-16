@@ -3,8 +3,8 @@ import { Stack, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -201,7 +201,7 @@ export default function BloodPressureLogScreen() {
         >
           {isLoading ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={categoryColors.bloodPressure} />
+              <LoadingIndicator size="large" color={categoryColors.bloodPressure} />
             </View>
           ) : (
             <ScrollView

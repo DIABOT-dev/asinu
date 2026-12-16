@@ -1,18 +1,18 @@
 import React, { useState, useCallback, useMemo, useRef } from "react";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   StyleSheet,
   View,
   Image,
   Pressable,
   ScrollView,
-  RefreshControl,
-  ActivityIndicator,
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 
+import { LabeledRefreshControl } from "../../src/components/LabeledRefreshControl";
 import { Screen } from "../../src/components/Screen";
 import { ScaledText as Text } from "../../src/components/ScaledText";
 import { ScreenBackButton } from "../../src/components/ScreenHeaderButton";
@@ -369,7 +369,7 @@ export default function FeedListScreen() {
           pagingScroll.minimumContentSize,
         ]}
         refreshControl={
-          <RefreshControl
+          <LabeledRefreshControl
             refreshing={loading}
             onRefresh={loadData}
             colors={[brandGreen]}
@@ -390,7 +390,7 @@ export default function FeedListScreen() {
           displayFeedItems.length === 0 ? (
             <View style={styles.emptyContainer}>
               {loading || !hydrated || !ownsData ? (
-                <ActivityIndicator color={brandGreen} />
+                <LoadingIndicator color={brandGreen} />
               ) : error ? null : (
                 <>
                   <Ionicons
@@ -499,7 +499,7 @@ export default function FeedListScreen() {
           ))
         )}
         {ownsData && pageLoading && (
-          <ActivityIndicator style={styles.pageFooter} color={brandGreen} accessibilityLabel={tc("loading")} />
+          <LoadingIndicator style={styles.pageFooter} color={brandGreen} accessibilityLabel={tc("loading")} />
         )}
         {ownsData && error && (
           <Pressable

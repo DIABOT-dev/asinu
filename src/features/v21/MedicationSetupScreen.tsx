@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -349,7 +349,7 @@ export function MedicationSetupPanel({
         {!data ? (
           <View style={s.empty}>
             {setup.loading ? (
-              <ActivityIndicator color={colors.primary} />
+              <LoadingIndicator color={colors.primary} />
             ) : (
               <Option
                 label={t("retry")}
@@ -439,7 +439,7 @@ export function MedicationSetupPanel({
                 />
                 {!setup.scanning && (busy || listening) && (
                   <View style={s.status}>
-                    <ActivityIndicator color={colors.primary} />
+                    <LoadingIndicator color={colors.primary} />
                     <Text style={[s.label, title, s.flex]}>
                       {t(listening ? "voiceListening" : "loading")}
                     </Text>
@@ -819,7 +819,7 @@ export function MedicationSetupPanel({
               !setup.canContinue && s.disabled,
             ]}
           >
-            {busy && <ActivityIndicator color={colors.surface} />}
+            {busy && <LoadingIndicator color={colors.surface} labelStyle={{ color: colors.surface }} />}
             <Text style={[s.buttonText, { color: colors.surface }]}>
               {t(step === 4 ? (data.self ? "save" : "sendConsent") : "next")}
             </Text>

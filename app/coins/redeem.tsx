@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { RefreshControl } from "react-native";
 import { useTranslation } from "react-i18next";
+import { LabeledRefreshControl } from "../../src/components/LabeledRefreshControl";
 import {
   CoinDetailsModal,
   CoinHistoryButton,
@@ -61,7 +61,7 @@ export default function RedeemCoinsScreen() {
       }
       refreshControl={
         !reward ? (
-          <RefreshControl
+          <LabeledRefreshControl
             refreshing={coins.loading}
             onRefresh={() => void coins.refresh()}
             tintColor={colors.primaryText}

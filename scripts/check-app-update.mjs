@@ -325,6 +325,7 @@ function experience(phase, frame = { width: 393, height: 852 }, counts = {}, nat
   const { AppUpdateExperience } = evaluate('src/features/app-update/AppUpdateExperience.tsx', {
     react: { useMemo: fn => fn() },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': { ActivityIndicator: 'Spinner', Platform: { OS: 'android' }, Pressable: 'Button', ScrollView: 'Scroll', View: 'View', useWindowDimensions: () => frame, StyleSheet: { create: value => nativeStyleIds ? Object.fromEntries(Object.keys(value).map((key, index) => [key, index + 1])) : value, absoluteFill: {} } },
     'expo-image': { Image: 'Image' }, 'expo-linear-gradient': { LinearGradient: 'Gradient' }, '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-i18next': { useTranslation: () => ({ t: (key, vars = {}) => {

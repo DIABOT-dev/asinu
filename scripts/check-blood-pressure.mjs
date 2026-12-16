@@ -154,6 +154,7 @@ function harness({
     '../../lib/blood-pressure': rules,
   });
   const { default: Component } = evaluate(`app/logs/${screen}.tsx`, {
+    "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
     react: h.react,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react-native": {

@@ -116,6 +116,7 @@ function harness({ language = 'vi', loadReport, subjectName = 'Parent', multipli
   const props = { loadReport, subjectName };
   const { HealthJournalCalendar } = evaluate(read('src/components/HealthJournalCalendar.tsx'), {
     react: { __esModule: true, default: hooks, ...hooks },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'ActivityIndicator' },
     'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView', Modal: 'Modal', ActivityIndicator: 'ActivityIndicator', useWindowDimensions: () => ({ width: 393, fontScale }), StyleSheet: { create: value => value, absoluteFill: {}, hairlineWidth: 0.5 } },
     'react-i18next': { useTranslation: ns => ({ t: translate(ns), i18n: { language } }) },
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-image': { Image: 'Image' },
@@ -447,6 +448,7 @@ for (const language of ['vi', 'en']) {
           react: React,
           '@expo/vector-icons': { Ionicons: 'Icon' },
           'react-i18next': { useTranslation: ns => ({ t: key => { assert.equal(typeof catalogs[ns][key], 'string'); return catalogs[ns][key]; } }) },
+          '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
           'react-native': { View: 'View', Pressable: 'Pressable', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width }) },
           'react-native-qrcode-svg': { __esModule: true, default: 'QRCode' },
           '../../../components/ScaledText': { ScaledText: 'Text' },

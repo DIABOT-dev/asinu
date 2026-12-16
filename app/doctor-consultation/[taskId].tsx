@@ -20,8 +20,8 @@ import * as ImagePicker from "expo-image-picker";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   AppState,
   type AppStateStatus,
   KeyboardAvoidingView,
@@ -1229,8 +1229,8 @@ function DoctorConsultationThread({
         onPress={() => void playVoice(messageId, voice)}
         style={({ pressed }) => [styles.voiceMessageButton, { backgroundColor: pressed ? colors.primaryLight : colors.surfaceMuted }]}
       >
-        <View style={[styles.voiceControl, { backgroundColor: colors.primaryLight }]}>
-          {playback?.loading ? <ActivityIndicator size="small" color={colors.primaryText} /> : (
+        <View style={[styles.voiceControl, playback?.loading && styles.loadingIconControl, { backgroundColor: colors.primaryLight }]}>
+          {playback?.loading ? <LoadingIndicator stacked size="small" color={colors.primaryText} /> : (
             <Ionicons accessible={false} name={playback?.playing ? "pause" : "play"} size={18} color={colors.primaryText} />
           )}
         </View>
@@ -2069,10 +2069,11 @@ function DoctorConsultationThread({
               onPress={() => void startCall(mode)}
               style={({ pressed }) => [
                 styles.headerCallButton,
+                callingMode === mode && styles.loadingIconControl,
                 pressed && styles.headerCallPressed,
               ]}
             >
-              {callingMode === mode ? <ActivityIndicator size="small" color={colors.primaryText} /> : (
+              {callingMode === mode ? <LoadingIndicator stacked size="small" color={colors.primaryText} /> : (
                 <Ionicons accessible={false} name={icon} size={21} color={canCall ? colors.primaryText : colors.textSecondary} />
               )}
             </Pressable>
@@ -2135,7 +2136,7 @@ function DoctorConsultationThread({
       >
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator color="#00A88F" />
+            <LoadingIndicator color="#00A88F" />
           </View>
         ) : (
           <ScrollView
@@ -2794,13 +2795,14 @@ function DoctorConsultationThread({
               onPress={() => void send()}
               style={[
                 styles.sendCircleButton,
+                sending && styles.loadingIconControl,
                 {
                   opacity: !draft.trim() || sending ? 0.6 : 1,
                 },
               ]}
             >
               {sending ? (
-                <ActivityIndicator color={colors.primaryText} size="small" />
+                <LoadingIndicator stacked color={colors.primaryText} size="small" />
               ) : (
                 <Ionicons
                   name="paper-plane"
@@ -2823,7 +2825,7 @@ function DoctorConsultationThread({
             ]}
           >
             {statusUnknown ? (
-              <ActivityIndicator color={colors.textSecondary} size="small" />
+              <LoadingIndicator color={colors.textSecondary} size="small" />
             ) : (
               <Image
                 source={asinuConsultationLocked}
@@ -2906,7 +2908,7 @@ function DoctorConsultationThread({
                     backgroundColor: colors.primaryText,
                     opacity: rating < 1 || ratingSubmitting ? 0.55 : 1,
                   }]}>
-                  {ratingSubmitting ? <ActivityIndicator color={colors.surface} /> : (
+                  {ratingSubmitting ? <LoadingIndicator color={colors.surface} labelStyle={{ color: colors.surface }} /> : (
                     <Text style={[styles.ratingButtonText, { color: colors.surface }]}>{t("doctorConsultationSubmitRating")}</Text>
                   )}
                 </Pressable>
@@ -3083,6 +3085,12 @@ const styles = StyleSheet.create({
   },
   headerCallPressed: {
     opacity: 0.75,
+  },
+  loadingIconControl: {
+    width: 68,
+    height: "auto",
+    minHeight: 44,
+    paddingVertical: 3,
   },
   center: {
     alignItems: "center",

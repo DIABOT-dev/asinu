@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { StyleSheet, View } from 'react-native';
 
 const CareCircleScanScreen = lazy(
   () => import('../../src/features/care-circle/screens/CareCircleScanScreen')
@@ -10,7 +11,7 @@ export default function CareCircleScanRoute() {
     <Suspense
       fallback={
         <View style={styles.loading}>
-          <ActivityIndicator color="#087F73" size="large" />
+          <LoadingIndicator color="#087F73" size="large" />
         </View>
       }
     >

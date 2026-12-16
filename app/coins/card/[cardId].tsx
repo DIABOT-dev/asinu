@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { GreetingCard } from "../../../src/features/v21/GreetingCard";
 import {
   v21Api,
@@ -83,7 +83,7 @@ export default function FamilyGreetingScreen() {
           </Note>
         </>
       ) : loading ? (
-        <ActivityIndicator
+        <LoadingIndicator
           color={colors.primaryText}
           accessibilityLabel={t("loading")}
         />

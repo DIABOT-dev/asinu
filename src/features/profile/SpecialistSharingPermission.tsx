@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,7 +47,7 @@ export function SpecialistSharingPermission() {
           )}
         </View>
         {sharing.loading || sharing.busy ? (
-          <ActivityIndicator color={colors.primary} />
+          <LoadingIndicator color={colors.primary} />
         ) : null}
         {sharing.failed ? (
           <Pressable
@@ -173,7 +173,7 @@ export function SpecialistSharingDialog({ sharing, toastHost }: {
                 sharing.busy && styles.disabled,
               ]}
             >
-              {sharing.busy && <ActivityIndicator color={colors.background} />}
+              {sharing.busy && <LoadingIndicator color={colors.background} labelStyle={{ color: colors.background }} />}
               <Text style={[styles.buttonText, { color: colors.background }]}>
                 {t(`privacyConfirmButton_${action}`)}
               </Text>

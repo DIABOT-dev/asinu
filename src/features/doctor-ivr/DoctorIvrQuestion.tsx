@@ -1,5 +1,5 @@
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   StyleSheet,
@@ -219,7 +219,7 @@ export function DoctorIvrQuestion({
                         color={colors.primaryText}
                       />
                     ) : (
-                      <ActivityIndicator
+                      <LoadingIndicator
                         size="small"
                         color={colors.primaryText}
                       />

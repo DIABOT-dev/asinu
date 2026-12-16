@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, Pressable } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { AppState, Platform, Pressable } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -242,7 +243,7 @@ export function renderVoiceAnswerButton({ press, label, t, recording, busy, disa
     onPress={() => void press()} style={({ pressed }) => ({ minHeight: 56, minWidth: 56, padding: 12, borderRadius: 14,
       alignItems: 'center', justifyContent: 'center', gap: 4,
       opacity: busy || disabled ? 0.5 : pressed ? 0.8 : 1 })}>
-    {busy ? <ActivityIndicator color={color} /> : <Ionicons name={recording ? 'stop-circle-outline' : 'mic-outline'} size={28} color={color} />}
+    {busy ? <LoadingIndicator color={color} labelStyle={{ color: color }} /> : <Ionicons name={recording ? 'stop-circle-outline' : 'mic-outline'} size={28} color={color} />}
     {!iconOnly && <Text allowFontScaling style={{ fontSize: 14, fontWeight: '600', color }}>
       {busy ? t('guidance.voiceProcessing') : label}
     </Text>}

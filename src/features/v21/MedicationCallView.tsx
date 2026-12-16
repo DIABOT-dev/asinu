@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -164,7 +164,7 @@ export function MedicationCallLayout({
             ]}
           >
             {audioPhase === "loading" ? (
-              <ActivityIndicator color={colors.primaryText} />
+              <LoadingIndicator color={colors.primaryText} />
             ) : (
               <Ionicons
                 name="volume-high-outline"

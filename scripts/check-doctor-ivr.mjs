@@ -827,6 +827,7 @@ function renderQuestion(phase, disabled = false, isDark = false, recording = fal
       jsx: React.createElement,
       jsxs: React.createElement,
     },
+    "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
     "react-native": {
       ActivityIndicator: "Spinner",
       Image: "Image",

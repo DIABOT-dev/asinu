@@ -54,6 +54,7 @@ function screenHarness(language, mode) {
   let mounted = false;
   const slots = [], effects = [], calls = [];
   const Screen = evaluate('app/privacy-center.tsx', {
+    '@/components/LoadingIndicator': { LoadingIndicator: native.ActivityIndicator },
     react: {
       useState: initial => {
         const slot = index++;

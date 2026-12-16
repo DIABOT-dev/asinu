@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -161,7 +162,7 @@ export function ReminderAssistant({ preferences, disabled, onPreferences, onBusy
       disabled={unavailable || voiceBusy || !text.trim()} onPress={() => void run()}
       style={({ pressed }) => [styles.submit, { backgroundColor: colors.primaryText,
         opacity: unavailable || voiceBusy || !text.trim() ? 0.5 : pressed ? 0.8 : 1 }]}>
-      {busy && <ActivityIndicator color={colors.background} />}
+      {busy && <LoadingIndicator color={colors.background} labelStyle={{ color: colors.background }} />}
       <Text style={[styles.submitText, { color: colors.background }]}>{t(busy ? 'reminderAssistant.working' : 'reminderAssistant.submit')}</Text>
     </Pressable>
     {!!feedback && <Text accessibilityLiveRegion="polite" style={[styles.body, { color: error ? colors.danger : colors.textSecondary }]}>{feedback}</Text>}

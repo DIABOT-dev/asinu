@@ -14,7 +14,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, RefreshControl, ScrollView, ScrollViewProps, StyleSheet, View } from 'react-native';
+import { ScrollView, ScrollViewProps, StyleSheet, View } from 'react-native';
+import { LabeledRefreshControl } from './LabeledRefreshControl';
 import { ScaledText as Text } from './ScaledText';
 import Animated, {
   Easing,
@@ -151,7 +152,7 @@ export function RippleRefreshIndicator({ refreshing, color, size }: RippleRefres
   return (
     <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(300)} style={styles.overlay} pointerEvents="none">
       <RippleCircles active={true} color={color} size={size} />
-      <Text style={styles.loadingText}>{t('loading')}</Text>
+      <Text style={styles.loadingText}>{t('loadingIndicator')}</Text>
     </Animated.View>
   );
 }
@@ -182,7 +183,7 @@ export function RippleRefreshScrollView({
       contentContainerStyle={contentContainerStyle}
       showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl
+        <LabeledRefreshControl
           refreshing={refreshing}
           onRefresh={onRefresh}
           colors={[rippleColor]}

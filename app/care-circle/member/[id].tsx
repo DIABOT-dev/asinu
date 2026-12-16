@@ -4,7 +4,8 @@ import { isDoctorFeaturesEnabled } from '../../../src/lib/appEnv';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScaledText as Text } from '../../../src/components/ScaledText';
 import { careCircleApi, type MemberHealthLog } from '../../../src/features/care-circle';
@@ -351,7 +352,7 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
         )}
         {isLoading && (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color={colors.primary} />
+            <LoadingIndicator size="large" color={colors.primary} />
           </View>
         )}
 

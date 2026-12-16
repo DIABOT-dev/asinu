@@ -152,6 +152,7 @@ function harness({
   const appStateListeners = new Set();
   const imports = {
     react: { __esModule: true, default: hooks, ...hooks },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': {
       ActivityIndicator: 'Spinner',
       AppState: { addEventListener: (event, callback) => {

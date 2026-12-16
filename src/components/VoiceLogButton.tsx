@@ -12,8 +12,8 @@ import { Audio } from '@/lib/audio';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   View,
@@ -172,7 +172,6 @@ export function VoiceLogButton({ logType, onParsed, onError }: Props) {
   // --- UI helpers ---
 
   const renderIcon = () => {
-    if (state === 'processing') return <ActivityIndicator size="small" color={colors.primary} />;
     if (state === 'done') return <Ionicons name="checkmark" size={22} color={colors.emerald} />;
     if (state === 'recording') return <Ionicons name="stop" size={22} color={colors.danger} />;
     return <Ionicons name="mic" size={22} color={colors.primary} />;
@@ -189,8 +188,6 @@ export function VoiceLogButton({ logType, onParsed, onError }: Props) {
 
   const mainLabel = state === 'recording'
     ? t('voiceRecording')
-    : state === 'processing'
-    ? t('processing')
     : state === 'done'
     ? t('voiceDone')
     : state === 'error'
@@ -210,20 +207,26 @@ export function VoiceLogButton({ logType, onParsed, onError }: Props) {
           pressed && styles.pressed,
         ]}
       >
-        <Animated.View style={[styles.iconWrap, pulseStyle]}>
-          {renderIcon()}
-        </Animated.View>
+        {state !== 'processing' && (
+          <Animated.View style={[styles.iconWrap, pulseStyle]}>
+            {renderIcon()}
+          </Animated.View>
+        )}
 
         <View style={styles.textWrap}>
-          <Text
-            style={[
-              styles.label,
-              state === 'error' && styles.labelError,
-              state === 'done' && styles.labelDone,
-            ]}
-          >
-            {mainLabel}
-          </Text>
+          {state === 'processing' ? (
+            <LoadingIndicator size="small" color={colors.primary} />
+          ) : (
+            <Text
+              style={[
+                styles.label,
+                state === 'error' && styles.labelError,
+                state === 'done' && styles.labelDone,
+              ]}
+            >
+              {mainLabel}
+            </Text>
+          )}
 
           {state === 'idle' && (
             <Text style={styles.hint}>{hint}</Text>

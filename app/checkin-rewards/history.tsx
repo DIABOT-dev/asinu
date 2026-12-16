@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -284,7 +285,7 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
         }
         ListFooterComponent={
           <View style={styles.footerArea}>
-            {busy && <ActivityIndicator color={colors.primary} />}
+            {busy && <LoadingIndicator color={colors.primary} />}
             {error && (
               <Pressable
                 accessibilityRole="button"

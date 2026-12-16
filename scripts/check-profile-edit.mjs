@@ -88,6 +88,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
   useAuthStore.setState = update => { Object.assign(auth, update); calls.profileWrites.push(update); };
   const animation = { delay() { return this; }, duration() { return this; } };
   const imports = {
+    '@/components/LoadingIndicator': { LoadingIndicator: 'ActivityIndicator' },
     './ProfileFieldSheet': { ProfileFieldSheet: 'ProfileFieldSheet' },
     './measurement-ruler': evaluate(read('src/features/profile/measurement-ruler.ts')),
     './profile-fields': evaluate(read('src/features/profile/profile-fields.ts'), { './administrative-units': administrative }),

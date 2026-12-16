@@ -434,6 +434,7 @@ function earlyHarness({
   function evaluateModule() {
     return moduleEvaluate("src/components/EarlySignalCard.tsx", {
       react: state.react,
+      "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
       "react-native": {
         ...Object.fromEntries(
           ["ActivityIndicator", "Modal", "Pressable", "ScrollView", "View"].map(
@@ -477,6 +478,7 @@ function earlyHarness({
   const { EarlySignalDetails } = moduleEvaluate(
     "src/features/early-signal/EarlySignalDetails.tsx",
     {
+      "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
       "react-native": {
         ActivityIndicator: "ActivityIndicator",
         Pressable: "Pressable",

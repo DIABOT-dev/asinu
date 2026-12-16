@@ -4,8 +4,8 @@ import { Image } from 'react-native';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -356,7 +356,7 @@ export default function RegisterScreen() {
                   style={styles.submitBtnGradient}
                 >
                   {loading ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <LoadingIndicator size="small" color="#FFFFFF" labelStyle={{ color: "#FFFFFF" }} />
                   ) : (
                     <>
                       <MaterialCommunityIcons name="account-plus" size={21} color="#FFFFFF" />

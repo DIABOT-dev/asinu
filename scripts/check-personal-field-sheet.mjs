@@ -149,6 +149,7 @@ function harness(
     },
   };
   const imports = {
+    "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
     react: hooks,
     "react-native": {
       ...Object.fromEntries(

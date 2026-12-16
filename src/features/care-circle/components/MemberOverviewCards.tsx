@@ -1,7 +1,8 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { ScaledText as Text } from '../../../components/ScaledText';
 import { useScaledFontSize } from '../../../hooks/useScaledTypography';
 import { useThemeColors } from '../../../hooks/useThemeColors';
@@ -54,7 +55,7 @@ export function MemberHealthMetrics({ data, status, onRetry }: {
     return (
       <View style={[styles.notice, surface]}>
         {status === 'loading' ? (
-          <ActivityIndicator color={colors.primaryText} accessibilityLabel={t('familyMetricsLoading')} />
+          <LoadingIndicator color={colors.primaryText} accessibilityLabel={t('familyMetricsLoading')} />
         ) : (
           <>
             <MaterialCommunityIcons name={status === 'denied' ? 'lock-outline' : 'information-outline'} size={21} color={colors.primaryText} accessible={false} />

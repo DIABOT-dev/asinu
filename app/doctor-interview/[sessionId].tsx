@@ -8,8 +8,8 @@ import {
   type SetStateAction,
   type RefObject,
 } from "react";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   AppState,
   Image,
   KeyboardAvoidingView,
@@ -99,7 +99,7 @@ export default function DoctorInterviewScreen() {
           backgroundColor: colors.background,
         }}
       >
-        <ActivityIndicator color={colors.primary} />
+        <LoadingIndicator color={colors.primary} />
         <Text style={{ color: colors.textPrimary }}>{t("ivr.preparing")}</Text>
       </View>
     );
@@ -1267,7 +1267,7 @@ export function DoctorInterviewView({
           { paddingBottom: insets.bottom + 32 },
         ]}
       >
-        {loading && <ActivityIndicator size="large" color={colors.primary} />}
+        {loading && <LoadingIndicator size="large" color={colors.primary} />}
         {error && (
           <View
             style={[
@@ -1302,7 +1302,7 @@ export function DoctorInterviewView({
         )}
         {session?.status === "draft" && (
           <>
-            <ActivityIndicator color={colors.primary} />
+            <LoadingIndicator color={colors.primary} />
             <Text style={textColor}>{t("ivr.preparing")}</Text>
             {button(t("ivr.retry"), () => void load(), true)}
           </>

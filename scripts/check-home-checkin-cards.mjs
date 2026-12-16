@@ -264,6 +264,7 @@ await test('shared back button has the circular contrast and touch size from the
   let backs = 0;
   const { ScreenBackButton } = evaluate(read('src/components/ScreenHeaderButton.tsx'), {
     'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Loading' },
     'react-native': { Pressable: 'Pressable', StyleSheet: { create: value => value } },
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'react-i18next': { useTranslation: () => ({ t: key => key }) },
     '../styles': { colors: {} }, './ScaledText': { ScaledText: 'Text' }, '../../assets/asinu_chat_sticker.png': 'mascot',

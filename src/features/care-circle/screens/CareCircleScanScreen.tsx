@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { CameraView } from "expo-camera";
 import { Stack, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScaledText as Text } from "../../../components/ScaledText";
@@ -74,7 +75,7 @@ export default function CareCircleScanScreen() {
         {inboundToken ? (
           !error && (
             <>
-              <ActivityIndicator size="large" color="#53e4d1" />
+              <LoadingIndicator size="large" color="#53e4d1" labelStyle={styles.message} />
               <Text style={styles.message}>{t("qrChecking")}</Text>
             </>
           )
@@ -85,11 +86,11 @@ export default function CareCircleScanScreen() {
             <View style={[styles.corner, styles.bottomLeft]} />
             <View style={[styles.corner, styles.bottomRight]} />
             {scanning && !error && (
-              <ActivityIndicator size="large" color="#53e4d1" />
+              <LoadingIndicator size="large" color="#53e4d1" labelStyle={styles.message} />
             )}
           </View>
         ) : !permission || pending ? (
-          <ActivityIndicator size="large" color="#53e4d1" />
+            <LoadingIndicator size="large" color="#53e4d1" labelStyle={styles.message} />
         ) : (
           <Pressable
             accessibilityRole="button"
@@ -143,7 +144,7 @@ export default function CareCircleScanScreen() {
             ]}
           >
             {pickingImage ? (
-              <ActivityIndicator color="#f0fdfa" />
+              <LoadingIndicator color="#f0fdfa" labelStyle={{ color: "#f0fdfa" }} />
             ) : (
               <Ionicons name="images-outline" size={24} color="#f0fdfa" />
             )}

@@ -6,7 +6,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { ScaledText as Text } from '../../components/ScaledText';
 import { useThemeColors } from '../../hooks/useThemeColors';
 import { colors, spacing, typography } from '../../styles';
@@ -101,7 +102,7 @@ export function RestoreLink({ onRestored, compact = false, disabled = false, onB
       >
         <View style={[styles.leading, compact && styles.compactLeading]}>
           {busy ? (
-            <ActivityIndicator size="small" color={compact ? colors.primaryText : colors.primary} />
+            <LoadingIndicator size="small" color={compact ? colors.primaryText : colors.primary} />
           ) : (
             <Ionicons name="refresh-outline" size={21} color={compact ? colors.primaryText : colors.primary} />
           )}

@@ -465,6 +465,7 @@ function modalHarness(options = {}) {
     'react-native-svg': { __esModule: true, default: 'Svg', Defs: 'Defs', RadialGradient: 'RadialGradient', Rect: 'Rect', Stop: 'Stop' },
     'react-i18next': { useTranslation: () => ({ t: (key, values = {}) => key.split('.').reduce((entry, part) => entry[part], catalog)
       .replace(/\{\{(\w+)\}\}/g, (_, name) => String(values[name] ?? '')) }) },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': { View: 'View', Pressable: 'Button', ScrollView: 'Scroll', ActivityIndicator: 'Spinner',
       Animated: animations.Animated, Easing: { cubic: 'cubic', linear: 'linear', out: value => value },
       AccessibilityInfo: { isReduceMotionEnabled: async () => options.reduceMotion ?? false,

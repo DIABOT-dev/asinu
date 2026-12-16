@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -296,7 +296,7 @@ export function HealthReportPanel({
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#059669" />
+          <LoadingIndicator size="large" color="#059669" />
         </View>
       ) : !report || (!showEmptyReport && report.checkinDays === 0) ? (
         <View style={styles.center}>

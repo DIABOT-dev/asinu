@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   AppState,
   Pressable,
   ScrollView,
@@ -197,7 +197,7 @@ export default function CheckinCallSettingsScreen() {
   if (!value) {
     return (
       <View style={styles.center}>
-        {!loadFailed && <ActivityIndicator size="large" color="#059669" />}
+        {!loadFailed && <LoadingIndicator size="large" color="#059669" />}
         <Text style={styles.loadingText}>{t(loadFailed ? 'settingsLoadFailed' : 'loadingSettings')}</Text>
         {loadFailed && <Pressable accessibilityRole="button" style={styles.stepBtn} onPress={() => setReload(current => current + 1)}><Text>{tc('retry')}</Text></Pressable>}
       </View>
@@ -291,7 +291,7 @@ export default function CheckinCallSettingsScreen() {
             disabled={saveDisabled}
           >
             {saving ? (
-              <ActivityIndicator color="#ffffff" size="small" />
+              <LoadingIndicator color="#ffffff" labelStyle={{ color: "#ffffff" }} size="small" />
             ) : (
               <Text style={styles.saveBtnText}>{t('saveSettings')}</Text>
             )}

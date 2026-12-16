@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { ScaledText as Text } from '../../components/ScaledText';
@@ -26,7 +27,7 @@ export function CheckinCallSpeech({ audio, disabled, onReplay, onStop, showTrans
     <View style={styles.root}>
       <View style={styles.statusRow}>
         {audio.phase === 'loading'
-          ? <ActivityIndicator color={colors.primaryText} size="small" />
+          ? <LoadingIndicator color={colors.primaryText} size="small" />
           : <Ionicons name="volume-high" size={26} color={colors.primaryText} />}
         <Text accessibilityLiveRegion="polite" style={styles.status}>{t(`playback.${audio.phase}`)}</Text>
         {audio.phase === 'playing' && (

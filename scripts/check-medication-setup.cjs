@@ -62,6 +62,7 @@ function timeUIHarness(file, exportName, props) {
   };
   const dependencies = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': { View: 'View', Pressable: 'Pressable', TextInput: 'Input', ActivityIndicator: 'Spinner', Image: 'Image', KeyboardAvoidingView: 'View', ScrollView: 'Scroll', Platform: { OS: 'ios' }, StyleSheet: { create: value => value } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-i18next': { useTranslation: () => ({ t: key => key }) },

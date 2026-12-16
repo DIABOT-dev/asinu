@@ -160,6 +160,7 @@ function harness({
     read("src/components/HomeCheckinCallControl.tsx"),
     {
       react: { __esModule: true, default: hooks, ...hooks },
+      "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
       "react-native": {
         ActivityIndicator: "Spinner",
         Pressable: "Button",

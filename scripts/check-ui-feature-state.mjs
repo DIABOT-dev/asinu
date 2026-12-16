@@ -132,6 +132,50 @@ async function test(label, work) {
   console.log(`PASS ${label}`);
 }
 
+await test('shared spinners show visible loading text in Vietnamese and English', () => {
+  for (const [language, expected] of [['vi', 'Đang tải'], ['en', 'Loading']]) {
+    const locale = JSON.parse(fs.readFileSync(`src/i18n/locales/${language}/common.json`, 'utf8'));
+    const { LoadingIndicator } = evaluate('src/components/LoadingIndicator.tsx', {
+      'react-i18next': { useTranslation: () => ({ t: key => locale[key] }) },
+      'react-native': { ActivityIndicator: 'Spinner', View: 'View', StyleSheet: { create: styles => styles } },
+      '../hooks/useThemeColors': { useThemeColors: () => ({ colors: { primary: 'green', textSecondary: 'black' } }) },
+      './ScaledText': { ScaledText: 'Text' },
+    });
+    const rendered = LoadingIndicator({ accessibilityLabel: 'Current operation' });
+    assert.equal(rendered.props.accessibilityLabel, 'Current operation');
+    assert.equal(rendered.props.accessibilityState.busy, true);
+    assert.equal(rendered.props.children[0].type, 'Spinner');
+    assert.equal(rendered.props.children[1].props.children, expected);
+    assert.equal(LoadingIndicator({ animating: false }), null);
+  }
+});
+
+await test('native spinners and refresh controls are confined to components that display a label', () => {
+  const labeled = {
+    ActivityIndicator: ['src/components/LoadingIndicator.tsx', 'src/features/profile/AppPermissionsModal.tsx'],
+    RefreshControl: ['src/components/LabeledRefreshControl.tsx'],
+  };
+  for (const folder of ['app', 'src']) {
+    for (const name of fs.readdirSync(folder, { recursive: true })) {
+      if (!name.endsWith('.tsx')) continue;
+      const file = `${folder}/${name.split('\\').join('/')}`;
+      const source = fs.readFileSync(file, 'utf8');
+      const imports = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements;
+      for (const node of imports) {
+        if (!ts.isImportDeclaration(node) || node.moduleSpecifier.text !== 'react-native') continue;
+        const bindings = node.importClause?.namedBindings;
+        if (!bindings || !ts.isNamedImports(bindings)) continue;
+        for (const element of bindings.elements) {
+          const native = (element.propertyName ?? element.name).text;
+          if (Object.hasOwn(labeled, native)) {
+            assert.ok(labeled[native].includes(file), `Use the labeled ${native} component in ${file}`);
+          }
+        }
+      }
+    }
+  }
+});
+
 function coinsHarness() {
   const r = runtime();
   const auth = { profile: { id: "alice" } };
@@ -500,6 +544,7 @@ function reminderHarness() {
     {
       react: r.hooks,
       "expo-router": r.router,
+      "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
       "react-native": {
         ActivityIndicator: "Spinner",
         Pressable: "Button",
@@ -951,6 +996,7 @@ await test("permission rows use the switch instead of repeating granted or denie
     {
       "@expo/vector-icons": { Ionicons: "Icon" },
       "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+      "@/components/LoadingIndicator": { LoadingIndicator: "Loading" },
       "react-native": {
         View: "View",
         ActivityIndicator: "Loading",
@@ -1392,6 +1438,7 @@ await test("the health coin header opens earning history separately from the ear
   });
   const { default: CoinsScreen } = evaluate("app/coins/index.tsx", {
     react: r.hooks,
+    "../../src/components/LabeledRefreshControl": { LabeledRefreshControl: "Refresh" },
     "react-native": { RefreshControl: "Refresh" },
     "react-i18next": { useTranslation: () => ({ t: key => key }) },
     "../../src/features/v21/V21Layout": { V21Layout: "Layout" },
@@ -1462,6 +1509,7 @@ await test("the reward shop uses real categories and opens greeting recipient, m
   const { CoinAmount, CoinRewardSelection } = evaluate("src/features/v21/CoinDetailsContent.tsx", {
     react: selectionRuntime.hooks,
     "@expo/vector-icons": { Ionicons: "Icon", MaterialCommunityIcons: "Icon" },
+    "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
     "react-native": { ActivityIndicator: "Spinner", Pressable: "Pressable", View: "View", useWindowDimensions: () => ({ width: 393 }) },
     "react-i18next": { useTranslation: () => ({
       t: (key, options) => key === "greetingSendConfirm" ? `${key}:${options.count}` : key,
@@ -1543,6 +1591,7 @@ await test("the reward shop uses real categories and opens greeting recipient, m
   assert.equal(preview.props.disabled, false);
   const { default: RedeemCoinsScreen } = evaluate("app/coins/redeem.tsx", {
     react: r.hooks,
+    "../../src/components/LabeledRefreshControl": { LabeledRefreshControl: "Refresh" },
     "@expo/vector-icons": { Ionicons: "Icon" },
     "react-native": { Pressable: "Pressable", RefreshControl: "Refresh", StyleSheet: { create: styles => styles } },
     "react-i18next": { useTranslation: () => ({ t: key => key }) },
@@ -1648,6 +1697,7 @@ function greetingHarness() {
     react: r.hooks,
     "expo-router": { ...r.router, useLocalSearchParams: () => params },
     "react-i18next": { useTranslation: () => ({ t: key => key }) },
+    "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
     "react-native": { ActivityIndicator: "ActivityIndicator" },
     "../../../src/features/v21/GreetingCard": { GreetingCard: "GreetingCard" },
     "../../../src/features/v21/V21Layout": { V21Layout: "Layout", Note: "Note", Action: "Action" },
@@ -2201,6 +2251,8 @@ function inboxHarness() {
       "@expo/vector-icons": { Ionicons: "Icon" },
       "./ScaledText": { ScaledText: "Text" },
       "./NotificationIcon": { NotificationIcon: "NotificationIcon" },
+      "./LabeledRefreshControl": { LabeledRefreshControl: "RefreshControl" },
+      "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
       "./state/Skeleton": { SkeletonBlock: "Skeleton" },
       "./Screen": { Screen: "Screen" },
       "./ScreenHeaderButton": { ScreenBackButton: "Back" },

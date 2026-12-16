@@ -14,8 +14,8 @@ import { useCheckinPresentationPriority } from '../../src/hooks/useCheckinPresen
 import { useCheckinAddressing } from '../../src/features/checkin/useCheckinAddressing';
 import { useCheckinCancellation } from '../../src/features/checkin/useCheckinCancellation';
 import { useTranslation } from 'react-i18next';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -633,7 +633,7 @@ function CheckinScreen() {
   if (loading && screen === 'status') {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <LoadingIndicator size="large" color={colors.primary} />
       </View>
     );
   }

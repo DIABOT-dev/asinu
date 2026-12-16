@@ -186,6 +186,7 @@ for (const language of ['vi', 'en']) for (const mode of ['light', 'dark']) {
       '../planName': { localizedPlanName },
     });
     const { inspection } = evaluate('app/subscription/index.tsx', {
+      '@/components/LoadingIndicator': { LoadingIndicator: 'ActivityIndicator' },
       react: h.react, 'react-native': { ...native, Platform: { OS: os }, useWindowDimensions: () => ({ width, fontScale }) },
       '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-image': { Image: 'Image' },
       'expo-linear-gradient': { LinearGradient: 'Gradient' },

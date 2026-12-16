@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { ActivityIndicator, Linking, Pressable, View } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Linking, Pressable, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useThemeColors } from "../../hooks/useThemeColors";
@@ -107,7 +108,7 @@ export function MedicationPurposeReview({
           )}
         </Text>
         {loading ? (
-          <ActivityIndicator color={colors.primary} />
+          <LoadingIndicator color={colors.primary} />
         ) : result?.source ? (
           <Pressable
             accessibilityRole="link"

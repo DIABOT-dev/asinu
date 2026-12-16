@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   Switch,
@@ -35,7 +35,7 @@ export function TaskReminderPermission() {
         )}
       </View>
       {state.loading || state.pending ? (
-        <ActivityIndicator color={colors.primary} />
+        <LoadingIndicator color={colors.primary} />
       ) : null}
       {state.failed ? (
         <Pressable

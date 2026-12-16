@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "../../components/ScaledText";
@@ -107,7 +108,7 @@ export function EarlySignalDetails({
       ]}
     >
       {evaluating ? (
-        <ActivityIndicator color="#F4FFFC" />
+        <LoadingIndicator color="#F4FFFC" labelStyle={{ color: "#F4FFFC" }} />
       ) : (
         <Text style={styles.primaryText}>{label}</Text>
       )}

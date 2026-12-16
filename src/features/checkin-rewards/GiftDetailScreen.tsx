@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Linking,
   Pressable,
   ScrollView,
@@ -149,7 +149,7 @@ export function GiftDetailScreen({
       </View>
       <ScrollView contentContainerStyle={{ padding: 24, gap: 24 }}>
         {busy ? (
-          <ActivityIndicator color={colors.primary} />
+          <LoadingIndicator color={colors.primary} />
         ) : visible ? (
           <>
             {!!visible.prizeImage && (

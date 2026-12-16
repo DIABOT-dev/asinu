@@ -51,7 +51,7 @@ function harness({enabled=false, visible=true}={}) {
   });
   const read=()=>{cursor=0;return runSharingFeature();};
   const {SpecialistSharingPermission}=evaluate('src/features/profile/SpecialistSharingPermission.tsx',{
-    '@expo/vector-icons':{Ionicons:'Icon'},'react-native':{ActivityIndicator:'Loading',Pressable:'Button',ScrollView:'Scroll',StyleSheet:{create:s=>s},Switch:'Switch',View:'View'},
+    '@expo/vector-icons':{Ionicons:'Icon'},'@/components/LoadingIndicator': { LoadingIndicator: 'Loading' }, 'react-native':{ActivityIndicator:'Loading',Pressable:'Button',ScrollView:'Scroll',StyleSheet:{create:s=>s},Switch:'Switch',View:'View'},
     'react-i18next':{useTranslation:()=>({t})},'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../../components/QueuedModal':{QueuedModal:'QueuedModal'},'../../components/ScaledText':{ScaledText:'Text'},
     '../../hooks/useThemeColors':{useThemeColors:()=>({colors:{primary:'#008577',primaryText:'#00695c',danger:'#b00020',background:'#f8fcfa',overlay:'#1235'}})},'../../lib/appEnv':flags,
     './useSpecialistSharingPermission':{useSpecialistSharingPermission:read},

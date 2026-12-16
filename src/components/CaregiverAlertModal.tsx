@@ -7,7 +7,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { ScaledText as Text } from './ScaledText';
 import { QueuedModal } from './QueuedModal';
 import {
@@ -166,7 +167,7 @@ export function CaregiverAlertModal() {
 
           {/* Actions */}
           {confirming ? (
-            <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: spacing.lg }} />
+            <LoadingIndicator size="small" color={colors.primary} style={{ marginTop: spacing.lg }} />
           ) : (
             <View style={styles.actions}>
               {ACTIONS.map(a => (

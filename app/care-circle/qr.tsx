@@ -3,8 +3,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
 import React, { useEffect, useMemo } from 'react';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -168,7 +168,7 @@ export default function CareCircleQrScreen() {
 
               {loading ? (
                 <View style={styles.qrLoadingBox}>
-                  <ActivityIndicator size="large" color={colors.primary} />
+                  <LoadingIndicator size="large" color={colors.primary} />
                   <Text style={styles.loadingText}>{t('qrCreating')}</Text>
                 </View>
               ) : qr ? (
@@ -199,7 +199,7 @@ export default function CareCircleQrScreen() {
               onPress={() => void save()}
               style={styles.refreshBtn}
             >
-              {saving ? <ActivityIndicator color={colors.primary} /> : <Ionicons name="download-outline" size={22} color={colors.primary} />}
+              {saving ? <LoadingIndicator color={colors.primary} /> : <Ionicons name="download-outline" size={22} color={colors.primary} />}
               <Text style={styles.refreshText}>{t(saving ? 'qrSaving' : 'qrSaveToPhotos')}</Text>
             </Pressable>}
             <AppAlertModal {...alertState} onDismiss={dismissAlert} queued />

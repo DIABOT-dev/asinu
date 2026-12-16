@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, Share, StyleSheet } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Pressable, Share, StyleSheet } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import * as Clipboard from "expo-clipboard";
@@ -29,7 +30,7 @@ export default function ArticleDetailRoute() {
   if (!hydrated)
     return (
       <Screen style={styles.center}>
-        <ActivityIndicator color={colors.primaryText} />
+        <LoadingIndicator color={colors.primaryText} />
       </Screen>
     );
   if (!token || !userId) return <Redirect href="/login" />;
@@ -211,7 +212,7 @@ export function ArticleDetailScreen({
   if (loading)
     return (
       <Screen style={styles.center}>
-        <ActivityIndicator color={colors.primaryText} />
+        <LoadingIndicator color={colors.primaryText} />
       </Screen>
     );
   if (!content)

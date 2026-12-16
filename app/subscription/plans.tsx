@@ -1,7 +1,8 @@
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScaledText as Text } from "../../src/components/ScaledText";
 import { Screen } from "../../src/components/Screen";
@@ -67,7 +68,7 @@ export default function SubscriptionPlansScreen() {
         </View>
         {loading && !status ? (
           <View style={styles.state}>
-            <ActivityIndicator color={colors.primary} />
+            <LoadingIndicator color={colors.primary} />
             <Text allowFontScaling style={styles.stateText}>{t("loadingPrices")}</Text>
           </View>
         ) : !status ? (

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { RefreshControl } from "react-native";
 import { useTranslation } from "react-i18next";
+import { LabeledRefreshControl } from "../../src/components/LabeledRefreshControl";
 import { Action, Note, V21Layout } from "../../src/features/v21/V21Layout";
 import { HealthCoinJourney } from "../../src/features/v21/HealthCoinJourney";
 import {
@@ -32,7 +32,7 @@ export default function CoinsScreen() {
         )
       }
       refreshControl={
-        <RefreshControl
+        <LabeledRefreshControl
           refreshing={coins.loading}
           onRefresh={() => void coins.refresh()}
         />

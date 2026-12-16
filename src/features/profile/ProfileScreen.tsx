@@ -14,8 +14,8 @@ import React, {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Image,
   Linking,
   Modal,
@@ -381,7 +381,7 @@ export default function ProfileScreen({
           )}
           {isUploadingAvatar && (
             <View style={styles.avatarLoadingOverlay}>
-              <ActivityIndicator size="small" color="#ffffff" />
+              <LoadingIndicator size="small" color="#ffffff" labelStyle={{ color: "#ffffff" }} />
             </View>
           )}
         </View>
@@ -876,7 +876,7 @@ export default function ProfileScreen({
                               )}
                             </Text>
                             {checkingUpdate && (
-                              <ActivityIndicator color={colors.primary} />
+                              <LoadingIndicator color={colors.primary} />
                             )}
                           </TouchableOpacity>
                           {/* Trợ giúp qua Zalo */}

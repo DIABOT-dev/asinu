@@ -63,6 +63,7 @@ function harness({ language = 'vi', settings = defaults, contacts = [], status, 
   }));
   const imports = {
     react: { __esModule: true, default: hooks, ...hooks },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': {
       ActivityIndicator: 'Spinner', Pressable: 'Button', ScrollView: 'ScrollView', Switch: 'Switch', View: 'View',
       StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width }),

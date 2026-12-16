@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Modal, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ScaledText as Text } from './ScaledText';
 import { useScaledTypography } from '../hooks/useScaledTypography';
@@ -13,9 +14,7 @@ interface LoadingOverlayProps {
 }
 
 export function LoadingOverlay({ visible, message }: LoadingOverlayProps) {
-  const { t } = useTranslation('common');
   const scaledTypography = useScaledTypography();
-  const displayMessage = message ?? t('loading');
   const { isDark } = useThemeColors();
   const styles = useMemo(() => StyleSheet.create({
     overlay: {
@@ -39,8 +38,8 @@ export function LoadingOverlay({ visible, message }: LoadingOverlayProps) {
     <Modal transparent visible={visible} animationType="fade">
       <View style={styles.overlay}>
         <View style={styles.loadingCard}>
-          <ActivityIndicator size="large" color="#d1d5db" />
-          <Text style={[styles.loadingText, { fontSize: scaledTypography.size.md }]}>{displayMessage}</Text>
+          <LoadingIndicator size="large" color="#d1d5db" labelStyle={styles.loadingText} />
+          {message && <Text style={[styles.loadingText, { fontSize: scaledTypography.size.md }]}>{message}</Text>}
         </View>
       </View>
     </Modal>

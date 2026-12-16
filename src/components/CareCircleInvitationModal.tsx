@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../features/auth/auth.store';
 import { type CareCircleInvitation, useCareCircle } from '../features/care-circle';
@@ -140,7 +141,7 @@ export function CareCircleInvitationModal({ enabled = true }: Props) {
             onPress={() => void accept()}
           >
             {accepting ? (
-              <ActivityIndicator color="#fff" />
+              <LoadingIndicator color="#fff" labelStyle={{ color: "#fff" }} />
             ) : (
               <>
                 <Ionicons name="checkmark-circle" size={25} color="#fff" />

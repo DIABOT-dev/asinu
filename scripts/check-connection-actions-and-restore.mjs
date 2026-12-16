@@ -163,6 +163,7 @@ for (const language of ['vi', 'en']) {
     const products = evaluate('src/features/iap/iap.catalog.ts', { 'react-native': { Platform: { OS: 'ios' } } })
       .FALLBACK_IAP_PRODUCTS.map(item => ({ ...item, localizedPrice: '$9.99', nativeProduct: {} }));
     const { IapPurchaseCard } = evaluate('src/features/iap/IapPurchaseCard.tsx', {
+      '@/components/LoadingIndicator': { LoadingIndicator: native.ActivityIndicator },
       react: h.react, 'react-native': { ...native, useWindowDimensions: () => ({ width: 430, fontScale: 1 }) }, '@expo/vector-icons': icons,
       'expo-image': { Image: 'Image' }, 'expo-linear-gradient': { LinearGradient: 'Gradient' },
       'react-i18next': { useTranslation: () => ({ t, i18n: { language } }) }, '../../components/ScaledText': { ScaledText: 'Text' },
@@ -191,6 +192,7 @@ for (const language of ['vi', 'en']) {
     const router = { canGoBack: () => canGoBack, back: () => calls.push('back'), replace: route => calls.push(route) };
     const { default: PlansScreen } = evaluate('app/subscription/plans.tsx', {
       react: h.react, 'react-native': native,
+      '@/components/LoadingIndicator': { LoadingIndicator: native.ActivityIndicator },
       'expo-router': { Stack: { Screen: 'StackScreen' }, useLocalSearchParams: () => ({}), useFocusEffect: fn => {
         currentFocus = fn;
         h.react.useEffect(() => { cleanup?.(); cleanup = fn(); }, [fn]);
@@ -401,6 +403,7 @@ for (const language of ['vi', 'en']) {
     theme.applyTheme('light'); const h = hooks(); const calls = []; let finish;
     const promise = new Promise(resolve => { finish = resolve; });
     const { RestoreLink } = evaluate('src/features/iap/RestoreLink.tsx', {
+      '@/components/LoadingIndicator': { LoadingIndicator: native.ActivityIndicator },
       react: h.react, 'react-native': native, '@expo/vector-icons': icons,
       'react-i18next': { useTranslation: () => ({ t }) },
       '../../components/ScaledText': { ScaledText: 'Text' }, '../../styles': theme,
@@ -458,6 +461,7 @@ for (const language of ['vi', 'en']) {
       const h = hooks(); const calls = [];
       const products = evaluate('src/features/iap/iap.catalog.ts', { 'react-native': { Platform: { OS: 'ios' } } }).FALLBACK_IAP_PRODUCTS.map(item => ({ ...item, nativeProduct: {} }));
       const { IapPurchaseCard } = evaluate('src/features/iap/IapPurchaseCard.tsx', {
+        '@/components/LoadingIndicator': { LoadingIndicator: native.ActivityIndicator },
         react: h.react, 'react-native': { ...native, useWindowDimensions: () => ({ width, fontScale }) }, '@expo/vector-icons': icons,
         'expo-image': { Image: 'Image' }, 'expo-linear-gradient': { LinearGradient: 'Gradient' },
         'react-i18next': { useTranslation: () => ({ t, i18n: { language } }) }, '../../components/ScaledText': { ScaledText: 'Text' },

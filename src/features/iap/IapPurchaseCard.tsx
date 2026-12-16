@@ -2,7 +2,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import { useScaledTypography } from "../../hooks/useScaledTypography";
@@ -382,7 +383,7 @@ export function IapPurchaseCard({
       {/* Plans list */}
       {choices.length === 0 ? (
         loading ? (
-          <ActivityIndicator color={colors.primary} style={styles.loading} />
+          <LoadingIndicator color={colors.primary} style={styles.loading} />
         ) : (
           <Text style={styles.noProducts}>{t("iapNoProducts")}</Text>
         )
@@ -414,7 +415,7 @@ export function IapPurchaseCard({
           >
             <View style={styles.buyButtonContent}>
               {busy ? (
-                <ActivityIndicator color={colors.primaryText} />
+                <LoadingIndicator color={colors.primaryText} />
               ) : (
                 <>
                   <MaterialCommunityIcons

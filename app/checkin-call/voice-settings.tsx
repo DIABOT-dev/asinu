@@ -1,7 +1,7 @@
 import { runNativePermission } from '../../src/lib/native-permissions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   AppState,
   Pressable,
   ScrollView,
@@ -58,7 +58,7 @@ export default function VoiceSettingsRoute() {
   const token = useAuthStore((state) => state.token);
   const hydrated = useAuthStore((state) => state.hydrated);
   const id = useAuthStore((state) => state.profile?.id);
-  if (!hydrated) return <ActivityIndicator color={colors.primaryDark} />;
+  if (!hydrated) return <LoadingIndicator color={colors.primaryDark} />;
   if (!token || !id) return <Redirect href="/login" />;
   return <VoiceSettings key={id} userId={id} />;
 }
@@ -472,7 +472,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
                 </View>
               </View>
               {areaLoading ? (
-                <ActivityIndicator color={colors.primaryDark} />
+                <LoadingIndicator color={colors.primaryDark} />
               ) : (
                 !selectedDeviceArea?.label && (
                   <Pressable
@@ -575,7 +575,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
         </Pressable>
         <Text style={styles.heading}>{t('personalization.screenTitle')}</Text>
         {busy && (
-          <ActivityIndicator
+          <LoadingIndicator
             color={colors.primaryDark}
             accessibilityLabel={tc('saving')}
           />
@@ -711,7 +711,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
             />
           </Pressable>
         )}
-        {!value && !error && <ActivityIndicator color={colors.primaryDark} />}
+        {!value && !error && <LoadingIndicator color={colors.primaryDark} />}
         {!!error && (
           <Text style={styles.error} accessibilityLiveRegion="polite">
             {error}

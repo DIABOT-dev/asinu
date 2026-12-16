@@ -1,8 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
@@ -101,9 +101,10 @@ export function IvrReplyVideoPlayer({ sessionId, onClose }: { sessionId: string;
             accessibilityState={{ busy: downloading, disabled: downloading }}
             disabled={downloading}
             onPress={() => void download("video/mp4", () => ivrApi.replyVideoUrl(sessionId))}
-            style={({ pressed }) => [styles.control, { backgroundColor: pressed ? colors.primaryLight : colors.surfaceMuted }]}
+            style={({ pressed }) => [styles.control, downloading && styles.controlLoading,
+              { backgroundColor: pressed ? colors.primaryLight : colors.surfaceMuted }]}
           >
-            {downloading ? <ActivityIndicator color={colors.primary} /> : (
+            {downloading ? <LoadingIndicator stacked color={colors.primary} /> : (
               <Ionicons accessible={false} name="download-outline" size={22} color={colors.primaryText} />
             )}
           </Pressable>
@@ -134,7 +135,7 @@ export function IvrReplyVideoPlayer({ sessionId, onClose }: { sessionId: string;
           </View>
         ) : !source ? (
           <View style={styles.status} accessibilityRole="progressbar" accessibilityLabel={t("ivr.openingReplyVideo")}>
-            <ActivityIndicator color={colors.primary} />
+            <LoadingIndicator color={colors.primary} />
             <Text style={{ color: colors.textSecondary }}>{t("ivr.openingReplyVideo")}</Text>
           </View>
         ) : Platform.OS === "web" ? (
@@ -181,6 +182,7 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, fontSize: 18, fontWeight: "700" },
   control: { width: 44, height: 44, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
+  controlLoading: { width: 68, height: "auto", minHeight: 44, paddingVertical: 3 },
   status: { flex: 1, padding: spacing.lg, alignItems: "center", justifyContent: "center", gap: spacing.md },
   statusText: { textAlign: "center" },
   downloadStatus: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },

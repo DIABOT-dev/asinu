@@ -2,8 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Linking,
   Pressable,
   ScrollView,
@@ -105,7 +105,7 @@ export default function FamilyEarlySignalScreen() {
 
       {loading ? (
         <View style={styles.state}>
-          <ActivityIndicator color={colors.primary} />
+          <LoadingIndicator color={colors.primary} />
           <Text style={{ color: colors.textSecondary }}>
             {tCommon("loading")}
           </Text>

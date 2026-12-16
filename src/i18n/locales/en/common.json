@@ -1,5 +1,6 @@
 {
   "loading": "Loading...",
+  "loadingIndicator": "Loading",
   "processing": "Processing...",
   "save": "Save",
   "saving": "Saving...",

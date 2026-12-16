@@ -5,8 +5,8 @@ import { Image } from 'react-native';
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -344,7 +344,7 @@ export default function LoginEmailScreen() {
                     style={styles.loginBtnGradient}
                   >
                     {loginButtonLoading ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
+                      <LoadingIndicator size="small" color="#FFFFFF" labelStyle={{ color: "#FFFFFF" }} />
                     ) : (
                       <>
                         <Ionicons name="log-in-outline" size={22} color="#FFFFFF" />
@@ -384,12 +384,13 @@ export default function LoginEmailScreen() {
                       disabled={isSubmitting}
                       style={({ pressed }) => [
                         styles.socialCard,
+                        isButtonLoading && styles.socialCardLoading,
                         pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
                         isSubmitting && { opacity: 0.5 },
                       ]}
                     >
                       {isButtonLoading ? (
-                        <ActivityIndicator size="small" color="#20BCB4" />
+                        <LoadingIndicator size="small" color="#20BCB4" />
                       ) : (
                         <>
                           {provider === 'google' ? (
@@ -717,6 +718,7 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>, isDark
       shadowOffset: { width: 0, height: 1 },
       elevation: 1,
     },
+    socialCardLoading: { height: 'auto', minHeight: 52, paddingVertical: 6 },
     socialCardText: {
       fontSize: 13,
       fontWeight: '600',

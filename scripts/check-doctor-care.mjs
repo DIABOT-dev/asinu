@@ -179,6 +179,7 @@ function harness(consent = "pending", planState = "proposed") {
     "react-i18next": {
       useTranslation: () => ({ t, i18n: { language: "vi" } }),
     },
+    "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
     "react-native": {
       ActivityIndicator: "Spinner",
       Alert: { alert() {} },

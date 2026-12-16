@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -95,7 +96,6 @@ export function AppUpdateExperience({ visible, version, phase, downloadedBytes, 
               <View style={styles.progressIntro}>
                 <View style={styles.appIconWrap}>
                   <Image source={APP_ICON} style={styles.appIcon} contentFit="cover" accessible={false} />
-                  {(installing || phase === 'starting' || phase === 'pending') && <ActivityIndicator size="large" color="#08B8A2" style={styles.loadingIndicator} />}
                   {ready && <View style={styles.readyCheck}><Ionicons name="checkmark" size={22} color="#F5FFFB" /></View>}
                 </View>
                 <Text accessibilityRole="header" style={[styles.title, styles.center]}>{t(`appUpdate.${stageKey}`)}</Text>
@@ -107,13 +107,12 @@ export function AppUpdateExperience({ visible, version, phase, downloadedBytes, 
                   accessibilityValue={percent === null ? { text: t(`appUpdate.${stageKey}`) } : { min: 0, max: 100, now: percent }}
                   style={styles.progressSection}
                 >
-                  <View style={styles.progressLine}>
+                  {percent === null ? <LoadingIndicator size="small" color="#009F96" /> : <View style={styles.progressLine}>
                     <View style={styles.track}>
-                      {percent !== null ? <LinearGradient colors={['#009780', '#008D94']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${percent}%` }]} />
-                        : <ActivityIndicator size="small" color="#009F96" />}
+                      <LinearGradient colors={['#009780', '#008D94']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.fill, { width: `${percent}%` }]} />
                     </View>
-                    {percent !== null && <Text style={styles.percent}>{percent}%</Text>}
-                  </View>
+                    <Text style={styles.percent}>{percent}%</Text>
+                  </View>}
                   {measured && <Text style={styles.bytes}>{t('appUpdate.downloadSize', { downloaded: megabytes(downloadedBytes), total: megabytes(totalBytes) })}</Text>}
                 </View>
               </View>
@@ -186,7 +185,6 @@ function makeStyles(dark: boolean) {
     progressIntro: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 22 },
     appIconWrap: { marginBottom: 28, alignItems: 'center', justifyContent: 'center', width: 112, height: 112 },
     appIcon: { width: 96, height: 96, borderRadius: 24 },
-    loadingIndicator: { position: 'absolute', right: -12, bottom: -12 },
     readyCheck: { position: 'absolute', right: -4, bottom: -4, borderRadius: 18, backgroundColor: '#00AA91', padding: 6 },
     progressSection: { width: '100%', marginTop: 26, marginBottom: 14 },
     progressLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },

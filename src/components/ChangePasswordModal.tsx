@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { authApi } from '../features/auth/auth.api';
 import { useAuthStore } from '../features/auth/auth.store';
 import { useScaledTypography } from '../hooks/useScaledTypography';
@@ -118,7 +119,7 @@ export default function ChangePasswordModal({ visible, onClose }: Props) {
               disabled={submitting || !current || !next || !confirm}
               onPress={handleSubmit}
             >
-              {submitting ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.submitBtnText}>{t('save')}</Text>}
+              {submitting ? <LoadingIndicator color="#ffffff" labelStyle={{ color: "#ffffff" }} /> : <Text style={styles.submitBtnText}>{t('save')}</Text>}
             </Pressable>
           </Pressable>
         </Pressable>

@@ -184,6 +184,7 @@ export function CheckinQuestionLoading({
           <Text style={[styles.number, { color: colors.primaryText }]}>{percent}%</Text>
         </View>
       )}
+      <Text style={[styles.loadingLabel, { color: colors.textSecondary }]}>{t('common:loadingIndicator')}</Text>
       <Text
         accessibilityRole="header"
         accessibilityLiveRegion="polite"
@@ -219,5 +220,6 @@ const styles = StyleSheet.create({
   percent: { borderRadius: 24, paddingVertical: 4, paddingHorizontal: 14 },
   number: { fontSize: 22, lineHeight: 30, fontWeight: '700', fontVariant: ['tabular-nums'] },
   title: { width: '100%', fontSize: 22, lineHeight: 30, fontWeight: '700', textAlign: 'center' },
+  loadingLabel: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   detail: { width: '100%', fontSize: 15, lineHeight: 23, textAlign: 'center' },
 });

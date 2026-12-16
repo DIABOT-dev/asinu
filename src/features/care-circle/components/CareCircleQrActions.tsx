@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { ScaledText as Text } from '../../../components/ScaledText';
 import { useThemeColors } from '../../../hooks/useThemeColors';
@@ -25,7 +26,7 @@ export function CareCircleQrActions() {
       <View style={[styles.codeFrame, !loading && qr && styles.qrCodeFrame]} accessible accessibilityLabel={t('qrIdentityHint')}>
         {loading ? (
           <View style={[styles.placeholder, { width: codeSize + 32, minHeight: codeSize + 32 }]}>
-            <ActivityIndicator size="large" color={colors.primaryDark} />
+            <LoadingIndicator size="large" color={colors.primaryDark} />
             <Text style={[styles.message, { color: colors.textSecondary }]}>{t('qrCreating')}</Text>
           </View>
         ) : qr ? (
@@ -48,7 +49,7 @@ export function CareCircleQrActions() {
         onPress={() => void save()}
         style={({ pressed }) => [styles.save, { opacity: pressed || saving ? 0.65 : 1 }]}
       >
-        {saving ? <ActivityIndicator color={colors.primaryDark} /> : <Ionicons name="download-outline" size={22} color={colors.primaryDark} />}
+        {saving ? <LoadingIndicator color={colors.primaryDark} /> : <Ionicons name="download-outline" size={22} color={colors.primaryDark} />}
         <Text style={[styles.retryText, { color: colors.primaryText }]}>{t(saving ? 'qrSaving' : 'qrSaveToPhotos')}</Text>
       </Pressable>}
       <AppAlertModal {...alertState} onDismiss={dismissAlert} queued />

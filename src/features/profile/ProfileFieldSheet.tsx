@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -753,7 +753,7 @@ export function ProfileFieldSheet({
               accessibilityState={{ disabled, busy: saving }}
             >
               {saving ? (
-                <ActivityIndicator color="#F2FFFC" />
+                <LoadingIndicator color="#F2FFFC" labelStyle={{ color: "#F2FFFC" }} />
               ) : (
                 <Text style={styles.saveText}>{tc("save")}</Text>
               )}

@@ -2,8 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   Share,
@@ -198,7 +198,7 @@ export default function PrivacyCenterScreen() {
               ]}
             >
               {busy === "export" ? (
-                <ActivityIndicator color={colors.primaryText} />
+                <LoadingIndicator color={colors.primaryText} />
               ) : (
                 <Ionicons
                   name="download-outline"
@@ -240,7 +240,7 @@ export default function PrivacyCenterScreen() {
             </Text>
           </View>
           {busy === "delete" && (
-            <ActivityIndicator
+            <LoadingIndicator
               accessibilityLabel={t("privacyAction_delete")}
               color={colors.danger}
             />
@@ -290,7 +290,7 @@ export default function PrivacyCenterScreen() {
           {showHistory ? (
             <View style={styles.history}>
               {receiptsLoading ? (
-                <ActivityIndicator
+                <LoadingIndicator
                   accessibilityLabel={t("privacyHistoryLoading")}
                   color={colors.primaryText}
                 />

@@ -1,14 +1,13 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
   useWindowDimensions,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
@@ -18,6 +17,7 @@ import {
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LabeledRefreshControl } from "../../components/LabeledRefreshControl";
 import { QueuedModal } from "../../components/QueuedModal";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useGuardedRouter } from "../../hooks/useGuardedRouter";
@@ -95,7 +95,7 @@ function Button({
         (disabled || busy || pressed) && s.disabled,
       ]}
     >
-      {busy && <ActivityIndicator color={color} />}
+      {busy && <LoadingIndicator color={color} labelStyle={{ color }} />}
       <Text style={[s.buttonText, { color }]}>{label}</Text>
     </Pressable>
   );
@@ -309,7 +309,7 @@ export function MedicationOverviewPanel({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          <RefreshControl
+          <LabeledRefreshControl
             refreshing={med.loading}
             onRefresh={() => void med.refresh()}
             tintColor={colors.primary}
@@ -332,7 +332,7 @@ export function MedicationOverviewPanel({
         {!med.data ? (
           <View style={s.empty}>
             {med.loading && (
-              <ActivityIndicator
+              <LoadingIndicator
                 accessibilityLabel={t("loading")}
                 color={colors.primary}
               />
@@ -410,7 +410,7 @@ export function MedicationOverviewPanel({
                   </View>
                 )}
                 {med.todayLoading && !med.doses.length && (
-                  <ActivityIndicator
+                  <LoadingIndicator
                     accessibilityLabel={t("loading")}
                     color={colors.primary}
                   />

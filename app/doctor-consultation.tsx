@@ -13,8 +13,8 @@ import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   BackHandler,
   Image,
   Keyboard,
@@ -22,7 +22,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -33,6 +32,7 @@ import * as ImagePicker from "expo-image-picker";
 import { File as CacheFile } from "expo-file-system";
 import { ScaledText as Text } from "../src/components/ScaledText";
 import { AppAlertModal } from "../src/components/AppAlertModal";
+import { LabeledRefreshControl } from "../src/components/LabeledRefreshControl";
 import { ScreenBackButton } from "../src/components/ScreenHeaderButton";
 import { useAuthStore } from "../src/features/auth/auth.store";
 import { apiClient, getApiErrorMessage } from "../src/lib/apiClient";
@@ -995,7 +995,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           showsVerticalScrollIndicator={false}
           alwaysBounceVertical
           refreshControl={
-            <RefreshControl
+            <LabeledRefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
               enabled={!isSubmitting && !isDiscarding}
@@ -1019,7 +1019,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           {/* Mô tả và sàng lọc */}
           {/* ========================================================================= */}
           {(isDiscarding || (currentStep === 1 && !conditionDraft.ready)) && (
-            <ActivityIndicator
+            <LoadingIndicator
               accessibilityLabel={t("common:loading")}
               color={colors.primaryText}
             />
@@ -1066,7 +1066,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                     {t(checkinPreview.returnToCheckin ? "doctorCheckinReturnAction" : "common:retry")}
                   </Text>
                 </Pressable>
-              </> : <ActivityIndicator accessibilityLabel={t("common:loading")} color={colors.primaryText} />}
+              </> : <LoadingIndicator accessibilityLabel={t("common:loading")} color={colors.primaryText} />}
             </View>
           )}
           {currentStep === 3 && !isDiscarding && (
@@ -1084,7 +1084,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
               </Text>
               {(directory.error || (directory.loading && (!choosingSpecialty || !specialties.length))) && (
                 <View style={styles.directoryNotice} accessibilityLiveRegion="polite">
-                  {directory.loading && <ActivityIndicator color={colors.primaryText} />}
+                  {directory.loading && <LoadingIndicator color={colors.primaryText} />}
                   <Text
                     accessibilityRole={directory.error ? "alert" : undefined}
                     style={[styles.expertSupportingText, styles.expertTextColumn, { color: colors.textSecondary }]}
@@ -1514,9 +1514,10 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
               ]}
             >
               {isSubmitting ? (
-                <ActivityIndicator
+                <LoadingIndicator
                   accessibilityLabel={t("doctorConsultationSubmitting")}
                   color={isDark ? colors.background : colors.surface}
+                  labelStyle={{ color: isDark ? colors.background : colors.surface }}
                 />
               ) : (
                 <Text style={[styles.reviewSubmitText, { color: isDark ? colors.background : colors.surface }]}>
@@ -1606,7 +1607,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
               </Pressable>
             </View>
             {reviewsLoading ? (
-              <ActivityIndicator
+              <LoadingIndicator
                 color="#3A968B"
                 style={{ marginVertical: 32 }}
               />

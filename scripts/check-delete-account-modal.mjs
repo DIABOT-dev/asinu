@@ -34,6 +34,7 @@ function harness(language = 'vi', dark = false) {
   };
   const Screen = evaluate('src/components/DeleteAccountModal.tsx', {
     react: runtime, '@expo/vector-icons': { MaterialCommunityIcons: 'Icon' }, 'expo-linear-gradient': { LinearGradient: 'Gradient' },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': { ActivityIndicator: 'Spinner', KeyboardAvoidingView: 'Keyboard', Modal: 'Modal', Platform: { OS: 'ios' }, Pressable: 'Button', ScrollView: 'Scroll', View: 'View', StyleSheet: { create: x => x, hairlineWidth: 1, absoluteFill: {} } },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 20, bottom: 20 }) },
     'react-i18next': { useTranslation: namespace => ({ t: namespace === 'settings' ? t : key => common[key] }) },

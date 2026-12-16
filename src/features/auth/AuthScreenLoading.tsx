@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useThemeColors } from '../../hooks/useThemeColors';
 
@@ -8,7 +9,7 @@ export function AuthScreenLoading() {
   const { colors, isDark } = useThemeColors();
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#0A1A2F' : '#FAFCFE' }]}>
-      <ActivityIndicator size="large" color={colors.primary}
+      <LoadingIndicator size="large" color={colors.primary}
         accessibilityRole="progressbar" accessibilityLabel={t('loading')} />
     </View>
   );

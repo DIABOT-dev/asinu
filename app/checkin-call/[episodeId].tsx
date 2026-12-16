@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { AppState, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
@@ -59,7 +60,7 @@ export default function CheckinCallScreen() {
   // API/audio only after authentication is ready, and unmount on logout.
   if (!hydrated || loading) return (
     <View style={[styles.root, styles.centerContainer]}>
-      <ActivityIndicator size="large" color="#059669" />
+      <LoadingIndicator size="large" color="#059669" />
       <Text style={styles.status}>{t('statusPreparing')}</Text>
     </View>
   );
@@ -795,7 +796,7 @@ function AuthenticatedCheckinCallScreen() {
   );
   const processingFeedback = busy ? (
     <View style={styles.processingFeedback}>
-      <ActivityIndicator size="small" color="#087f6d" />
+      <LoadingIndicator size="small" color="#087f6d" />
       <Text style={styles.processingText} accessibilityLiveRegion="polite">{t('playback.savingResponse')}</Text>
     </View>
   ) : null;
@@ -829,7 +830,7 @@ function AuthenticatedCheckinCallScreen() {
 
       {!attempt && (
         <View style={styles.centerContainer}>
-          {!error && <ActivityIndicator size="large" color="#059669" />}
+          {!error && <LoadingIndicator size="large" color="#059669" />}
           <Text style={styles.status}>{error || t(statusKey)}</Text>
           {!!error && (
             <Pressable accessibilityRole="button" style={styles.replay} onPress={() => { setError(''); setReload(value => value + 1); }}>
@@ -1019,7 +1020,7 @@ function AuthenticatedCheckinCallScreen() {
               disabled={busy}
             >
               {busy ? (
-                <ActivityIndicator color="#ffffff" size="small" />
+                <LoadingIndicator color="#ffffff" labelStyle={{ color: "#ffffff" }} size="small" />
               ) : (
                 <Text style={styles.familyActionTextUrgent}>{t('confirmCheck')}</Text>
               )}
@@ -1326,7 +1327,7 @@ function AuthenticatedCheckinCallScreen() {
                   </>
                 )}
 
-                {busy && <ActivityIndicator color="#08b8a2" />}
+                {busy && <LoadingIndicator color="#08b8a2" />}
                 <Text style={styles.triageGuarantee}>{t('triageGuarantee')}</Text>
               </View>
 

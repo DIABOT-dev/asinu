@@ -2,8 +2,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -363,9 +363,10 @@ export default function DeleteAccountModal({
                     style={StyleSheet.absoluteFill}
                   />
                   {isDeleting ? (
-                    <ActivityIndicator
+                    <LoadingIndicator
                       accessibilityLabel={t('deleteProcessing')}
                       color={lightColors.surface}
+                      labelStyle={{ color: lightColors.surface }}
                     />
                   ) : (
                     <Text style={[styles.buttonText, styles.removeText]}>

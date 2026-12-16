@@ -9,8 +9,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
@@ -160,7 +160,7 @@ const CurrentPlanCard = memo(function CurrentPlanCard({
         <View style={styles.currentPlanTitleRow}>
           <Text style={styles.currentPlanLabel}>{t("v2CurrentPlan")}</Text>
           {loading ? (
-            <ActivityIndicator size="small" color={colors.primary} />
+            <LoadingIndicator size="small" color={colors.primary} />
           ) : status ? (
             <View
               style={[
@@ -523,23 +523,15 @@ export default function SubscriptionScreen() {
                 loading && styles.protectedHeaderButtonDisabled,
               ]}
             >
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={27}
-                color={isDark ? "#8bdce3" : "#398ea5"}
-              />
               {loading ? (
-                <ActivityIndicator
-                  color={colors.primary}
-                  size="small"
-                  style={styles.protectedHeaderLoading}
-                />
+                <LoadingIndicator stacked color={colors.primary} />
               ) : (
-                <View style={styles.protectedCountBadge}>
-                  <Text style={styles.protectedCountBadgeText}>
-                    {protectedMemberCount}
-                  </Text>
-                </View>
+                <>
+                  <Ionicons name="shield-checkmark-outline" size={27} color={isDark ? "#8bdce3" : "#398ea5"} />
+                  <View style={styles.protectedCountBadge}>
+                    <Text style={styles.protectedCountBadgeText}>{protectedMemberCount}</Text>
+                  </View>
+                </>
               )}
             </Pressable>
           </View>
@@ -736,10 +728,11 @@ export default function SubscriptionScreen() {
                           disabled={memberBusy === member.userId}
                           hitSlop={6}
                           onPress={() => removeMember(member.userId)}
-                          style={styles.removeBtn}
+                          style={[styles.removeBtn, memberBusy === member.userId && styles.loadingButton]}
                         >
                           {memberBusy === member.userId ? (
-                            <ActivityIndicator
+                            <LoadingIndicator
+                              stacked
                               size="small"
                               color={colors.textSecondary}
                             />
@@ -851,7 +844,7 @@ export default function SubscriptionScreen() {
                               {candidate.name}
                             </Text>
                             {memberBusy === candidate.userId ? (
-                              <ActivityIndicator color={colors.primary} />
+                              <LoadingIndicator color={colors.primary} />
                             ) : (
                               <Ionicons
                                 name="add-circle-outline"
@@ -923,13 +916,7 @@ function createStyles(
       backgroundColor: isDark ? "#1a3947" : "#eafaff",
     },
     protectedHeaderButtonPressed: { opacity: 0.58 },
-    protectedHeaderButtonDisabled: { opacity: 0.62 },
-    protectedHeaderLoading: {
-      position: "absolute",
-      right: -1,
-      top: -1,
-      transform: [{ scale: 0.65 }],
-    },
+    protectedHeaderButtonDisabled: { opacity: 0.62, width: 68, height: "auto", minHeight: 44, paddingVertical: 3 },
     protectedCountBadge: {
       alignItems: "center",
       backgroundColor: isDark ? "#fb923c" : "#ea580c",
@@ -1118,6 +1105,7 @@ function createStyles(
       justifyContent: "center",
       width: 44,
     },
+    loadingButton: { width: 68, height: "auto", minHeight: 44, paddingVertical: 3 },
     freeHintCard: {
       alignItems: "center",
       backgroundColor: isDark ? "#064e3b18" : "#f0fdf4",

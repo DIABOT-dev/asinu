@@ -1,5 +1,5 @@
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -122,10 +122,10 @@ export function HealthArticleReading({
             }}
             disabled={saving}
             onPress={onSave}
-            style={styles.headerButton}
+            style={[styles.headerButton, saving && styles.headerButtonLoading]}
           >
             {saving ? (
-              <ActivityIndicator color={colors.primaryText} />
+              <LoadingIndicator stacked color={colors.primaryText} />
             ) : (
               <Ionicons
                 name={article.is_saved ? "bookmark" : "bookmark-outline"}
@@ -350,6 +350,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  headerButtonLoading: { width: 68, height: 'auto', minHeight: 44, paddingVertical: 3 },
   headerTitle: {
     flex: 1,
     textAlign: "center",

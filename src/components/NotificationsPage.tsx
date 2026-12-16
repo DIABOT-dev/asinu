@@ -3,18 +3,18 @@ import { useFocusEffect } from 'expo-router';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
-  ActivityIndicator,
   BackHandler,
   FlatList,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppAlertModal, useAppAlert } from './AppAlertModal';
+import { LabeledRefreshControl } from './LabeledRefreshControl';
 import { Screen } from './Screen';
 import { ScreenBackButton } from './ScreenHeaderButton';
 import { NotificationIcon } from './NotificationIcon';
@@ -681,7 +681,7 @@ export function NotificationsPage() {
               maxToRenderPerBatch={10}
               windowSize={5}
               refreshControl={
-                <RefreshControl
+                <LabeledRefreshControl
                   refreshing={refreshing}
                   onRefresh={handleRefresh}
                   tintColor={colors.primary}
@@ -760,8 +760,7 @@ export function NotificationsPage() {
               ListFooterComponent={
                 loadingMore ? (
                   <View style={styles.footerLoader}>
-                    <ActivityIndicator size="small" color={colors.primary} />
-                    <Text style={styles.footerText}>{t('loading')}</Text>
+                    <LoadingIndicator size="small" color={colors.primary} />
                   </View>
                 ) : (
                   <View style={{ height: insets.bottom + spacing.xl }} />
@@ -1062,10 +1061,6 @@ function createStyles(
       justifyContent: 'center',
       flexDirection: 'row',
       gap: spacing.sm,
-    },
-    footerText: {
-      color: colors.textSecondary,
-      fontSize: scaledTypography.size.sm,
     },
     retryButton: {
       minHeight: 44,

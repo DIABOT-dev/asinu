@@ -44,6 +44,7 @@ function harness(language = 'vi', initial = {}) {
       useMemo: factory => factory(), useCallback: callback => callback,
       useEffect: effect => { if (!mounted) effects.push(effect); },
     },
+    '@/components/LoadingIndicator': { LoadingIndicator: 'ActivityIndicator' },
     'react-native': { View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', ActivityIndicator: 'ActivityIndicator',
       StyleSheet: { create: value => value, hairlineWidth: 1 }, Share: { share: async data => { shares.push(data); } } },
     '@expo/vector-icons': { Ionicons: 'Icon' },

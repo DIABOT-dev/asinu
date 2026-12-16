@@ -217,6 +217,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
         }),
       },
       "react-i18next": { useTranslation: () => ({ t, i18n: { language } }) },
+      "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
       "react-native": {
         ActivityIndicator: "Spinner",
         AppState: {
@@ -598,6 +599,7 @@ await test("full-screen photo preserves aspect ratio and clamps zoom", () => {
   const { ConsultationPhotoViewer } = evaluate("src/features/doctor-consultation/ConsultationPhotoViewer.tsx", {
     react: runtime,
     "@expo/vector-icons": { Ionicons: "Icon" },
+    "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
     "react-native": { ActivityIndicator: "Spinner", Image: "Image", Modal: "Modal", Pressable: "Button",
       StyleSheet: { create: (value) => value }, View: "View" },
     "react-native-gesture-handler": { Gesture: { Pinch: gesture, Pan: gesture, Tap: gesture, Simultaneous: (...items) => items },
@@ -1822,6 +1824,7 @@ await test("an older development client can open a consultation call in the brow
   const h = harness("vi");
   let closed = false;
   const { ConsultationCallScreen } = evaluate("src/features/doctor-consultation/ConsultationCallScreen.tsx", {
+    "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
     "@expo/vector-icons": { Ionicons: "Icon" },
     "expo-audio": { useAudioPlayer: () => null },
     "react": { ...runtime, useMemo: (make) => make() },

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { ScaledText as Text } from '../../components/ScaledText';
@@ -269,7 +270,7 @@ export function DoctorConsultationIntake(props: IntakeProps) {
           <Text style={[styles.continueLabel, { color: colors.surface }]}>{t('doctorScreeningStart')}</Text>
         </Pressable>
       )}
-      {screening.busy && <ActivityIndicator accessibilityLabel={t('doctorScreeningChecking')} color={colors.primaryText} />}
+      {screening.busy && <LoadingIndicator accessibilityLabel={t('doctorScreeningChecking')} color={colors.primaryText} />}
       {screening.error && (
         <View style={styles.summary}>
           <Text accessibilityRole="alert" style={[styles.helper, { color: colors.danger }]}>{t('doctorScreeningError')}</Text>
