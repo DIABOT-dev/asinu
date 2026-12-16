@@ -344,4 +344,26 @@ await test('comparison is below the FAQ, and checkout stays on the separate scre
     assert.equal(Object.hasOwn(catalog, 'iapAnnualGiftAvailability'), false);
   }
 });
+await test('IAP product metadata is reused for the same language and platform', async () => {
+  const calls = [];
+  const platform = { OS: 'ios' };
+  const i18n = { language: 'vi' };
+  const { iapApi } = evaluate('src/features/iap/iap.api.ts', {
+    '../../lib/apiClient': { apiClient: async (path) => {
+      calls.push(path);
+      return { ok: true, products: [{ id: `${platform.OS}:${i18n.language}` }] };
+    } },
+    '../../i18n': { default: i18n, __esModule: true },
+    'react-native': { Platform: platform },
+  });
+  const [first, parallel] = await Promise.all([iapApi.fetchProducts(), iapApi.fetchProducts()]);
+  assert.deepEqual(parallel, first);
+  assert.deepEqual(await iapApi.fetchProducts(), first);
+  assert.deepEqual(calls, ['/api/iap/products?platform=apple']);
+  i18n.language = 'en';
+  assert.equal((await iapApi.fetchProducts()).products[0].id, 'ios:en');
+  platform.OS = 'android';
+  assert.equal((await iapApi.fetchProducts()).products[0].id, 'android:en');
+  assert.equal(calls.length, 3);
+});
 console.log(`Subscription benefits and scenario comparison: ${checks} regressions passed.`);

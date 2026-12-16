@@ -4,6 +4,7 @@
  */
 
 import { apiClient } from '../../lib/apiClient';
+import i18n from '../../i18n';
 import { Platform } from 'react-native';
 import type {
   IapProductsResponse,
@@ -11,13 +12,34 @@ import type {
   IapVerifyResponse,
 } from './iap.types';
 
+const PRODUCT_CATALOG_TTL_MS = 5 * 60_000;
+const productCatalog = new Map<string, { value: IapProductsResponse; expiresAt: number }>();
+const productRequests = new Map<string, Promise<IapProductsResponse>>();
+
 export const iapApi = {
   /**
    * Static catalogue — used by the client to show pricing before StoreKit
    * resolves on slow networks. Public endpoint, no auth required.
    */
   async fetchProducts() {
-    return apiClient<IapProductsResponse>(`/api/iap/products?platform=${Platform.OS === 'ios' ? 'apple' : 'google'}`);
+    const platform = Platform.OS === 'ios' ? 'apple' : 'google';
+    const language = i18n.language?.toLowerCase().startsWith('en') ? 'en' : 'vi';
+    const key = `${platform}:${language}`;
+    const cached = productCatalog.get(key);
+    if (cached && cached.expiresAt > Date.now()) { return cached.value; }
+
+    const pending = productRequests.get(key);
+    if (pending) { return pending; }
+    const request = apiClient<IapProductsResponse>(`/api/iap/products?platform=${platform}`)
+      .then((value) => {
+        if (value.ok && value.products.length > 0) {
+          productCatalog.set(key, { value, expiresAt: Date.now() + PRODUCT_CATALOG_TTL_MS });
+        }
+        return value;
+      })
+      .finally(() => productRequests.delete(key));
+    productRequests.set(key, request);
+    return request;
   },
 
   /**
