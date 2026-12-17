@@ -8,7 +8,7 @@ const read = (file) => fs.readFileSync(file, "utf8");
 const tick = async () => {
   for (let i = 0; i < 40; i++) await Promise.resolve();
 };
-function load(file, imports = {}) {
+function load(file, imports = {}, timers = globalThis) {
   const module = { exports: {} };
   const source = ts.transpileModule(read(file), {
     compilerOptions: {
@@ -17,7 +17,7 @@ function load(file, imports = {}) {
       jsx: ts.JsxEmit.ReactJSX,
     },
   }).outputText;
-  new Function("module", "exports", "require", "FormData", source)(
+  new Function("module", "exports", "require", "FormData", "setTimeout", "clearTimeout", source)(
     module,
     module.exports,
     (name) => {
@@ -25,7 +25,9 @@ function load(file, imports = {}) {
       assert.ok(name in imports, `Unexpected dependency ${name}`);
       return imports[name];
     },
-    imports.FormData ?? FormData
+    imports.FormData ?? FormData,
+    timers.setTimeout,
+    timers.clearTimeout,
   );
   return module.exports;
 }
@@ -219,9 +221,9 @@ for (const language of ["vi", "en"]) for (const platform of ["ios", "android"]) 
 async function historyHarness(tasks, isDark = false, clinics = []) {
   const runtime = hooks();
   const navigation = [];
+  const requests = [];
   const colors = isDark ? theme.darkColors : theme.lightColors;
   const environment = { env: { doctorTenantId: "default-clinic" } };
-  const requests = [];
   const taskService = load("src/features/doctor-consultation/consultation-tasks.ts", {
     "../../lib/appEnv": { isExpertConsultationEnabled: true },
     "../../lib/env": environment,
@@ -263,9 +265,9 @@ async function historyHarness(tasks, isDark = false, clinics = []) {
       useSafeAreaInsets: () => ({ top: 59, bottom: 34 }),
     },
     "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
+    "../src/components/AppActionSheetModal": { AppActionSheetModal: "FilterSheet" },
     "../src/components/LabeledRefreshControl": { LabeledRefreshControl: "Refresh" },
     "../src/components/ScaledText": { ScaledText: "Text" },
-    "../src/components/AppActionSheetModal": { AppActionSheetModal: "FilterSheet" },
     "../src/components/Screen": { Screen: "Screen" },
     "../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
     "../src/hooks/useThemeColors": { useThemeColors: () => ({ colors, isDark }) },
@@ -322,9 +324,9 @@ await test("history cards keep closed cases and follow-ups legible when later me
   const followup = {
     ...closed,
     task_id: "followup-1",
+    created_at: "2026-11-19T08:30:00Z",
     follow_up_until: "2099-09-01T00:00:00Z",
     latest_message: "[ASINU_VOICE] private attachment metadata",
-    created_at: "2026-11-19T08:30:00Z",
   };
   const { list } = await historyHarness([closed, followup]);
   assert.deepEqual(list.data.map(({ task_id }) => task_id), ["followup-1", "closed-1"]);
@@ -337,8 +339,6 @@ await test("history cards keep closed cases and follow-ups legible when later me
   assert.ok(!testText(followup).some((text) => String(text).includes("private attachment metadata")));
 });
 
-await test("history distinguishes completed and expired requests in both themes", async () => {
-  const tasks = ["completed", "expired"].map((status) => ({
 await test("history sends both selected filters to each clinic and can return to all results", async () => {
   const task = { task_id: "task-1", summary: "Tư vấn", created_at: "2026-11-19T08:27:00Z" };
   const { render, requests } = await historyHarness([task], false, [{ tenant_id: "clinic-2" }]);
@@ -370,6 +370,8 @@ await test("history sends both selected filters to each clinic and can return to
   assert.deepEqual(reset.list.data.map(({ task_id }) => task_id), ["task-1"]);
 });
 
+await test("history distinguishes completed and expired requests in both themes", async () => {
+  const tasks = ["completed", "expired"].map((status) => ({
     task_id: status,
     status,
     summary: "Tư vấn sức khỏe",
@@ -522,6 +524,34 @@ function harness(language = "vi", platform = "ios") {
       "../../lib/appEnv": { isExpertConsultationEnabled: true },
     }
   );
+  const paymentListeners = new Set();
+  const appStateListeners = new Set();
+  const paymentTimers = new Map();
+  const appState = {
+    currentState: "active",
+    addEventListener(_name, listener) {
+      appStateListeners.add(listener);
+      return { remove: () => appStateListeners.delete(listener) };
+    },
+  };
+  const paymentHook = load("src/features/doctor-consultation/useConsultationPaymentStatus.ts", {
+    react: runtime,
+    "expo-router": { useFocusEffect: (effect) => runtime.useEffect(effect, [effect]) },
+    "react-native": { AppState: appState },
+    "../../lib/apiClient": { apiClient },
+    "../../lib/appEnv": { isExpertConsultationEnabled: true },
+    "../../lib/realtimeSync": { subscribeRealtimeRefresh: (_target, listener) => {
+      paymentListeners.add(listener);
+      return () => paymentListeners.delete(listener);
+    } },
+  }, {
+    setTimeout(callback) {
+      const id = Symbol();
+      paymentTimers.set(id, callback);
+      return id;
+    },
+    clearTimeout: (id) => paymentTimers.delete(id),
+  });
   let renderingRoute = false;
   const Screen = load("app/doctor-consultation.tsx", {
     react: {
@@ -601,6 +631,7 @@ function harness(language = "vi", platform = "ios") {
     "../src/features/doctor-consultation/ConsultationPaymentPanel": {
       ConsultationPaymentPanel: "PaymentPanel",
     },
+    "../src/features/doctor-consultation/useConsultationPaymentStatus": paymentHook,
     "../src/features/doctor-consultation/useConsultationDraft": draftHook,
     "../src/features/doctor-consultation/useConsultationScreening":
       screeningHook,
@@ -739,6 +770,16 @@ function harness(language = "vi", platform = "ios") {
     cancelDraft,
     review,
     pressHardwareBack: () => hardwareBack?.() ?? false,
+    notifyPayment: () => paymentListeners.forEach((listener) => listener()),
+    setAppState(state) {
+      appState.currentState = state;
+      appStateListeners.forEach((listener) => listener(state));
+    },
+    runPaymentTimer() {
+      const [timer = []] = paymentTimers;
+      paymentTimers.delete(timer[0]);
+      timer[1]?.();
+    },
     pickerCalls,
     setPickedImages(value) { pickedImages = value; },
     setPickedDocuments(value) { pickedDocuments = value; },
@@ -995,6 +1036,24 @@ await test("the expert carousel snaps horizontally and presents ratings, availab
   assert.equal(h.button(tree, h.t("doctorConsultationAutoAssign")).props.accessibilityState.checked, false);
 });
 
+await test("confirmation shows specialist availability for zero wait and keeps positive estimates in minutes", async () => {
+  for (const language of ["vi", "en"]) {
+    for (const minutes of [0, 12]) {
+      const h = harness(language);
+      h.setDoctors([{ ...h.doctor("expert-A"), estimatedWaitMinutes: minutes }]);
+      const experts = await h.chooseSpecialist(await h.fill());
+      h.button(experts, "expert-A").props.onPress();
+      const tree = await h.review(await h.settle());
+      const text = nodes(tree).filter((node) => node.type === "Text").map((node) => node.props.children);
+      const expected = minutes === 0
+        ? h.t("doctorConsultationEtaAvailable")
+        : h.t("doctorConsultationEta", { minutes });
+      assert.ok(text.includes(expected));
+      assert.ok(!text.includes(h.t("doctorConsultationEta", { minutes: 0 })));
+    }
+  }
+});
+
 await test("a configured specialty can be chosen and routed for auto-assignment even without an online expert", async () => {
   const h = harness();
   h.setOptions([
@@ -1018,6 +1077,7 @@ await test("a configured specialty can be chosen and routed for auto-assignment 
   ));
   assert.ok(h.button(tree, h.t("doctorConsultationAutoAssign")).props.accessibilityState.checked);
   tree = await h.review(tree);
+  assert.ok(nodes(tree).some((node) => node.type === "Text" && node.props.children === h.t("doctorConsultationEtaUnavailable")));
   nodes(tree).filter((node) => node.props.accessibilityRole === "checkbox")
     .forEach((node) => node.props.onPress());
   tree = await h.settle();
@@ -1992,31 +2052,166 @@ await test("a malformed screening response cannot unlock the specialist step", a
   assert.ok(h.get(tree, "Intake"));
 });
 
-await test("SePay checkout keeps the draft and reuses the same consultation ID when checking payment", async () => {
-  const h = harness();
-  let tree = await h.review(await h.chooseSpecialist(await h.fill()));
+async function openCheckout(h, status, withAttachment = false) {
+  let tree = await h.chooseSpecialist(await h.fill());
+  if (withAttachment) {
+    h.setPickedImages([{ uri: "file://consultation-photo.jpg", fileName: "consultation-photo.jpg" }]);
+    h.button(tree, h.t("doctorConsultationAttachImages", { count: 0, limit: 5 })).props.onPress();
+    tree = await h.settle();
+  }
+  tree = await h.review(tree);
   for (const node of nodes(tree).filter((item) => item.props.accessibilityRole === "checkbox")) {
     node.props.onPress();
   }
   const payment = {
     amount: 100000, order_code: "ASINUDRTEST", qr_url: "https://qr.sepay.vn/img?des=ASINUDRTEST",
   };
-  h.respond((url, input) =>
-    url === "/api/doctor/tasks" && input?.method === "POST" ? { data: { payment } } : undefined
-  );
+  h.respond((url, input) => {
+    if (url === "/api/doctor/tasks" && input?.method === "POST") return { data: { payment } };
+    if (url.includes("/payment?tenant_id=")) return status();
+  });
   tree = await h.settle();
   h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
   tree = await h.settle();
   assert.equal(h.get(tree, "PaymentPanel").props.payment.amount, 100000);
   assert.ok(h.secure.size > 0);
-  h.respond(undefined);
-  h.get(tree, "PaymentPanel").props.check();
-  tree = await h.settle();
-  const requests = h.calls.filter(({ url, input }) => url === "/api/doctor/tasks" && input?.method === "POST");
-  assert.equal(requests.length, 2);
-  assert.equal(requests[0].input.body.task_id, requests[1].input.body.task_id);
-  assert.equal(h.get(tree, "PaymentPanel"), undefined);
-  assert.equal(h.secure.size, 0);
+  const taskId = h.calls.find(({ url, input }) => url === "/api/doctor/tasks" && input?.method === "POST").input.body.task_id;
+  return { tree, taskId };
+}
+
+for (const trigger of ["push", "return from the bank app", "scheduled check"]) {
+  await test(`a paid SePay checkout shows a success toast and opens the same chat on ${trigger}`, async () => {
+    const h = harness();
+    let status = { ok: true, data: { confirmed: false } };
+    const { taskId, tree } = await openCheckout(h, () => status);
+    const url = `/api/doctor/tasks/${encodeURIComponent(taskId)}/payment?tenant_id=clinic-demo`;
+    const reads = () => h.calls.filter((call) => call.url === url);
+    h.get(tree, "PaymentPanel").props.check();
+    assert.ok(h.get(await h.settle(), "PaymentPanel"));
+    assert.equal(h.navigation.length, 0);
+    assert.ok(h.toasts.some(({ message }) => message === h.t("doctorPaymentPending")));
+
+    const reply = deferred();
+    status = reply.promise;
+    if (trigger === "push") {
+      h.notifyPayment();
+      h.get(h.render(), "PaymentPanel").props.check();
+      h.notifyPayment();
+    } else if (trigger === "return from the bank app") {
+      h.setAppState("background");
+      h.runPaymentTimer();
+      assert.equal(reads().length, 1);
+      h.setAppState("active");
+    } else {
+      h.runPaymentTimer();
+    }
+    assert.equal(reads().length, 2);
+    reply.resolve({ ok: true, data: { confirmed: true } });
+    assert.equal(h.get(await h.settle(), "PaymentPanel"), undefined);
+    assert.deepEqual(h.navigation, [{
+      pathname: "/doctor-consultation/[taskId]",
+      params: { taskId, tenantId: "clinic-demo" },
+    }]);
+    assert.deepEqual(h.toasts.filter(({ message }) => message === h.t("doctorPaymentSuccess")), [
+      { message: "Thanh toán thành công", type: "success" },
+    ]);
+    assert.equal(h.calls.filter(({ url, input }) => url === "/api/doctor/tasks" && input?.method === "POST").length, 1);
+    assert.equal(h.secure.size, 0);
+    h.runPaymentTimer();
+    h.notifyPayment();
+    assert.equal(reads().length, 2);
+  });
+}
+
+await test("closing the SePay sheet cancels a pending status check and preserves the draft", async () => {
+  const h = harness();
+  const reply = deferred();
+  const { tree, taskId } = await openCheckout(h, () => reply.promise);
+  h.notifyPayment();
+  const statusRead = h.calls.find(({ url }) => url.includes(`/${encodeURIComponent(taskId)}/payment?`));
+  h.get(tree, "PaymentPanel").props.close();
+  await h.settle();
+  assert.equal(statusRead.input.signal.aborted, true);
+  reply.resolve({ ok: true, data: { confirmed: true } });
+  await h.settle();
+  assert.equal(h.navigation.length, 0);
+  assert.ok(h.secure.size > 0);
+});
+
+await test("automatic payment completion sends the selected attachment before opening chat", async () => {
+  const h = harness();
+  const { taskId } = await openCheckout(h, () => ({ ok: true, data: { confirmed: true } }), true);
+  assert.ok(!h.calls.some(({ url }) => url.includes("/attachments?")));
+  h.runPaymentTimer();
+  await h.settle();
+  const uploads = h.calls.filter(({ url }) => url.includes("/attachments?"));
+  assert.equal(uploads.length, 1);
+  assert.ok(uploads[0].url.includes(encodeURIComponent(taskId)));
+  assert.equal(uploads[0].input.body.entries[0].value.name, "consultation-photo.jpg");
+  assert.equal(h.navigation[0]?.params.taskId, taskId);
+  assert.equal(h.toasts.at(-1)?.message, "Thanh toán thành công");
+});
+
+await test("the payment sheet opens the live QR immediately and downloads the same transaction image", async () => {
+  const runtime = hooks();
+  const catalog = JSON.parse(read("src/i18n/locales/vi/home.json"));
+  const t = (key) => key === "common:retry" ? "Thử lại" : key.split(".").reduce((value, part) => value?.[part], catalog);
+  const downloads = [], copied = [];
+  let checked = 0, closed = 0;
+  const { ConsultationPaymentPanel } = load("src/features/doctor-consultation/ConsultationPaymentPanel.tsx", {
+    react: runtime,
+    "react-i18next": { useTranslation: () => ({ t, i18n: { language: "vi" } }) },
+    "react-native": { Image: "Image", Modal: "Modal", Pressable: "Button", ScrollView: "Scroll", View: "View",
+      StyleSheet: { create: value => value, absoluteFill: {} } },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 20, bottom: 20 }) },
+    "@expo/vector-icons": { Ionicons: "Icon" },
+    "expo-clipboard": { setStringAsync: async (value) => { copied.push(value); } },
+    "@/components/LoadingIndicator": { LoadingIndicator: "Loading" },
+    "../../components/GlobalToastHost": { ModalToastHost: "ModalToast" },
+    "../../components/ScaledText": { ScaledText: "Text" },
+    "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors, isDark: false }) },
+    "../../stores/toast.store": { showToast() {} },
+    "../../styles": theme,
+    "./useConsultationMediaDownload": { useConsultationMediaDownload: (name) => ({
+      status: "idle", download: async (mime, resolveUrl) => downloads.push({ name, mime, uri: await resolveUrl() }),
+    }) },
+  });
+  const source = "https://qr.sepay.vn/img?acc=0000000000&bank=Vietcombank&amount=100000&des=ASINUTEST";
+  const payment = { amount: 100000, order_code: "ASINUTEST", qr_url: source };
+  const readPanel = (busy = false) => runtime.render(() => {
+    const panel = ConsultationPaymentPanel({ payment, busy, check: () => checked++, close: () => closed++ });
+    const qr = nodes(panel).find((node) => node.type?.name === "PaymentQr");
+    return [...nodes(panel), ...nodes(qr.type(qr.props))];
+  });
+  const image = () => readPanel().find(({ type }) => type === "Image");
+  const downloadControl = () => readPanel().find(({ props }) => props.accessibilityLabel === t("doctorPaymentDownloadQr"));
+  const buttonText = (nodes, label) => nodes.find(({ type, props }) =>
+    type === "Button" && (props.accessibilityLabel === label || props.children?.props?.children === label));
+  const firstImage = image();
+  const url = new URL(firstImage.props.source.uri);
+  const original = new URL(source);
+  for (const part of ["acc", "bank", "amount", "des"]) assert.equal(url.searchParams.get(part), original.searchParams.get(part));
+  assert.equal(url.searchParams.get("template"), "qronly");
+  assert.equal(downloadControl().props.disabled, true);
+  firstImage.props.onError();
+  assert.equal(image(), undefined);
+  assert.equal(downloadControl().props.disabled, true);
+  buttonText(readPanel(), t("common:retry")).props.onPress();
+  assert.notEqual(image().key, firstImage.key);
+  image().props.onLoad();
+  assert.equal(downloadControl().props.disabled, false);
+  downloadControl().props.onPress();
+  await tick();
+  assert.deepEqual(downloads, [{ name: "asinu-qr-thanh-toan", mime: "image/png", uri: url.href }]);
+  assert.equal(checked, 0);
+
+  readPanel().find(({ props }) => props.accessibilityLabel === t("doctorPaymentCopy")).props.onPress();
+  assert.deepEqual(copied, [payment.order_code]);
+  buttonText(readPanel(), t("doctorPaymentCheck")).props.onPress();
+  buttonText(readPanel(true), t("doctorPaymentClose")).props.onPress();
+  buttonText(readPanel(), t("doctorPaymentClose")).props.onPress();
+  assert.equal(checked, 1);
+  assert.equal(closed, 1);
 });
 
 console.log(`Doctor consultation: ${checks} runtime regressions passed.`);

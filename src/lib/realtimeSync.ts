@@ -12,6 +12,7 @@
 type RealtimeRefreshTarget =
   | 'careCircle'
   | 'notifications'
+  | 'consultationPayment'
   | 'profile'
   | 'missions'
   | 'logs'
@@ -113,6 +114,7 @@ const REFRESH_BY_TYPE: Record<string, RealtimeRefreshTarget[]> = {
   engagement:              ['notifications'],
   doctor_message:          ['notifications'],
   doctor_consultation_accepted: ['notifications'],
+  doctor_consultation_payment_confirmed: ['consultationPayment', 'notifications'],
   doctor_ivr_session:      ['notifications'],
   doctor_ivr_reply:        ['notifications'],
 
@@ -182,6 +184,7 @@ export function dispatchRealtimeRefresh(type: string | undefined): void {
           break;
         }
         case 'healthFeed':
+        case 'consultationPayment':
         case 'earlySignal': {
           notifyRealtimeListeners(store);
           break;

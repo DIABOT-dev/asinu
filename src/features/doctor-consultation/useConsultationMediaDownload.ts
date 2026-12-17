@@ -25,11 +25,12 @@ async function saveMedia(
   resolveUrl: () => Promise<string>,
   signal: AbortSignal,
   isCurrent: () => boolean,
+  fileName?: string,
 ): Promise<DownloadStatus> {
   const type = mimeType.split(";")[0].trim().toLowerCase();
   const extension = extensions[type];
   if (!extension) return "failed";
-  const name = type === "video/mp4" ? "asinu-video-tu-van" : "asinu-anh-tu-van";
+  const name = fileName ?? (type === "video/mp4" ? "asinu-video-tu-van" : "asinu-anh-tu-van");
 
   let media: typeof import("expo-media-library") | undefined;
   if (Platform.OS !== "web") {
@@ -94,7 +95,7 @@ async function saveMedia(
   }
 }
 
-export function useConsultationMediaDownload() {
+export function useConsultationMediaDownload(fileName?: string) {
   const [status, setStatus] = useState<DownloadStatus>("idle");
   const activeDownload = useRef<AbortController | null>(null);
   useEffect(() => () => {
@@ -119,7 +120,7 @@ export function useConsultationMediaDownload() {
 
     let result: DownloadStatus;
     try {
-      result = await saveMedia(mimeType, resolveUrl, controller.signal, isCurrent);
+      result = await saveMedia(mimeType, resolveUrl, controller.signal, isCurrent, fileName);
     } catch {
       result = "failed";
     } finally {

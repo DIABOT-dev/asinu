@@ -35,17 +35,18 @@ export function setupNotificationHandler(): void {
       handleNotification: async (notification) => {
         const data = (notification?.request?.content?.data || {}) as any;
         const hiddenCarePlan = data.type === "doctor_care" && !isDoctorCareEnabled;
+        const checkoutConfirmation = data.type === "doctor_consultation_payment_confirmed";
         // Local re-emit (đã alert ở lần đầu) → KHÔNG show banner/sound nữa,
         // chỉ giữ trong notification list. Tránh double-banner trong foreground.
         const isLocalReemit =
           !!data?._isLocalReemit || checkinPresentation.isBlocked();
         return {
-          shouldShowAlert: !isLocalReemit && !hiddenCarePlan,
-          shouldPlaySound: !isLocalReemit && !hiddenCarePlan,
+          shouldShowAlert: !isLocalReemit && !hiddenCarePlan && !checkoutConfirmation,
+          shouldPlaySound: !isLocalReemit && !hiddenCarePlan && !checkoutConfirmation,
           // false để badge KHÔNG tự +1 mỗi push (badge clear bằng
           // setBadgeCount() khi app focus).
           shouldSetBadge: false,
-          shouldShowBanner: !isLocalReemit && !hiddenCarePlan,
+          shouldShowBanner: !isLocalReemit && !hiddenCarePlan && !checkoutConfirmation,
           shouldShowList: !hiddenCarePlan,
         };
       },
@@ -149,6 +150,7 @@ export interface NotificationData {
     | "checkin_call"
     | "doctor_message"
     | "doctor_consultation_accepted"
+    | "doctor_consultation_payment_confirmed"
     | "doctor_ivr_session"
     | "doctor_ivr_reply";
   invitationId?: string;
@@ -729,7 +731,11 @@ export function routeFromNotificationData(
       params: { relationshipId: String(data?.relationship_id || "") },
     };
   }
-  if (type === "doctor_message" || type === "doctor_consultation_accepted") {
+  if (
+    type === "doctor_message" ||
+    type === "doctor_consultation_accepted" ||
+    type === "doctor_consultation_payment_confirmed"
+  ) {
     if (!isExpertConsultationEnabled) return "/(tabs)/home";
     const taskId = data?.task_id as string;
     const tenantId = data?.tenant_id as string;

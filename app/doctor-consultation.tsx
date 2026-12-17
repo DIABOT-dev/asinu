@@ -1,6 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { DoctorConsultationIntake } from "../src/features/doctor-consultation/DoctorConsultationIntake";
 import { ConsultationPaymentPanel, type ConsultationPayment } from "../src/features/doctor-consultation/ConsultationPaymentPanel";
+import { useConsultationPaymentStatus } from "../src/features/doctor-consultation/useConsultationPaymentStatus";
 import { useConsultationDraft } from "../src/features/doctor-consultation/useConsultationDraft";
 import { useConsultationScreening } from "../src/features/doctor-consultation/useConsultationScreening";
 import {
@@ -349,7 +350,10 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   const [refreshing, setRefreshing] = useState(false);
   const refreshInFlight = useRef(false);
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
-  const [checkout, setCheckout] = useState<{ key: string; payment: ConsultationPayment } | null>(null);
+  const [checkout, setCheckout] = useState<{
+    key: string; taskId: string; tenantId: string; payment: ConsultationPayment;
+  } | null>(null);
+  const activeCheckout = checkout?.key === pendingSubmissionKey ? checkout : null;
   const [pickingAttachment, setPickingAttachment] = useState(false);
   const pickerInFlight = useRef(false);
   const cachedDocument = useRef<string | null>(null);
@@ -592,6 +596,70 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     setPendingAttachments((attachments) => attachments.filter(({ id }) => id !== attachment.id));
   };
 
+  const finishSubmission = async (
+    taskId: string, tenantId: string, successKey: string, isCurrent: () => boolean
+  ) => {
+    for (const attachment of pendingAttachments) {
+      if (!isCurrent()) return;
+      if (uploadedAttachmentIds.current.has(attachment.id)) continue;
+      const formData = new FormData();
+      if (attachment.webFile) {
+        formData.append("file", new File([attachment.webFile], attachment.name, { type: attachment.mimeType }));
+      } else {
+        formData.append("file", new CacheFile(attachment.uri));
+      }
+      await apiClient(
+        `/api/doctor/tasks/${encodeURIComponent(taskId)}/attachments?tenant_id=${encodeURIComponent(tenantId)}`,
+        {
+          method: "POST",
+          body: formData,
+          timeoutMs: 45_000,
+          headers: { "X-Client-Message-Id": attachment.id },
+        }
+      );
+      if (isCurrent()) uploadedAttachmentIds.current.add(attachment.id);
+    }
+    if (!isCurrent()) return;
+    await conditionDraft.clear();
+    if (!isCurrent()) return;
+    await AsyncStorage.removeItem(pendingSubmissionKey);
+    if (!isCurrent()) return;
+    submissionTaskIdRef.current = null;
+    uploadedAttachmentIds.current.clear();
+    removeCachedDocument(cachedDocument.current);
+    cachedDocument.current = null;
+    setPendingAttachments([]);
+    setCheckout(null);
+    router.replace({
+      pathname: "/doctor-consultation/[taskId]",
+      params: { taskId, tenantId },
+    } as never);
+    showToast(t(successKey), "success");
+  };
+
+  const paymentStatus = useConsultationPaymentStatus(activeCheckout, {
+    async onConfirmed(isFocused) {
+      if (!activeCheckout || formBusy.current) return;
+      const session = healthStoreSession.capture();
+      const isCurrent = () => isFocused() && liveDraftKey.current === activeCheckout.key &&
+        submissionTaskIdRef.current === activeCheckout.taskId && session.owner === profile?.id &&
+        healthStoreSession.isCurrent(session);
+      if (!isCurrent()) return;
+      formBusy.current = true;
+      setIsSubmitting(true);
+      try {
+        await finishSubmission(activeCheckout.taskId, activeCheckout.tenantId, "doctorPaymentSuccess", isCurrent);
+      } catch (error) {
+        if (isCurrent()) showToast(getApiErrorMessage(error, t, "doctorConsultationAttachmentError"), "error");
+      } finally {
+        formBusy.current = false;
+        if (liveDraftKey.current === activeCheckout.key) setIsSubmitting(false);
+      }
+    },
+    onPending: () => showToast(t("doctorPaymentPending"), "info"),
+    onError: (error) => showToast(getApiErrorMessage(error, t, "doctorConsultationError"), "error"),
+  });
+
   const submit = async () => {
     if (formBusy.current || pickerInFlight.current) return;
     const intakeReady = fromCheckin ? Boolean(attachedCheckin)
@@ -611,6 +679,8 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     const submissionTaskId =
       submissionTaskIdRef.current ?? createSubmissionTaskId();
     submissionTaskIdRef.current = submissionTaskId;
+    const session = healthStoreSession.capture();
+    const isCurrent = () => liveDraftKey.current === pendingSubmissionKey && healthStoreSession.isCurrent(session);
     const routingTenantId =
       (previousTaskId ? parentTenant : undefined) ||
       selectedDoctor?.routingTenantId ||
@@ -620,6 +690,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     let sendingAttachments = false;
     try {
       await AsyncStorage.setItem(pendingSubmissionKey, submissionTaskId);
+      if (!isCurrent()) return;
       const response = await apiClient<DoctorTaskResponse>(
         "/api/doctor/tasks",
         {
@@ -651,46 +722,13 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           },
         }
       );
+      if (!isCurrent()) return;
       const taskId = response.data?.task_id;
       if (taskId) {
-        setCheckout(null);
-        sendingAttachments = true;
-        for (const attachment of pendingAttachments) {
-          if (uploadedAttachmentIds.current.has(attachment.id)) continue;
-          const formData = new FormData();
-          if (attachment.webFile) {
-            formData.append("file", new File([attachment.webFile], attachment.name, { type: attachment.mimeType }));
-          } else {
-            formData.append("file", new CacheFile(attachment.uri));
-          }
-          await apiClient(
-            `/api/doctor/tasks/${encodeURIComponent(taskId)}/attachments?tenant_id=${encodeURIComponent(routingTenantId)}`,
-            {
-              method: "POST",
-              body: formData,
-              timeoutMs: 45_000,
-              headers: { "X-Client-Message-Id": attachment.id },
-            }
-          );
-          uploadedAttachmentIds.current.add(attachment.id);
-        }
-        sendingAttachments = false;
-        await conditionDraft.clear();
-        showToast(t("doctorConsultationSuccess"), "success");
-        submissionTaskIdRef.current = null;
-        uploadedAttachmentIds.current.clear();
-        await AsyncStorage.removeItem(pendingSubmissionKey);
-        removeCachedDocument(cachedDocument.current);
-        cachedDocument.current = null;
-        setPendingAttachments([]);
-        router.replace({
-          pathname: "/doctor-consultation/[taskId]",
-          params: { taskId, tenantId: routingTenantId },
-        } as never);
+        sendingAttachments = pendingAttachments.length > 0;
+        await finishSubmission(taskId, routingTenantId, "doctorConsultationSuccess", isCurrent);
       } else if (response.data?.payment) {
-        if (liveDraftKey.current !== pendingSubmissionKey) return;
-        if (checkout?.key === pendingSubmissionKey) showToast(t("doctorPaymentPending"), "info");
-        setCheckout({ key: pendingSubmissionKey, payment: response.data.payment });
+        setCheckout({ key: pendingSubmissionKey, taskId: submissionTaskId, tenantId: routingTenantId, payment: response.data.payment });
       } else {
         await loadTasks();
       }
@@ -880,12 +918,12 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
 
   return (
     <>
-      {checkout?.key === pendingSubmissionKey && (
+      {activeCheckout && (
         <ConsultationPaymentPanel
-          key={checkout.payment.order_code}
-          payment={checkout.payment}
-          busy={isSubmitting}
-          check={() => void submit()}
+          key={activeCheckout.payment.order_code}
+          payment={activeCheckout.payment}
+          busy={isSubmitting || paymentStatus.checking}
+          check={paymentStatus.check}
           close={() => setCheckout(null)}
         />
       )}
@@ -1425,9 +1463,11 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                 <View style={[styles.reviewQueue, { backgroundColor: colors.primaryLight }]}>
                   <Ionicons accessible={false} name="time-outline" size={22} color={colors.primaryText} />
                   <Text style={[styles.reviewQueueText, { color: colors.primaryText }]}>
-                    {estimatedWaitMinutes == null
-                      ? t("doctorConsultationEtaUnavailable")
-                      : t("doctorConsultationEta", { minutes: estimatedWaitMinutes })}
+                    {estimatedWaitMinutes === 0
+                      ? t("doctorConsultationEtaAvailable")
+                      : estimatedWaitMinutes == null
+                        ? t("doctorConsultationEtaUnavailable")
+                        : t("doctorConsultationEta", { minutes: estimatedWaitMinutes })}
                   </Text>
                 </View>
               </View>

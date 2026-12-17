@@ -607,6 +607,7 @@ await test("old specialist notifications cannot reopen hidden screens; check-in/
   for (const type of [
     "doctor_message",
     "doctor_consultation_accepted",
+    "doctor_consultation_payment_confirmed",
     "doctor_ivr_session",
     "doctor_ivr_reply",
   ]) {
@@ -783,6 +784,10 @@ await test("consultation can receive messages, quick replies and questionnaires 
   );
   const sessionId = "11111111-1111-4111-8111-111111111111";
   assert.deepEqual(routeFromNotificationData({ type: "doctor_consultation_accepted", task_id: "task-1", tenant_id: "clinic" }), {
+    pathname: "/doctor-consultation/[taskId]",
+    params: { taskId: "task-1", tenantId: "clinic" },
+  });
+  assert.deepEqual(routeFromNotificationData({ type: "doctor_consultation_payment_confirmed", task_id: "task-1", tenant_id: "clinic" }), {
     pathname: "/doctor-consultation/[taskId]",
     params: { taskId: "task-1", tenantId: "clinic" },
   });
