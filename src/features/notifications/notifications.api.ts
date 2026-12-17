@@ -1,5 +1,7 @@
 import { apiClient } from '../../lib/apiClient';
+import { dataPermissionDisplay } from '../../lib/data-permission-display';
 import { notifyTaskReminderPreferenceChanged } from '../../lib/device-permission-events';
+import { permissionDisplayCache } from '../../lib/permission-display-cache';
 import { tokenStore } from '../../lib/tokenStore';
 
 export interface NotificationData {
@@ -153,7 +155,17 @@ export async function getNotificationPreferences(): Promise<NotificationPreferen
   const read = { token, request: apiClient<NotificationPreferences>('/api/notifications/preferences') };
   preferenceRead = read;
   try {
-    return await read.request;
+    const preferences = await read.request;
+    // Reuse confirmed values for display even when Home requested them.
+    if (preferenceRead === read && preferences.ok) {
+      if (typeof preferences.health_feed_enabled === 'boolean') {
+        dataPermissionDisplay.remember(token, 'feed', preferences.health_feed_enabled);
+      }
+      if (typeof preferences.reminders_enabled === 'boolean') {
+        permissionDisplayCache.remember(token, 'reminders', preferences.reminders_enabled);
+      }
+    }
+    return preferences;
   } finally {
     if (preferenceRead === read) preferenceRead = null;
   }
@@ -170,6 +182,7 @@ export async function updateNotificationPreferences(prefs: {
   health_feed_enabled?: boolean;
 }): Promise<NotificationPreferences> {
   // A read started before a save must not satisfy the refresh after that save.
+  const token = tokenStore.getToken();
   preferenceRead = null;
   let response: NotificationPreferences;
   try {
@@ -181,6 +194,9 @@ export async function updateNotificationPreferences(prefs: {
     preferenceRead = null;
   }
   if (response.ok && typeof prefs.reminders_enabled === 'boolean') {
+    if (typeof response.reminders_enabled === 'boolean') {
+      permissionDisplayCache.remember(token, 'reminders', response.reminders_enabled);
+    }
     notifyTaskReminderPreferenceChanged();
   }
   return response;

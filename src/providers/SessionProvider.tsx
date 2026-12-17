@@ -41,6 +41,7 @@ import { dispatchRealtimeRefresh } from "../lib/realtimeSync";
 import { CaregiverAlertModal } from "../components/CaregiverAlertModal";
 import { AppAlertModal } from "../components/AppAlertModal";
 import { apiClient } from "../lib/apiClient";
+import { permissionDisplayCache } from "../lib/permission-display-cache";
 import { env } from "../lib/env";
 import {
   getNotificationPreferences,
@@ -100,6 +101,10 @@ export const SessionProvider = ({ children }: Props) => {
   const hydrated = useAuthStore((state) => state.hydrated);
   const authToken = useAuthStore((state) => state.token);
   const profile = useAuthStore((state) => state.profile);
+  const accountId = profile?.id;
+  useEffect(() => {
+    if (authToken && accountId) void permissionDisplayCache.restore(authToken);
+  }, [authToken, accountId]);
   const guidanceWelcomed = useGuidanceStore(
     (state) =>
       state.account === String(profile?.id) &&

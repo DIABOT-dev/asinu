@@ -17,7 +17,6 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScaledText as Text } from '../../src/components/ScaledText';
 import { ReminderConfigSkeleton } from '../../src/components/state/MainScreenSkeletons';
@@ -511,13 +510,13 @@ export default function ReminderConfigScreen() {
               disabled={!remindersEnabled || saving} onPreferences={setPrefs} onBusyChange={setAssistantBusy} />}
 
             {/* Morning, afternoon and evening rows. */}
-            {SLOT_META.map((meta, idx) => {
+            {SLOT_META.map(meta => {
               const disabled = !remindersEnabled || saving || assistantBusy;
               const effectiveTime = getEffectiveTime(meta.slot);
               const isAuto = isAutoTime(meta.slot);
 
               return (
-                <Animated.View key={meta.slot} entering={FadeInDown.delay(200 + idx * 80).duration(400)}>
+                <View key={meta.slot}>
                   <Pressable
                     style={[styles.scheduleRow, disabled && { opacity: 0.55 }]}
                     onPress={() => !disabled && setPickerSlot(meta.slot)}
@@ -573,7 +572,7 @@ export default function ReminderConfigScreen() {
                       </View>
                     </View>
                   </Pressable>
-                </Animated.View>
+                </View>
               );
             })}
 

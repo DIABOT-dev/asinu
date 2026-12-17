@@ -22,7 +22,7 @@ export function QuickActionTile({ label, icon, onPress, style, testID, accessibi
   return <Pressable testID={testID} accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || label} accessibilityHint={hint}
     accessibilityState={{ expanded, disabled, busy }} disabled={disabled}
-    onPress={onPress} style={({ pressed }) => [styles.tile, style, { opacity: disabled ? 0.55 : pressed ? 0.75 : 1 }]}>
+    onPress={onPress} style={({ pressed }) => [styles.tile, style, { opacity: disabled && !busy ? 0.55 : pressed ? 0.75 : 1 }]}>
     {({ pressed }) => <>
       <View style={[styles.iconSlot, framed && styles.iconFrame, framed && {
         backgroundColor: pressed || expanded ? colors.primaryLight : colors.surface,

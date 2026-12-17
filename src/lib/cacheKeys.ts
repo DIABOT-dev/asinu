@@ -4,4 +4,5 @@ export const CACHE_KEYS = {
   MISSIONS: 'missions_v1',
   TREE: 'tree_state_v1',
   CHECKIN_WEATHER_AREA: 'checkin_weather_area_v1',
+  PERMISSION_DISPLAY: 'permission_display_v1',
 };

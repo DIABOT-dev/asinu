@@ -311,7 +311,7 @@ await test('health history leaves the bottom bar and stays available through its
   assert.deepEqual(loading, [true], 'Hidden tabs do not delay the three visible icons');
 });
 
-function permissionModalHarness({ language = 'vi', platform = 'ios', request } = {}) {
+function permissionModalHarness({ language = 'vi', platform = 'ios', request, doctorEnabled = false } = {}) {
   const catalogs = Object.fromEntries(['settings', 'common', 'checkinCall', 'profile'].map(name =>
     [name, JSON.parse(read(`src/i18n/locales/${language}/${name}.json`))]));
   const translate = (namespace, key) => key.split('.').reduce((value, part) => value?.[part], catalogs[namespace]);
@@ -332,6 +332,7 @@ function permissionModalHarness({ language = 'vi', platform = 'ios', request } =
   }]));
   const hooks = {
     useCallback: work => work,
+    useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     useRef: initial => { const index = cursor++; slots[index] ??= { current: initial }; return slots[index]; },
     useState: initial => { const index = cursor++; slots[index] ??= { value: initial };
       return [slots[index].value, value => { slots[index].value = value; }]; },
@@ -349,6 +350,11 @@ function permissionModalHarness({ language = 'vi', platform = 'ios', request } =
     cancel: () => { data.prompt = null; }, agreeAi: () => { data.ai.value = true; data.prompt = null; },
     agreeFeed: () => { data.feed.value = true; data.prompt = null; } };
   const camera = { granted: false };
+  const saved = {};
+  const reminders = { enabled: false, available: true, loading: false,
+    pending: false, failed: false, change: async () => { calls.requests.push('reminders'); }, refresh: () => {} };
+  const sharing = { decision: null, enabled: null, loading: true,
+    request: () => { calls.requests.push('sharing'); } };
 
   const { AppPermissionsModal } = evaluate(read('src/features/profile/AppPermissionsModal.tsx'), {
     react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -358,7 +364,6 @@ function permissionModalHarness({ language = 'vi', platform = 'ios', request } =
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '../../components/QueuedModal': { QueuedModal: 'QueuedPermissionDialog' },
     '../../components/GlobalToastHost': { ModalToastHost: 'ToastHost' },
-    '../../components/LoadingIndicator': { LoadingIndicator: 'Loading' },
     '../../components/ScaledText': { ScaledText: 'Text' },
     '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {}, isDark: false }) },
     'expo-router': { useFocusEffect: work => { focusCleanup ??= work(); } },
@@ -377,11 +382,11 @@ function permissionModalHarness({ language = 'vi', platform = 'ios', request } =
     '../../stores/toast.store': { showToast: (...args) => calls.toasts.push(args) },
     '../../components/AiDataConsentModal': { AiDataConsentModal: 'AiConsent' },
     './useDataReminderPermissions': { useDataReminderPermissions: () => data },
-    './useTaskReminderPreference': { useTaskReminderPreference: () => ({ enabled: false, available: true, loading: false,
-      pending: false, failed: false, change: async () => {}, refresh: () => {} }) },
-    './useSpecialistSharingPermission': { useSpecialistSharingPermission: () => ({ decision: null }) },
+    './useTaskReminderPreference': { useTaskReminderPreference: () => reminders },
+    './useSpecialistSharingPermission': { useSpecialistSharingPermission: () => sharing },
     './SpecialistSharingPermission': { SpecialistSharingDialog: 'SharingDialog' },
-    '../../lib/appEnv': { isDoctorFeaturesEnabled: false },
+    '../../lib/appEnv': { isDoctorFeaturesEnabled: doctorEnabled },
+    '../../lib/permission-display-cache': { permissionDisplayCache: { getSnapshot: () => saved } },
   });
   const onClose = () => { calls.close++; visible = false; };
   const render = () => { cursor = 0; const tree = AppPermissionsModal({ visible, onClose });
@@ -391,7 +396,7 @@ function permissionModalHarness({ language = 'vi', platform = 'ios', request } =
   const nodes = tree => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(nodes)
     : [tree, ...nodes(tree.props?.children)];
   const switches = () => nodes(render()).filter(node => node.type === 'Switch');
-  return { calls, states, auth, data, render, translate, switches, dialogs: () => nodes(lastTree),
+  return { calls, states, auth, data, saved, reminders, sharing, render, translate, switches, dialogs: () => nodes(lastTree),
     settle: async () => { render(); await flush(); return render(); },
     blur: () => focusCleanup(),
     change: async (index, enabled = true) => { switches()[index].props.onValueChange(enabled); await render().props.onDismiss(); },
@@ -416,19 +421,34 @@ for (const language of ['vi', 'en']) {
     assert.equal(h.switches()[0].props.value, false);
     assert.deepEqual(h.calls.toasts.map(x => x[1]), ['success', 'success']);
   });
-  await test(`${language}: concurrent permission reads share one loading indicator`, async () => {
+  await test(`${language}: concurrent permission reads keep their controls in place without moving the list`, async () => {
     const h = permissionModalHarness({ language });
-    const spinners = () => h.dialogs().filter(node => node.type === 'Loading');
+    const loadingControls = () => h.dialogs().filter(node => node.props.accessibilityRole === 'progressbar');
     h.data.ai = { value: null, loading: true };
     h.data.feed = { value: null, loading: true };
+    const local = h.states.notifications;
+    const knownPermission = local.permission;
+    local.permission = null;
+    local.loading = true;
     await h.settle();
-    assert.equal(spinners().length, 1);
+    assert.equal(loadingControls().length, 3);
+    const scroll = () => h.dialogs().find(node => node.type === 'ScrollView');
+    const rowSizes = () => scroll().props.children.flat(Infinity)
+      .filter(node => node?.type === 'View')
+      .map(node => [node.props.style.minHeight, node.props.children.at(-1).props.style]);
+    const sizes = rowSizes();
+    assert.ok(loadingControls().every(node => node.props.accessibilityLabel.includes(h.translate('common', 'loadingIndicator'))));
+    assert.equal(h.dialogs().filter(node => node.type === 'Loading').length, 0);
     h.data.ai = { value: true, loading: false };
     h.render();
-    assert.equal(spinners().length, 1);
+    assert.equal(loadingControls().length, 2);
+    assert.deepEqual(rowSizes(), sizes);
     h.data.feed = { value: true, loading: false };
+    local.permission = knownPermission;
+    local.loading = false;
     h.render();
-    assert.equal(spinners().length, 0);
+    assert.equal(loadingControls().length, 0);
+    assert.deepEqual(rowSizes(), sizes);
   });
 }
 await test('repeated permission callbacks share one pending request and a blurred screen cannot reopen the dialog', async () => {
@@ -460,11 +480,11 @@ await test('data permissions avoid an off switch for an unknown value and keep c
   h.data.feed = { value: null, loading: true };
   await h.settle();
   assert.equal(dataSwitches().length, 0);
-  assert.equal(h.dialogs().filter(node => node.type === 'Loading').length, 1);
+  assert.equal(h.dialogs().filter(node => node.props.accessibilityRole === 'progressbar').length, 2);
   h.data.ai.value = h.data.feed.value = true;
   assert.equal(dataSwitches().length, 2);
   assert.ok(dataSwitches().every(node => node.props.value && node.props.disabled));
-  assert.equal(h.dialogs().filter(node => node.type === 'Loading').length, 0);
+  assert.equal(h.dialogs().filter(node => node.props.accessibilityRole === 'progressbar').length, 0);
   h.data.ai.loading = false;
   assert.deepEqual(dataSwitches().map(node => node.props.disabled), [false, true]);
   h.data.feed = { value: null, loading: false };
@@ -473,6 +493,30 @@ await test('data permissions avoid an off switch for an unknown value and keep c
     node.props.accessibilityLabel === h.translate('settings', 'devicePermissionRetry').replace('{{name}}', labels[1]));
   retry.props.onPress();
   assert.deepEqual(h.calls.retries, ['feed']);
+});
+await test('saved permission switches are visible after launch and cannot be edited before confirmation', async () => {
+  const h = permissionModalHarness({ doctorEnabled: true });
+  Object.assign(h.saved, { ai: true, feed: true, sharing: true, reminders: true });
+  h.data.ai = h.data.feed = { value: null, loading: true };
+  h.reminders.loading = true;
+  h.reminders.available = false;
+  h.states.notifications.permission.granted = true;
+  const labels = ['aiDataConsentSettings', 'specialistSharing', 'taskReminders'].map(key => h.translate('settings', key));
+  labels.push(h.translate('profile', 'healthFeed'));
+  const toggles = () => h.switches().filter(node => labels.includes(node.props.accessibilityLabel));
+  await h.settle();
+  assert.equal(toggles().length, 4);
+  assert.ok(toggles().every(node => node.props.value && node.props.disabled));
+  toggles().forEach(node => node.props.onValueChange(false));
+  assert.equal(h.data.prompt, null);
+  assert.deepEqual(h.calls.requests, []);
+
+  h.states.notifications.permission.granted = false;
+  assert.equal(toggles().find(node => node.props.accessibilityLabel === labels[2]).props.value, false);
+  h.data.ai = { value: false, loading: false };
+  const ai = toggles().find(node => node.props.accessibilityLabel === labels[0]);
+  assert.equal(ai.props.value, false);
+  assert.equal(ai.props.disabled, false);
 });
 await test('a stale permission switch cannot request access for a different account', async () => {
   const h = permissionModalHarness(); await h.settle();

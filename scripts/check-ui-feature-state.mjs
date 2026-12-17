@@ -525,7 +525,8 @@ await test("leaving Overview ignores a pending health result", async () => {
   assert.equal(h.read().score, null);
 });
 
-function reminderHarness() {
+function reminderHarness({ auth = { token: "session-a" }, permissionEvents: events = permissionEvents,
+  handoff = { prepareReminderConfig() {} } } = {}) {
   const r = runtime();
   const { QuickActionTile } = evaluate("src/components/QuickActionTile.tsx", {
     react: {},
@@ -540,9 +541,25 @@ function reminderHarness() {
     },
   });
   const listeners = new Set();
-  const auth = { token: "session-a" };
-  const server = { allowed: false, pending: null, error: false, remindersEnabled: true, preferenceError: false, pendingPrefs: null };
-  const calls = { reads: 0, routes: [] };
+  const server = { allowed: false, pending: null, error: false, remindersEnabled: true,
+    preferenceError: false, pendingPrefs: null, morningTime: "08:15" };
+  const calls = { reads: 0, preferenceReads: 0, routes: [] };
+  const notificationsApi = {
+    getNotificationPreferences: async () => {
+      calls.preferenceReads++;
+      if (server.preferenceError) throw new Error("Reminder preference unavailable");
+      return server.pendingPrefs ?? { ok: true, reminders_enabled: server.remindersEnabled,
+        effective_morning_time: server.morningTime };
+    },
+  };
+  const notifications = {
+    checkNotificationPermission: async () => {
+      calls.reads++;
+      if (server.error) throw new Error("Permission lookup failed");
+      return server.pending ?? server.allowed;
+    },
+  };
+  const authStore = { useAuthStore: Object.assign(select => select(auth), { getState: () => auth }) };
   const { ReminderSettingsEntry } = evaluate(
     "src/features/profile/ReminderSettingsEntry.tsx",
     {
@@ -569,21 +586,11 @@ function reminderHarness() {
         useGuardedRouter: () => ({ push: (path) => calls.routes.push(path) }),
       },
       "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: {} }) },
-      "../auth/auth.store": { useAuthStore: Object.assign(select => select(auth), { getState: () => auth }) },
-      "../notifications/notifications.api": {
-        getNotificationPreferences: async () => {
-          if (server.preferenceError) throw new Error("Reminder preference unavailable");
-          return server.pendingPrefs ?? { ok: true, reminders_enabled: server.remindersEnabled };
-        },
-      },
-      "../../lib/device-permission-events": permissionEvents,
-      "../../lib/notifications": {
-        checkNotificationPermission: async () => {
-          calls.reads++;
-          if (server.error) throw new Error("Permission lookup failed");
-          return server.pending ?? server.allowed;
-        },
-      },
+      "../auth/auth.store": authStore,
+      "../notifications/notifications.api": notificationsApi,
+      "../../lib/device-permission-events": events,
+      "../../lib/notifications": notifications,
+      "./reminder-config-handoff": handoff,
     },
   );
   const renderTile = () => {
@@ -595,6 +602,9 @@ function reminderHarness() {
     auth,
     server,
     calls,
+    authStore,
+    notifications,
+    notificationsApi,
     read: () => r.render(renderTile),
     settle: () => r.settle(renderTile),
     foreground: () => listeners.forEach((listener) => listener("active")),
@@ -683,6 +693,7 @@ await test("duplicate taps recheck permission once and open one reminder screen"
   button.props.onPress();
   button.props.onPress();
   assert.equal(h.read().props.disabled, true);
+  assert.equal(h.read().props.style({ pressed: false }).at(-1).opacity, 1);
   const [iconFrame] = h.read().props.children({ pressed: false }).props.children;
   assert.equal(iconFrame.props.children[0].props.name, "alarm-outline");
   assert.equal(h.calls.reads, 2);
@@ -690,6 +701,91 @@ await test("duplicate taps recheck permission once and open one reminder screen"
   await h.settle();
   assert.deepEqual(h.calls.routes, ["/reminder-config"]);
   h.blur();
+});
+
+function reminderNavigationHarness() {
+  const auth = { token: "session-a" };
+  const events = evaluate("src/lib/device-permission-events.ts", {});
+  const app = controlledApp();
+  let now = 0;
+  const sessionListeners = new Set();
+  const handoff = evaluate("src/features/profile/reminder-config-handoff.ts", {
+    "react-native": { AppState: app.AppState },
+    "../../lib/device-permission-events": events,
+    "../../lib/tokenStore": { tokenStore: {
+      getToken: () => auth.token,
+      subscribeSession: listener => sessionListeners.add(listener),
+    } },
+  }, { Date: { now: () => now } });
+  const home = reminderHarness({ auth, permissionEvents: events, handoff });
+  const mountSchedule = () => {
+    const screen = runtime();
+    const { useReminderConfigPreferences } = evaluate("src/features/profile/useReminderConfigPreferences.ts", {
+      react: screen.hooks,
+      "expo-router": screen.router,
+      "react-native": { AppState: app.AppState },
+      "../auth/auth.store": home.authStore,
+      "../notifications/notifications.api": home.notificationsApi,
+      "../../lib/notifications": home.notifications,
+      "../../lib/device-permission-events": events,
+      "./reminder-config-handoff": handoff,
+    });
+    return { ...screen, read: () => screen.render(useReminderConfigPreferences),
+      settle: () => screen.settle(useReminderConfigPreferences) };
+  };
+  const tap = async () => {
+    home.server.allowed = true;
+    await home.settle();
+    home.server.morningTime = "07:25";
+    home.read().props.onPress();
+    await home.settle();
+    assert.deepEqual(home.calls.routes, ["/reminder-config"]);
+    home.blur();
+  };
+  return { home, mountSchedule, tap, events, app, expire: () => { now += 3_001; },
+    switchSession: () => { auth.token = "session-b"; sessionListeners.forEach(listener => listener()); } };
+}
+await test("the reminder schedule shows the just-checked times immediately without a second request", async () => {
+  const h = reminderNavigationHarness();
+  await h.tap();
+  const screen = h.mountSchedule();
+  assert.equal(screen.read().loading, false);
+  assert.equal(screen.read().prefs.effective_morning_time, "07:25");
+  assert.equal((await screen.settle()).notificationPermissionGranted, true);
+  assert.equal(h.home.calls.preferenceReads, 2);
+  assert.equal(h.home.calls.reads, 2);
+
+  h.home.server.remindersEnabled = false;
+  h.events.notifyTaskReminderPreferenceChanged();
+  assert.equal((await screen.settle()).prefs.reminders_enabled, false);
+  assert.equal(h.home.calls.preferenceReads, 3);
+  screen.blur();
+
+  const reopened = h.mountSchedule();
+  assert.equal(reopened.read().loading, true);
+  await reopened.settle();
+  assert.equal(h.home.calls.preferenceReads, 4);
+  reopened.blur();
+});
+
+await test("schedule navigation discards the handoff after withdrawal, backgrounding, session change or a delayed transition", async () => {
+  for (const invalidate of [
+    h => h.events.notifyNotificationPermissionChanged(),
+    h => h.events.notifyTaskReminderPreferenceChanged(),
+    h => { h.app.state("background"); h.app.state("active"); },
+    h => h.switchSession(),
+    h => h.expire(),
+  ]) {
+    const h = reminderNavigationHarness();
+    await h.tap();
+    invalidate(h);
+    h.home.server.morningTime = "09:40";
+    const screen = h.mountSchedule();
+    assert.equal(screen.read().prefs, null);
+    assert.equal((await screen.settle()).prefs.effective_morning_time, "09:40");
+    assert.equal(h.home.calls.preferenceReads, 3);
+    screen.blur();
+  }
 });
 await test("returning to Utilities clears a pending reminder shortcut check", async () => {
   const h = reminderHarness();
@@ -1964,16 +2060,31 @@ await test('home feed depends on account identity and ignores a late response fr
   assert.deepEqual(items, []); r.blur();
 });
 
+function permissionCacheAdapter(tokenStore, localCache = { getCached: async () => null, setCached: async () => {} }) {
+  return evaluate('src/lib/permission-display-cache.ts', {
+    './tokenStore': { tokenStore }, './localCache': { localCache },
+    './cacheKeys': { CACHE_KEYS: { PERMISSION_DISPLAY: 'permission_display_v1' } },
+  });
+}
 function preferenceApiHarness() {
   const calls = []; const pending = []; let token = 'alice-session'; let listener = () => {};
+  const sessionListeners = new Set();
+  const tokenStore = { getToken: () => token, subscribeSession: fn => sessionListeners.add(fn) };
+  const persisted = permissionCacheAdapter(tokenStore);
+  const display = evaluate('src/lib/data-permission-display.ts', {
+    './tokenStore': { tokenStore }, './permission-display-cache': persisted,
+  });
   const api = evaluate('src/features/notifications/notifications.api.ts', {
     '../../lib/apiClient': { apiClient: (path, options) => {
       const waiting = deferred(); calls.push({ path, method: options?.method ?? 'GET' }); pending.push(waiting); return waiting.promise;
     } },
-    '../../lib/tokenStore': { tokenStore: { getToken: () => token } },
+    '../../lib/tokenStore': { tokenStore },
+    '../../lib/data-permission-display': display,
+    '../../lib/permission-display-cache': persisted,
     '../../lib/device-permission-events': { notifyTaskReminderPreferenceChanged: () => listener() },
   });
-  return { api, calls, pending, setToken: value => { token = value; }, onSave: fn => { listener = fn; } };
+  return { api, calls, pending, display: display.dataPermissionDisplay, persisted: persisted.permissionDisplayCache,
+    setToken: value => { token = value; sessionListeners.forEach(fn => fn()); }, onSave: fn => { listener = fn; } };
 }
 await test('home badge requests the count and can read an older inbox response', async () => {
   const h = preferenceApiHarness();
@@ -2007,6 +2118,75 @@ await test('permission rows share a simultaneous read without retaining a comple
   const fresh = h.api.getNotificationPreferences(); assert.equal(h.calls.length, 2);
   h.pending[1].resolve({ ok: true, reminders_enabled: true }); assert.equal((await fresh).reminders_enabled, true);
 });
+await test('a preferences read elsewhere provides the Health Feed switch without a second display request', async () => {
+  const h = preferenceApiHarness();
+  const homeRead = h.api.getNotificationPreferences();
+  h.pending[0].resolve({ ok: true, health_feed_enabled: false, reminders_enabled: true });
+  await homeRead;
+  let displayReads = 0;
+  await h.display.refresh('alice-session', 'feed', async () => { displayReads++; return true; });
+  assert.equal(displayReads, 0);
+  assert.deepEqual(h.display.getSnapshot().feed, { value: false, loading: false });
+  assert.deepEqual(h.persisted.getSnapshot(), { feed: false, reminders: true });
+
+  const previousAccountRead = h.api.getNotificationPreferences();
+  h.setToken('bob-session');
+  h.pending[1].resolve({ ok: true, health_feed_enabled: true });
+  await previousAccountRead;
+  assert.deepEqual(h.display.getSnapshot().feed, { value: null, loading: true });
+  assert.deepEqual(h.persisted.getSnapshot(), {});
+});
+
+await test('permission display restores the last confirmed values after relaunch without using another account’s snapshot', async () => {
+  const listeners = new Set();
+  let token = 'alice-session';
+  let owner = 'alice';
+  let pendingRead;
+  const values = new Map();
+  const tokenStore = { getToken: () => token, subscribeSession: listener => listeners.add(listener) };
+  const localCache = {
+    getCached: async () => pendingRead ?? values.get(owner),
+    setCached: async (_key, _version, current) => { values.set(owner, structuredClone(current)); },
+  };
+  const first = permissionCacheAdapter(tokenStore, localCache).permissionDisplayCache;
+  first.remember(token, 'feed', false);
+  await first.restore(token);
+  first.remember(token, 'ai', true);
+  first.remember(token, 'sharing', true);
+  first.remember(token, 'reminders', true);
+  await flush();
+
+  const restarted = permissionCacheAdapter(tokenStore, localCache).permissionDisplayCache;
+  await restarted.restore(token);
+  assert.deepEqual(restarted.getSnapshot(), { feed: false, ai: true, sharing: true, reminders: true });
+
+  const delayed = deferred();
+  pendingRead = delayed.promise;
+  const transitioning = permissionCacheAdapter(tokenStore, localCache).permissionDisplayCache;
+  const oldRestore = transitioning.restore(token);
+  owner = 'bob'; token = 'bob-session'; listeners.forEach(listener => listener());
+  pendingRead = undefined;
+  await transitioning.restore(token);
+  delayed.resolve(values.get('alice'));
+  await oldRestore;
+  assert.deepEqual(transitioning.getSnapshot(), {});
+});
+
+await test('a fresh permission result takes precedence if the saved display arrives late', async () => {
+  const delayed = deferred();
+  const writes = [];
+  const { permissionDisplayCache } = permissionCacheAdapter({ getToken: () => 'session', subscribeSession() {} }, {
+    getCached: () => delayed.promise,
+    setCached: async (_key, _version, value) => { writes.push(value); },
+  });
+  const restore = permissionDisplayCache.restore('session');
+  permissionDisplayCache.remember('session', 'ai', false);
+  delayed.resolve({ ai: true, feed: true });
+  await restore;
+  await flush();
+  assert.deepEqual(permissionDisplayCache.getSnapshot(), { ai: false, feed: true });
+  assert.deepEqual(writes.at(-1), { ai: false, feed: true });
+});
 await test('a failed preference read can retry and is never shared with a different session', async () => {
   const h = preferenceApiHarness(); const first = h.api.getNotificationPreferences();
   h.setToken('bob-session'); const second = h.api.getNotificationPreferences(); assert.equal(h.calls.length, 2);
@@ -2023,10 +2203,13 @@ await test('saving preferences invalidates reads both before the write and befor
   const during = h.api.getNotificationPreferences(); let after;
   assert.equal(h.calls.length, 3); h.onSave(() => { after = h.api.getNotificationPreferences(); });
   h.pending[1].resolve({ ok: true, reminders_enabled: true }); await saved;
-  assert.equal(h.calls.length, 4); h.pending[3].resolve({ ok: true, reminders_enabled: true });
+  assert.equal(h.calls.length, 4);
+  h.pending[3].resolve({ ok: true, reminders_enabled: true, health_feed_enabled: false });
   assert.equal((await after).reminders_enabled, true);
-  h.pending[0].resolve({ ok: true, reminders_enabled: false }); h.pending[2].resolve({ ok: true, reminders_enabled: false });
+  h.pending[0].resolve({ ok: true, reminders_enabled: false, health_feed_enabled: true });
+  h.pending[2].resolve({ ok: true, reminders_enabled: false, health_feed_enabled: true });
   await Promise.all([before, during]);
+  assert.deepEqual(h.display.getSnapshot().feed, { value: false, loading: false });
 });
 
 function homeTasksHarness() {
@@ -2731,7 +2914,9 @@ function dataPermissionHarness() {
     getToken: () => auth.token,
     subscribeSession: listener => { sessionListeners.add(listener); },
   };
-  const display = evaluate('src/lib/data-permission-display.ts', { './tokenStore': { tokenStore } },
+  const display = evaluate('src/lib/data-permission-display.ts', {
+    './tokenStore': { tokenStore }, './permission-display-cache': permissionCacheAdapter(tokenStore),
+  },
     { Date: { now: () => now } });
   const server = { ai: false, feed: false, fail: false, pending: null, pendingAiRead: null, pendingFeedRead: null };
   const calls = { reads: [], writes: [], toasts: [] };

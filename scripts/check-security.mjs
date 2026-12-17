@@ -207,6 +207,7 @@ runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/lib/data-perm
 }).outputText, {
   exports: consentDisplayExports,
   require: name => {
+    if (name === './permission-display-cache') return { permissionDisplayCache: { remember() {} } };
     assert.equal(name, './tokenStore');
     return { tokenStore: {
       getToken: () => consentSession.token,

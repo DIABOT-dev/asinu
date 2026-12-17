@@ -1,4 +1,5 @@
 import { tokenStore } from './tokenStore';
+import { permissionDisplayCache } from './permission-display-cache';
 
 export type DataPermission = 'ai' | 'feed';
 type PermissionRow = { value: boolean | null; loading: boolean };
@@ -39,6 +40,7 @@ export const dataPermissionDisplay = {
     pending.delete(kind);
     nextCheck.set(kind, Date.now() + FRESH_FOR_MS);
     update(kind, value, false);
+    permissionDisplayCache.remember(token, kind, value);
   },
   refresh(token: string, kind: DataPermission, read: () => Promise<boolean | null>, force = false) {
     if (token !== tokenStore.getToken()) { return; }
@@ -54,6 +56,7 @@ export const dataPermissionDisplay = {
         pending.delete(kind);
         nextCheck.set(kind, Date.now() + (value === null ? RETRY_AFTER_MS : FRESH_FOR_MS));
         update(kind, value ?? rows[kind].value, false);
+        if (value !== null) permissionDisplayCache.remember(token, kind, value);
       });
     pending.set(kind, request);
     if (rows[kind].value === null) { update(kind, null, true); }

@@ -6,6 +6,7 @@ import {
   type NotificationPreferences,
 } from "../notifications/notifications.api";
 import { useAuthStore } from "../auth/auth.store";
+import { peekReminderConfig, takeReminderConfig } from "./reminder-config-handoff";
 import { checkNotificationPermission } from "../../lib/notifications";
 import {
   subscribeNotificationPermissionChanged,
@@ -14,22 +15,23 @@ import {
 
 export function useReminderConfigPreferences() {
   const token = useAuthStore((state) => state.token);
-  const [prefs, setPreferences] = useState<NotificationPreferences | null>(null);
+  const [prefs, setPreferences] = useState<NotificationPreferences | null>(() => peekReminderConfig(token));
   const request = useRef(0);
   // A load begun before a manual/agent save must not overwrite its result.
   const setPrefs: Dispatch<SetStateAction<NotificationPreferences | null>> = useCallback(value => {
     request.current++;
     setPreferences(value);
   }, []);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(prefs === null);
   const [notificationPermissionGranted, setNotificationPermissionGranted] =
-    useState(false);
+    useState(prefs !== null);
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      setPreferences(null);
-      setLoading(true);
-      setNotificationPermissionGranted(false);
+      const prepared = takeReminderConfig(token);
+      setPreferences(prepared);
+      setLoading(prepared === null);
+      setNotificationPermissionGranted(prepared !== null);
       const load = async () => {
         const version = ++request.current;
         const current = () =>
@@ -56,7 +58,7 @@ export function useReminderConfigPreferences() {
           if (current()) setLoading(false);
         }
       };
-      void load();
+      if (!prepared) void load();
       const reload = () => {
         void load();
       };

@@ -3,6 +3,7 @@ import { useFocusEffect } from "expo-router";
 import { AppState } from "react-native";
 import { useTranslation } from "react-i18next";
 import { isDoctorFeaturesEnabled } from "../../lib/appEnv";
+import { permissionDisplayCache } from "../../lib/permission-display-cache";
 import { showToast } from "../../stores/toast.store";
 import { useAuthStore } from "../auth/auth.store";
 import {
@@ -71,6 +72,7 @@ export function useSpecialistSharingPermission() {
       if (!current(expected) || read !== latestRead.current) return null;
       if (enabled === null)
         throw new Error("Specialist sharing status unavailable");
+      permissionDisplayCache.remember(owner.token, "sharing", enabled);
       setSnapshot({
         token: owner.token,
         userId: owner.userId,

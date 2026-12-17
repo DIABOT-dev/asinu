@@ -47,6 +47,7 @@ function harness({enabled=false, visible=true}={}) {
   const {useSpecialistSharingPermission:runSharingFeature}=evaluate('src/features/profile/useSpecialistSharingPermission.ts',{
     react:hooks,'expo-router':router,'react-native':{AppState:{addEventListener:(_,cb)=>{listeners.add(cb);return {remove:()=>listeners.delete(cb)};}}},
     'react-i18next':{useTranslation:()=>({t})},'../../lib/appEnv':flags,
+    '../../lib/permission-display-cache':{permissionDisplayCache:{remember(){}}},
     '../../stores/toast.store':{showToast:(...args)=>calls.toasts.push(args)},'../auth/auth.store':{useAuthStore},'./specialist-sharing.api':api,
   });
   const read=()=>{cursor=0;return runSharingFeature();};

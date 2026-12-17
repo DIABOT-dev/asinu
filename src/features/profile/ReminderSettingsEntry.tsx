@@ -21,6 +21,7 @@ import {
 import { getNotificationPreferences } from "../notifications/notifications.api";
 import { useAuthStore } from "../auth/auth.store";
 import { QuickActionTile } from "../../components/QuickActionTile";
+import { prepareReminderConfig } from "./reminder-config-handoff";
 
 export function ReminderSettingsEntry({
   variant = "row",
@@ -61,7 +62,6 @@ export function ReminderSettingsEntry({
       setRemindersEnabled(prefs?.ok ? prefs.reminders_enabled === true : null);
       setLoading(false);
     }
-    return allowed && prefs?.ok && prefs.reminders_enabled === true;
   }, []);
 
   useFocusEffect(
@@ -120,8 +120,10 @@ export function ReminderSettingsEntry({
         return;
       setGranted(allowed);
       setRemindersEnabled(prefs?.ok ? prefs.reminders_enabled === true : null);
-      if (allowed && prefs?.ok && prefs.reminders_enabled === true)
+      if (allowed && prefs?.ok && prefs.reminders_enabled === true) {
+        prepareReminderConfig(token, prefs);
         router.push("/reminder-config");
+      }
     } finally {
       if (inFlight.current === version) {
         inFlight.current = null;
