@@ -1,5 +1,4 @@
-// Bundled artwork supplied for the planned draw. It is not an awarded prize
-// and is displayed only when the server returns an actual draw ticket/period.
+// Artwork for the planned iPhone draw and for tickets or periods that name it.
 export function giftPrizeImage(
   prize: string | null | undefined
 ): number | undefined {

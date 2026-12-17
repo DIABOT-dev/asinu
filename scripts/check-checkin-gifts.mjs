@@ -475,11 +475,11 @@ function modalHarness(options = {}) {
     '../../components/QueuedModal': { QueuedModal: 'Modal' }, '../../components/ScaledText': { ScaledText: 'Text' },
     '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {}, isDark: false }) },
     '../../hooks/useScaledTypography': { useScaledFontSize: size => size * (options.fontScale ?? 1) },
+    './gift-prize-assets': { giftPrizeImage },
     '../../../assets/images/rewards/checkin-gift.png': 'gift.png',
     '../../../assets/images/rewards/gift-open-box.png': 'gift-open-box.png',
     '../../../assets/asinu_chat_sticker.png': 'mascot.png',
     '../../../assets/images/rewards/box_opening_stage.png': 'box_opening_stage.png',
-    '../../../assets/iphone-18-pro-01_5-1.webp': 180018,
     '../../../assets/images/rewards/opened_gift_mascot_hero.png': 'opened_gift_mascot_hero.png',
     '../../../assets/images/rewards/fortune_heart_header.png': 'fortune_heart_header.png',
     '../../../assets/images/rewards/fortune_branch_left.png': 'fortune_branch_left.png',
@@ -574,9 +574,13 @@ await test('each selected gift returns to its original cell in the same six-slot
     const chosen = grid.props.children[box];
     assert.equal(chosen.props.testID, `gift-received-${box}`);
     assert.ok(chosen.props.accessibilityLabel.startsWith('Đã nhận: Chúc bạn bình yên.'));
-    assert.equal(nodes(grid).filter(node => /^gift-other-\d+$/.test(node.props.testID || '')).length, 4);
+    assert.equal(nodes(grid).filter(node => /^gift-other-\d+$/.test(node.props.testID || '')).length, 5);
     assert.equal(nodes(chosen).filter(node => node.type === 'Text' && node.props.children === 'Đã nhận').length, 1);
-    assert.equal(nodes(grid).filter(node => node.type === 'Image' && node.props.source === 180018).length, 0);
+    const prize = grid.props.children[box === 5 ? 4 : 5];
+    assert.equal(prize.props.accessibilityLabel, 'iPhone 18 Pro Max. Giải dự kiến');
+    assert.ok(nodes(prize).some(node => node.props.testID === 'gift-other-photo-phone' && node.props.source === 180018));
+    assert.ok(nodes(prize).some(node => node.type === 'Text' && node.props.children === 'Giải dự kiến'));
+    assert.ok(!nodes(prize).some(node => node.type === 'Button'));
     assert.ok(!nodes(tree).some(node => node.props.testID === 'gift-fortune'), 'The grid does not repeat the full wish below the boxes');
     assert.deepEqual(h.calls.opens, [], 'Review never claims another gift');
   }
@@ -602,7 +606,7 @@ await test('completed wish and proverb grids omit the repeated fortune underneat
     assert.ok(!nodes(tree).some(node => node.type === 'Text' && node.props.children === title));
     const grid = nodes(tree).find(node => node.props.testID === 'gift-result-grid');
     assert.equal(grid.props.children.length, 6);
-    assert.equal(nodes(grid).filter(node => /^gift-other-\d+$/.test(node.props.testID || '')).length, 4);
+    assert.equal(nodes(grid).filter(node => /^gift-other-\d+$/.test(node.props.testID || '')).length, 5);
     assert.ok(nodes(tree).some(node => node.type === 'Text' && node.props.children === 'Đóng'));
     assert.deepEqual(h.calls.opens, []);
   }
@@ -1301,6 +1305,22 @@ await test('the gift chooser promotes the server’s open draw and links to its 
   for (const props of [{ demo: false, activeDraw: null }, { demo: true, activeDraw }]) {
     const tree = await modalHarness({ props }).settle();
     assert.ok(!nodes(tree).some(node => node.props.testID === 'gift-draw-promotion'));
+  }
+});
+await test('the result grid labels the server’s draw prize and uses artwork only for the matching iPhone', async () => {
+  for (const [prize, image] of [['iPhone 18 Pro Max', 180018], ['Giải đặc biệt', 'gift.png']]) {
+    const h = modalHarness({ props: {
+      demo: false,
+      activeDraw: { periodId: '12', prize },
+      initialReceipt: { id: 'saved', box: 0, title: 'Lộc hôm nay', kind: 'proverb' },
+    } });
+    const tree = await h.settle();
+    const grid = nodes(tree).find(node => node.props.testID === 'gift-result-grid');
+    const drawTile = grid.props.children[5];
+    assert.equal(drawTile.props.accessibilityLabel, `${prize}. Giải bốc thăm`);
+    assert.ok(nodes(drawTile).some(node => node.props.testID === 'gift-other-photo-phone' && node.props.source === image));
+    assert.equal(nodes(grid).filter(node => /^gift-received-\d+$/.test(node.props.testID || '')).length, 1);
+    assert.deepEqual(h.calls.opens, []);
   }
 });
 console.log(`Check-in gifts: ${count} runtime regressions passed.`);

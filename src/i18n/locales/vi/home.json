@@ -81,6 +81,8 @@
     "comeBack": "Mai bạn check-in tiếp nhé, biết đâu có quà bất ngờ.",
     "familyCoupon": "Bạn nhận được một phiếu ưu đãi cho cả nhà. Asinu đã gửi sang máy của người thân.",
     "drawPrize": "Giải của kỳ quay: {{prize}}",
+    "drawPrizeLabel": "Giải bốc thăm",
+    "plannedPrize": "Giải dự kiến",
     "drawOpenTitle": "Cuộc săn {{prize}} đã bắt đầu!",
     "drawOpenHint": "Liệu hộp hôm nay có phiếu dự thưởng? Mở hộp để khám phá nhé!",
     "ticketDescription": "Bạn đã có phiếu {{number}} dự thưởng {{prize}}. Cùng chờ ngày quay {{date}} nhé!",

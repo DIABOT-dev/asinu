@@ -50,13 +50,12 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk",
-        "autoIncrement": true,
-        "env": {
-          "EXPO_PUBLIC_DOCTOR_IVR_CALLS_ENABLED": "true"
-        }
+        "autoIncrement": true
       },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "staging",
+        "EXPO_PUBLIC_DOCTOR_IVR_CALLS_ENABLED": "true",
+        "EXPO_PUBLIC_ASINU_ASSISTANT_ENABLED": "true",
         "EXPO_PUBLIC_API_BASE_URL": "https://asinu.top",
         "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "416338225523-vs42boe39psg5k927thrhuq8doobb29h.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "416338225523-4ooh8cr3hd7r2skotlkohj40ppsm6s21.apps.googleusercontent.com",

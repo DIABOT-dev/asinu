@@ -81,6 +81,8 @@
     "comeBack": "Check in again tomorrow. A little surprise may be waiting.",
     "familyCoupon": "You received an offer for the family. Asinu has sent it to your loved one.",
     "drawPrize": "Draw prize: {{prize}}",
+    "drawPrizeLabel": "Draw prize",
+    "plannedPrize": "Planned prize",
     "drawOpenTitle": "The hunt for {{prize}} is on!",
     "drawOpenHint": "Could today’s box hold a draw ticket? Open it to find out!",
     "ticketDescription": "You’re in the draw for {{prize}} with ticket {{number}}. The draw takes place on {{date}}.",
