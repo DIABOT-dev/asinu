@@ -29,8 +29,8 @@ const activeStatuses = new Set([
 export const isFollowUpOpen = (task: Pick<ConsultationTask, 'status' | 'follow_up_until'>) =>
   task.status === 'completed' && Date.parse(task.follow_up_until ?? '') > Date.now();
 
-export const isOpenConsultation = (task: Pick<ConsultationTask, 'status' | 'follow_up_until'>) =>
-  activeStatuses.has(task.status ?? '') || isFollowUpOpen(task);
+export const isActiveConsultation = (task: Pick<ConsultationTask, 'status'>) =>
+  activeStatuses.has(task.status ?? '');
 
 type ClinicListResponse = { data?: { items: Array<{ tenant_id: string }> } };
 type TaskListResponse = { data?: { tasks: ConsultationTask[] } };

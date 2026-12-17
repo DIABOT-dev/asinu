@@ -8,7 +8,7 @@ import { useGuardedRouter } from '../../hooks/useGuardedRouter';
 import { isExpertConsultationEnabled } from '../../lib/appEnv';
 import { useAuthStore } from '../auth/auth.store';
 import { useGuidanceStore } from '../guidance/guidance.store';
-import { isOpenConsultation, listConsultationTasks } from './consultation-tasks';
+import { isActiveConsultation, listConsultationTasks } from './consultation-tasks';
 
 export function ConsultationEntryPrompt() {
   const { t } = useTranslation('home');
@@ -65,7 +65,7 @@ export function ConsultationEntryPrompt() {
       if (controller.signal.aborted || !currentEntry.current.canShow || currentEntry.current.entry !== entry ||
         useAuthStore.getState().token !== token) return;
       checkedEntry.current = entry;
-      const task = tasks.find((item) => item.task_id && item.tenant_id && isOpenConsultation(item));
+      const task = tasks.find((item) => item.task_id && item.tenant_id && isActiveConsultation(item));
       if (task?.tenant_id) setPrompt({ entry, taskId: task.task_id, tenantId: task.tenant_id });
     }).catch(() => {
       // The history screen remains available for a manual retry.

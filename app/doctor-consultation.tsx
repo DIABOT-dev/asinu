@@ -1,6 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { DoctorConsultationIntake } from "../src/features/doctor-consultation/DoctorConsultationIntake";
 import { ConsultationPaymentPanel, type ConsultationPayment } from "../src/features/doctor-consultation/ConsultationPaymentPanel";
+import { isActiveConsultation, type ConsultationTask } from "../src/features/doctor-consultation/consultation-tasks";
 import { useConsultationPaymentStatus } from "../src/features/doctor-consultation/useConsultationPaymentStatus";
 import { useConsultationDraft } from "../src/features/doctor-consultation/useConsultationDraft";
 import { useConsultationScreening } from "../src/features/doctor-consultation/useConsultationScreening";
@@ -62,19 +63,7 @@ type CheckinPreviewState = {
 type DoctorTaskResponse = { ok: boolean; data?: { task_id?: string; payment?: ConsultationPayment } };
 type DoctorTaskListResponse = {
   ok: boolean;
-  data?: {
-    tasks: Array<{
-      tenant_id?: string;
-      task_id: string;
-      summary: string;
-      created_at: string;
-      status?: string | null;
-      follow_up_until?: string | null;
-      latest_message?: string | null;
-      latest_sender_type?: "patient" | "doctor" | null;
-      latest_message_at?: string | null;
-    }>;
-  };
+  data?: { tasks: ConsultationTask[] };
 };
 type DoctorReview = {
   score: number;
@@ -164,31 +153,6 @@ const createClientMessageId = () => {
       const value = character === "x" ? random : (random & 0x3) | 0x8;
       return value.toString(16);
     }
-  );
-};
-
-const ACTIVE_CONSULTATION_STATUSES = new Set([
-  "new",
-  "queued",
-  "assigned",
-  "accepted",
-  "started",
-  "in_progress",
-  "waiting_user",
-  "waiting_approval",
-  "waiting_doctor",
-]);
-
-const isActiveConsultation = (task: {
-  status?: string | null;
-  follow_up_until?: string | null;
-}) => {
-  if (!task.status) return true;
-  if (task.status && ACTIVE_CONSULTATION_STATUSES.has(task.status)) return true;
-  return Boolean(
-    task.status === "completed" &&
-      task.follow_up_until &&
-      new Date(task.follow_up_until).getTime() > Date.now()
   );
 };
 
@@ -339,9 +303,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
       liveDraftKey.current = null;
     };
   }, [pendingSubmissionKey]);
-  const [activeConsultation, setActiveConsultation] = useState<
-    NonNullable<DoctorTaskListResponse["data"]>["tasks"][number] | null
-  >(null);
+  const [activeConsultation, setActiveConsultation] = useState<ConsultationTask | null>(null);
   const [activeWarningVisible, setActiveWarningVisible] = useState(false);
   const activeWarningTaskRef = useRef<string | null>(null);
   // Tenant routing is intentionally opaque to patients. It is only retained
@@ -442,7 +404,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
         `/api/doctor/tasks?tenant_id=${encodeURIComponent(tenantId)}`
       );
       const nextTasks = response.data?.tasks ?? [];
-      const current = nextTasks.find(isActiveConsultation) ?? null;
+      const current = nextTasks.find((task) => !task.status || isActiveConsultation(task)) ?? null;
       setActiveConsultation(current);
       if (current && activeWarningTaskRef.current !== current.task_id) {
         activeWarningTaskRef.current = current.task_id;

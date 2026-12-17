@@ -631,6 +631,11 @@ function harness(language = "vi", platform = "ios") {
     "../src/features/doctor-consultation/ConsultationPaymentPanel": {
       ConsultationPaymentPanel: "PaymentPanel",
     },
+    "../src/features/doctor-consultation/consultation-tasks": load("src/features/doctor-consultation/consultation-tasks.ts", {
+      "../../lib/apiClient": { apiClient },
+      "../../lib/appEnv": { isExpertConsultationEnabled: true },
+      "../../lib/env": { env: { doctorTenantId: "clinic-demo" } },
+    }),
     "../src/features/doctor-consultation/useConsultationPaymentStatus": paymentHook,
     "../src/features/doctor-consultation/useConsultationDraft": draftHook,
     "../src/features/doctor-consultation/useConsultationScreening":
@@ -1236,6 +1241,24 @@ await test("Back immediately after the last keystroke still restores the latest 
     h.get(tree, "Intake").props.summary,
     "Nội dung vừa nhập trước khi bấm Back."
   );
+});
+
+await test("a completed consultation with follow-up does not trigger the active consultation warning", async () => {
+  const h = harness();
+  const task = {
+    task_id: "existing-task",
+    status: "completed",
+    follow_up_until: new Date(Date.now() + 3600000).toISOString(),
+  };
+  h.respond((url) => url.startsWith("/api/doctor/tasks?") ? { data: { tasks: [task] } } : undefined);
+  const warning = (tree) => nodes(tree).find((node) =>
+    node.type === "Alert" && node.props.title === h.t("doctorConsultationActiveTitle"),
+  );
+  assert.equal(warning(await h.settle()).props.visible, false);
+
+  task.status = "in_progress";
+  h.runtime.remount();
+  assert.equal(warning(await h.settle()).props.visible, true);
 });
 
 await test("refresh reloads specialties, online experts and tasks without losing condition or preferred expert", async () => {

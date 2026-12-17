@@ -2068,7 +2068,12 @@ await test("Home prompts for an open consultation only once per entry and resume
   const h = entryPromptFixture();
   try {
     h.tasks([
-      { task_id: "newer-closed", status: "completed", created_at: "2026-11-21", follow_up_until: "2020-01-01" },
+      {
+        task_id: "completed-with-follow-up",
+        status: "completed",
+        created_at: "2026-11-21",
+        follow_up_until: new Date(Date.now() + 3600000).toISOString(),
+      },
       { task_id: "open", status: "waiting_user", created_at: "2026-11-20" },
     ]);
     h.guidance(false);
