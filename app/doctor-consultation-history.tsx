@@ -40,18 +40,18 @@ const TERMINAL_STATUSES = new Set([
 ]);
 
 const statusFilters = [
-  { value: undefined, label: "doctorConsultationHistoryAnyStatus" },
-  { value: "active", label: "doctorConsultationHistoryActive" },
-  { value: "completed", label: "doctorConsultationHistoryCompleted" },
-  { value: "expired", label: "doctorConsultationHistoryExpiredBadge" },
-  { value: "cancelled", label: "doctorConsultationHistoryCancelled" },
+  { value: undefined, labelKey: "doctorConsultationHistoryAnyStatus" },
+  { value: "active", labelKey: "doctorConsultationHistoryActive" },
+  { value: "completed", labelKey: "doctorConsultationHistoryCompleted" },
+  { value: "expired", labelKey: "doctorConsultationHistoryExpiredBadge" },
+  { value: "cancelled", labelKey: "doctorConsultationHistoryCancelled" },
 ] as const;
 
 const periodFilters = [
-  { value: undefined, label: "doctorConsultationHistoryAnyPeriod" },
-  { value: 7, label: "doctorConsultationHistoryLast7Days" },
-  { value: 30, label: "doctorConsultationHistoryLast30Days" },
-  { value: 90, label: "doctorConsultationHistoryLast90Days" },
+  { value: undefined, labelKey: "doctorConsultationHistoryAnyPeriod" },
+  { value: 7, labelKey: "doctorConsultationHistoryLast7Days" },
+  { value: 30, labelKey: "doctorConsultationHistoryLast30Days" },
+  { value: 90, labelKey: "doctorConsultationHistoryLast90Days" },
 ] as const;
 
 const statusKey = (status?: string | null) => {
@@ -149,32 +149,32 @@ export default function DoctorConsultationHistoryScreen() {
       key: "status",
       selected: filters.status !== undefined,
       title: tSettings("doctorConsultationHistoryFilterStatus"),
-      label: statusFilters.find((option) => option.value === filters.status)?.label,
+      labelKey: statusFilters.find((option) => option.value === filters.status)?.labelKey,
     },
     {
       key: "days",
       selected: filters.days !== undefined,
       title: tSettings("doctorConsultationHistoryFilterPeriod"),
-      label: periodFilters.find((option) => option.value === filters.days)?.label,
+      labelKey: periodFilters.find((option) => option.value === filters.days)?.labelKey,
     },
   ] as const;
   const activePicker = filterButtons.find((button) => button.key === picker);
   const pickerOptions = {
-    status: statusFilters.map(({ value, label }) => ({
-      label,
+    status: statusFilters.map(({ value, labelKey }) => ({
+      labelKey,
       selected: value === filters.status,
       onPress: () => applyFilters({ ...filters, status: value }),
     })),
-    days: periodFilters.map(({ value, label }) => ({
-      label,
+    days: periodFilters.map(({ value, labelKey }) => ({
+      labelKey,
       selected: value === filters.days,
       onPress: () => applyFilters({ ...filters, days: value }),
     })),
   };
   const filterActions: AppActionSheetAction[] = picker
-    ? pickerOptions[picker].map(({ label, selected, onPress }) => ({
-      key: label,
-      label: tSettings(label),
+    ? pickerOptions[picker].map(({ labelKey, selected, onPress }) => ({
+      key: labelKey,
+      label: tSettings(labelKey),
       selected,
       icon: selected ? "checkmark-circle" : "ellipse-outline",
       onPress,
@@ -319,12 +319,12 @@ export default function DoctorConsultationHistoryScreen() {
         </View>
 
         <View style={styles.filters}>
-          {filterButtons.map(({ key, selected, title, label }) => (
+          {filterButtons.map(({ key, selected, title, labelKey }) => (
             <Pressable
               key={key}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              accessibilityLabel={selected && label ? [title, tSettings(label)].join(", ") : title}
+              accessibilityLabel={selected && labelKey ? [title, tSettings(labelKey)].join(", ") : title}
               onPress={() => setPicker(key)}
               style={({ pressed }) => [
                 styles.filterButton,
@@ -338,7 +338,7 @@ export default function DoctorConsultationHistoryScreen() {
                 color={colors.primaryText}
                 accessible={false}
               />
-              <Text style={styles.filterText}>{selected && label ? tSettings(label) : title}</Text>
+              <Text style={styles.filterText}>{selected && labelKey ? tSettings(labelKey) : title}</Text>
               <Ionicons name="chevron-down" size={16} color={colors.primaryText} accessible={false} />
             </Pressable>
           ))}
