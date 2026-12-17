@@ -166,6 +166,10 @@ function harness({
       StyleSheet: { create: (v) => v },
     },
     '@expo/vector-icons': { Ionicons: 'Icon' },
+    'expo-image': { Image: 'Image' },
+    ...Object.fromEntries(fs.readdirSync('assets/images/checkin-call/weather').map(name => [
+      '../../assets/images/checkin-call/weather/' + name, name,
+    ])),
     '@/hooks/useGuardedRouter': { useGuardedRouter: () => ({ back: () => calls.back++ }) },
     'expo-router': {
       Redirect: 'Redirect',
@@ -356,6 +360,22 @@ await test('narrator starts at Tuấn Anh and saves the selected voice for the c
   await reopened.settle();
   assert.ok(reopened.text().includes('Anh Khôi'));
   reopened.unmount();
+});
+
+await test('each named weather region has its own local landmark beside its selection control', async () => {
+  const h = harness({ value: { ...preferences.VOICE_DEFAULTS, weather_enabled: true, region: 'hanoi' } });
+  await h.settle();
+  h.openSection('weather');
+  for (const region of preferences.REGION_OPTIONS) {
+    const choice = h.button(`personalization.regions.${region}`);
+    const [landmark, , radio] = choice.props.children;
+    assert.equal(landmark.type, 'Image');
+    assert.equal(landmark.props.source, `${region}.webp`);
+    assert.equal(landmark.props.accessible, false);
+    assert.equal(radio.props.name, region === 'hanoi' ? 'radio-button-on' : 'radio-button-off');
+  }
+  assert.deepEqual(h.calls.saves, []);
+  h.unmount();
 });
 
 for (const language of ['vi', 'en']) {

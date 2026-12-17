@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -52,6 +53,38 @@ type ConsentChoice = {
   field: 'use_name' | 'use_health' | 'weather_enabled';
   region?: CheckinVoicePreferences['region'];
   deviceLocation?: boolean;
+};
+type SettingsIcon = React.ComponentProps<typeof Ionicons>['name'];
+
+const narratorIcons: Record<NarratorId, SettingsIcon> = {
+  'tuan-anh': 'mic-outline',
+  'anh-khoi': 'radio-outline',
+  'ngoc-lan': 'musical-notes-outline',
+};
+
+const permissionIcons: Record<ConsentChoice['field'], SettingsIcon> = {
+  use_name: 'id-card-outline',
+  use_health: 'pulse-outline',
+  weather_enabled: 'partly-sunny-outline',
+};
+
+const addressIcons: Record<(typeof ADDRESS_OPTIONS)[number], SettingsIcon> = {
+  auto: 'id-card-outline',
+  bac: 'person-circle-outline',
+  co: 'woman-outline',
+  chu: 'man-outline',
+  anh: 'man-outline',
+  chi: 'woman-outline',
+  ban: 'people-outline',
+};
+
+const regionImages: Record<(typeof REGION_OPTIONS)[number], number> = {
+  hanoi: require('../../assets/images/checkin-call/weather/hanoi.webp'),
+  hcm: require('../../assets/images/checkin-call/weather/hcm.webp'),
+  danang: require('../../assets/images/checkin-call/weather/danang.webp'),
+  haiphong: require('../../assets/images/checkin-call/weather/haiphong.webp'),
+  cantho: require('../../assets/images/checkin-call/weather/cantho.webp'),
+  hue: require('../../assets/images/checkin-call/weather/hue.webp'),
 };
 
 export default function VoiceSettingsRoute() {
@@ -358,11 +391,24 @@ export function VoiceSettings({ userId }: { userId: string }) {
       active = false;
     };
   }, [areaLatitude, areaLongitude, areaRetry, current, section, userId]);
-  const permissionSwitch = (
-    field: 'use_name' | 'use_health' | 'weather_enabled'
-  ) =>
+  const renderOptionIcon = (icon: SettingsIcon) => (
+    <View style={[styles.optionVisual, styles.iconTile]}>
+      <Ionicons name={icon} size={22} color={colors.primaryText} accessible={false} />
+    </View>
+  );
+  const renderRadio = (checked: boolean) => (
+    <Ionicons
+      name={checked ? 'radio-button-on' : 'radio-button-off'}
+      size={20}
+      color={checked ? colors.primaryText : colors.textSecondary}
+      accessible={false}
+    />
+  );
+
+  const permissionSwitch = (field: ConsentChoice['field']) =>
     value && (
       <View key={field} style={styles.toggleRow}>
+        {renderOptionIcon(permissionIcons[field])}
         <View style={styles.toggleCopy}>
           <Text style={styles.subheading}>{t(`personalization.${field}`)}</Text>
         </View>
@@ -380,7 +426,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
 
   const renderSectionCard = (
     id: PersonalizationSection,
-    icon: React.ComponentProps<typeof Ionicons>['name'],
+    icon: SettingsIcon,
     summary?: string
   ) => {
     const expanded = id === 'permissions' ? permissionsOpen : section === id;
@@ -449,12 +495,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
                 }
                 style={styles.selectedArea}
               >
-                <Ionicons
-                  name="radio-button-on"
-                  size={22}
-                  color={colors.primaryDark}
-                  accessible={false}
-                />
+                {renderOptionIcon('locate-outline')}
                 <View style={styles.itemCopy}>
                   <Text style={styles.optionText}>
                     {selectedDeviceArea?.label ||
@@ -470,6 +511,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
                     </Text>
                   )}
                 </View>
+                {renderRadio(true)}
               </View>
               {areaLoading ? (
                 <LoadingIndicator color={colors.primaryDark} />
@@ -520,19 +562,16 @@ export function VoiceSettings({ userId }: { userId: string }) {
               ]}
               onPress={() => selectRegion(region)}
             >
-              <Ionicons
-                name={
-                  value.region === region
-                    ? 'radio-button-on'
-                    : 'radio-button-off'
-                }
-                size={22}
-                color={colors.primaryDark}
+              <Image
+                source={regionImages[region]}
+                style={styles.optionVisual}
+                contentFit="cover"
                 accessible={false}
               />
               <Text style={styles.optionText}>
                 {t(`personalization.regions.${region}`)}
               </Text>
+              {renderRadio(value.region === region)}
             </Pressable>
           ))}
         </View>
@@ -544,11 +583,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
           onPress={selectDeviceRegion}
           style={styles.action}
         >
-          <Ionicons
-            name="location-outline"
-            size={22}
-            color={colors.primaryDark}
-          />
+          {renderOptionIcon('location-outline')}
           <Text style={styles.optionText}>
             {t('personalization.useLocation')}
           </Text>
@@ -604,17 +639,14 @@ export function VoiceSettings({ userId }: { userId: string }) {
                     style={styles.narratorChoice}
                     onPress={() => void selectNarrator(voice.id)}
                   >
-                    <Ionicons
-                      name={narrator === voice.id ? 'radio-button-on' : 'radio-button-off'}
-                      size={22}
-                      color={colors.primaryDark}
-                    />
+                    {renderOptionIcon(narratorIcons[voice.id])}
                     <View style={styles.narratorCopy}>
                       <Text style={styles.narratorName}>{voice.name}</Text>
                       {voice.id === DEFAULT_NARRATOR && (
                         <Text style={styles.copy}>{t('personalization.narratorDefault')}</Text>
                       )}
                     </View>
+                    {renderRadio(narrator === voice.id)}
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -670,18 +702,11 @@ export function VoiceSettings({ userId }: { userId: string }) {
                   ]}
                   onPress={() => persistSelection({ ...value, address })}
                 >
-                  <Ionicons
-                    name={
-                      value.address === address
-                        ? 'radio-button-on'
-                        : 'radio-button-off'
-                    }
-                    size={22}
-                    color={colors.primaryDark}
-                  />
+                  {renderOptionIcon(addressIcons[address])}
                   <Text style={styles.optionText}>
                     {t(`personalization.address.${address}`)}
                   </Text>
+                  {renderRadio(value.address === address)}
                 </Pressable>
               ))}
             </View>
@@ -841,9 +866,20 @@ function createStyles() {
       alignItems: 'center',
       gap: 12,
       borderRadius: 12,
-      padding: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       borderWidth: 1,
       borderColor: colors.border,
+    },
+    optionVisual: {
+      width: 44,
+      height: 44,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceMuted,
+    },
+    iconTile: {
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     narratorOption: {
       flexDirection: 'row',
@@ -863,9 +899,9 @@ function createStyles() {
       paddingVertical: 8,
       paddingRight: 8,
     },
-    narratorCopy: { flexShrink: 1, gap: 4 },
+    narratorCopy: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 4 },
     narratorName: { fontSize: 17, fontWeight: '600', color: colors.textPrimary },
-    previewButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 6 },
+    previewButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 6, marginLeft: 'auto' },
     previewLabel: { fontSize: 16, fontWeight: '600', color: colors.primaryText },
     optionText: {
       flex: 1,

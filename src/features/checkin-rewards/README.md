@@ -57,6 +57,9 @@ together on one shared 1.1-second native animation, with no per-slot delay.
 The selected slot keeps its received badge and saved server result.
 There is no sequential reveal or separate row of rewards. The existing preview
 catalogue never creates another award, ticket, coupon or claim.
+The catalogue labels the iPhone as the planned prize when there is no draw
+information for the gift. With an eligible draw or a saved ticket, the catalogue
+uses the prize name from the server.
 
 Returning from the result view leaves the grid open until the user closes it;
 there is no second automatic-close timer.

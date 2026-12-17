@@ -18,12 +18,11 @@ import { QueuedModal } from '../../components/QueuedModal';
 import { ScaledText as Text } from '../../components/ScaledText';
 import { useThemeColors } from '../../hooks/useThemeColors';
 import type { GiftToday } from './checkin-gifts.api';
+import { giftPrizeImage } from './gift-prize-assets';
 
 const giftImage = require('../../../assets/images/rewards/checkin-gift.png');
-const phonePrizeImage = require('../../../assets/iphone-18-pro-01_5-1.webp');
 const rewardPhotos = {
   ticket: require('../../../assets/images/rewards/product-photos-v2/reward-ticket-photo-v2.png'),
-  phone: phonePrizeImage,
   proverb: require('../../../assets/images/rewards/product-photos-v2/reward-proverb-photo-v2.png'),
   tip: require('../../../assets/images/rewards/product-photos-v2/reward-tip-photo-v2.png'),
   coupon: require('../../../assets/images/rewards/product-photos-v2/reward-coupon-photo-v2.png'),
@@ -72,11 +71,11 @@ type Props = {
 
 const otherRewardCatalog = [
   { key: 'ticket', labelKey: 'checkinGift.previewTicket' },
-  { key: 'phone', labelKey: 'checkinGift.previewPhone' },
   { key: 'proverb', labelKey: 'checkinGift.previewProverb' },
   { key: 'tip', labelKey: 'checkinGift.previewTip' },
   { key: 'coupon', labelKey: 'checkinGift.couponLabel' },
   { key: 'wish', labelKey: 'checkinGift.previewWish' },
+  { key: 'phone', labelKey: 'checkinGift.previewPhone' },
 ] as const;
 
 /** The server owns eligibility and the prize. The six boxes only choose a visual slot. */
@@ -321,11 +320,8 @@ export function CheckinGiftModal({
   const sourceCenterX = tileWidth / 2 + selectedColumn * (gridWidth - tileWidth) / 2;
   const sourceCenterY = scrollTop + gridTop - scrollOffset.current + cellHeight / 2 + selectedRow * (cellHeight + rowGap);
   const sceneTop = ((sheetHeight || gridHeight + 208) - stageSize) / 2;
-  const rewardPhoto = (kind: CheckinGiftReceipt['kind']) => {
-    const key = kind === 'health_tip' ? 'tip' : kind || 'wish';
-    const reward = otherRewardCatalog.find((item) => item.key === key) || otherRewardCatalog[5];
-    return rewardPhotos[reward.key];
-  };
+  const rewardPhoto = (kind: CheckinGiftReceipt['kind']) =>
+    rewardPhotos[kind === 'health_tip' ? 'tip' : kind || 'wish'];
   const rewardArtwork = (kind: CheckinGiftReceipt['kind'], size: number) => (
     <Image source={rewardPhoto(kind)} style={{ width: size, height: size }} contentFit="contain" accessible={false} />
   );
@@ -499,16 +495,10 @@ export function CheckinGiftModal({
     : '';
 
   // The other slots reveal the existing preview catalogue, never another award.
+  const drawPrize = receipt?.drawPrize || draw?.prize;
+  const receivedKind = receipt?.kind === 'health_tip' ? 'tip' : receipt?.kind || 'wish';
   const otherRewardsToShow = receipt
-    ? otherRewardCatalog.filter(item => {
-        if (item.key === 'phone' && !demo && !preview && !readOnly) return false;
-        if (receipt.kind === 'ticket' && item.key === 'ticket') return false;
-        if (receipt.kind === 'coupon' && item.key === 'coupon') return false;
-        if (receipt.kind === 'proverb' && item.key === 'proverb') return false;
-        if (receipt.kind === 'health_tip' && item.key === 'tip') return false;
-        if ((!receipt.kind || receipt.kind === 'wish') && item.key === 'wish') return false;
-        return true;
-      }).slice(0, 5)
+    ? otherRewardCatalog.filter(item => item.key !== receivedKind)
     : [];
 
   const fortuneContent = receipt && (
@@ -649,11 +639,21 @@ export function CheckinGiftModal({
               );
             }
             if (showOther) {
+              const isDrawPrize = otherReward.key === 'phone';
+              const label = (isDrawPrize && drawPrize) || t(otherReward.labelKey);
+              const caption = isDrawPrize
+                ? t(drawPrize ? 'checkinGift.drawPrizeLabel' : 'checkinGift.plannedPrize')
+                : null;
+              const photo = otherReward.key === 'phone'
+                ? giftPrizeImage(label) ?? giftImage
+                : rewardPhotos[otherReward.key];
               return (
                 <View
                   key={box}
                   testID={`gift-other-${otherIndex}`}
-                  accessibilityLabel={`${t('checkinGift.otherReward', { number: box + 1 })}: ${t(otherReward.labelKey)}`}
+                  accessibilityLabel={caption
+                    ? `${label}. ${caption}`
+                    : `${t('checkinGift.otherReward', { number: box + 1 })}: ${label}`}
                   style={[styles.box, { minHeight: cellHeight, backgroundColor: isDark ? colors.surfaceMuted : '#f7faf8' }]}
                 >
                   <Animated.View
@@ -667,9 +667,10 @@ export function CheckinGiftModal({
                       ],
                     }}
                   >
-                    <Image testID={`gift-other-photo-${otherReward.key}`} source={rewardPhotos[otherReward.key]}
+                    <Image testID={`gift-other-photo-${otherReward.key}`} source={photo}
                       style={{ width: boxWidth * 0.76, height: boxWidth * 0.76 }} contentFit="contain" accessible={false} />
-                    <Text style={[styles.slotLabel, { color: subInk }]}>{t(otherReward.labelKey)}</Text>
+                    <Text style={[styles.slotLabel, { color: subInk }]}>{label}</Text>
+                    {caption && <Text style={[styles.slotCaption, { color: subInk }]}>{caption}</Text>}
                   </Animated.View>
                   <Animated.View
                     testID={`gift-other-opening-${box}`}
@@ -897,6 +898,7 @@ const styles = StyleSheet.create({
   receivedBadge: { position: 'absolute', top: -1, left: 4, right: 4, paddingHorizontal: 2, paddingVertical: 3, borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
   receivedBadgeText: { color: '#f4fffb', fontSize: 12, fontWeight: '700', textAlign: 'center' },
   slotLabel: { fontSize: 14, lineHeight: 19, fontWeight: '600', textAlign: 'center', marginTop: 6, paddingHorizontal: 4 },
+  slotCaption: { fontSize: 12, lineHeight: 16, textAlign: 'center', marginTop: 2, paddingHorizontal: 4 },
   otherOpening: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
   boxGlow: {
     position: 'absolute',

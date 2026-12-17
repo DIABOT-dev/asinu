@@ -260,7 +260,7 @@ await test("legacy IVR opens only in local development; AC-5 consultation opens 
   }
 });
 
-await test("only Android preview opts in to release interview calls", () => {
+await test("preview opts in to Doctor interview calls and Asinu Assistant on both platforms", () => {
   const profiles = JSON.parse(read("eas.json")).build;
   for (const profile of ["preview", "production"]) {
     for (const platform of ["android", "ios"]) {
@@ -268,7 +268,8 @@ await test("only Android preview opts in to release interview calls", () => {
       const flags = evaluate(read("src/lib/appEnv.ts"), {}, {
         process: { env: { ...config.env, ...config[platform]?.env } }, __DEV__: false,
       });
-      assert.equal(flags.isDoctorIvrCallEnabled, profile === "preview" && platform === "android");
+      assert.equal(flags.isDoctorIvrCallEnabled, profile === "preview", `${profile}/${platform} Doctor IVR`);
+      assert.equal(flags.isAsinuAssistantEnabled, profile === "preview", `${profile}/${platform} Asinu Assistant`);
       assert.equal(flags.isDoctorFeaturesEnabled, false);
     }
   }
