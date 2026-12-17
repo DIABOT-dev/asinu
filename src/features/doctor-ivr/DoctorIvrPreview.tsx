@@ -26,8 +26,8 @@ import {
   CheckinCallAudio,
   type CallAudioPrompt,
 } from "../checkin-call/checkin-call.audio";
-import { answerAudioKey, type IvrSession, type IvrOption } from "./ivr.api";
-import { ivrAnswerAudio, ivrPreviewAudio, ivrPromptAudio, loadIvrAnswerAudio } from "./ivr-answer-audio";
+import type { IvrSession, IvrOption } from "./ivr.api";
+import { ivrPreviewAudio, ivrPromptAudio, loadIvrAnswerAudio } from "./ivr-answer-audio";
 import { ivrAutomaticNarration } from "./ivr-state";
 import { DoctorIvrBackdrop } from "./DoctorIvrBackdrop";
 
@@ -41,7 +41,7 @@ export const DOCTOR_IVR_PREVIEW_SCENARIOS = [
   "error",
 ] as const;
 type Scenario = (typeof DOCTOR_IVR_PREVIEW_SCENARIOS)[number];
-const previewAnswers = {
+const previewOptionLabels = {
   q1_a: "often",
   q1_b: "sometimes",
   q1_c: "no",
@@ -52,7 +52,6 @@ const previewAnswers = {
   q3_b: "no",
   qf_no: "no",
 } as const;
-
 // This controller only changes in-memory examples. The production native view
 // is shared verbatim; there is no auth bypass, API call, upload or microphone use.
 export function DoctorIvrPreview() {
@@ -149,10 +148,10 @@ function PreviewSession({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation("home");
-  const makeOption = (id: keyof typeof previewAnswers, key: number): IvrOption => ({
+  const makeOption = (id: keyof typeof previewOptionLabels, key: number): IvrOption => ({
     id,
     key,
-    label: t(`ivr.preview.${previewAnswers[id]}`),
+    label: t(`ivr.preview.${previewOptionLabels[id]}`),
     type: "option",
   });
   const voice = (id: string, key: number, max_record_s: number): IvrOption => ({
@@ -235,7 +234,9 @@ function PreviewSession({
         closing: t("ivr.waitDoctor"),
         questions,
       },
-      answers: [],
+      answers: scenario === "waiting"
+        ? [{ question_id: "q1", option_id: "q1_a", answer_type: "option", stt_status: "none" }]
+        : [],
     };
     return {
       session,
@@ -257,30 +258,20 @@ function PreviewSession({
   const selectedVoice = useRef<IvrOption | null>(state.voiceOption);
   const currentState = useRef(state);
   currentState.current = state;
-  const selecting = useRef(false),
-    epoch = useRef(0);
-  const promptWaiter = useRef<{
-    key: string;
-    finish: () => void;
-    onPlaying: () => void;
-  } | null>(null);
   const audio = useRef<CheckinCallAudio | null>(null);
   const active = useRef(false);
   const [visible, setVisible] = useState(false);
   const lastAutoNarration = useRef<string | null>(null);
+  const closingNarrated = useRef({ confirmation: false, safety: false });
   const scroll = useRef<ScrollView | null>(null);
   const language = i18n.resolvedLanguage?.startsWith("en") ? "en" : "vi";
   useEffect(() => {
     const player = new CheckinCallAudio({
       load: async (prompt) => {
-        const [, , optionId] = prompt.key.split(":");
-        const clip = previewAnswers[optionId as keyof typeof previewAnswers];
         const recordings = ivrPreviewAudio[language];
-        const source = clip
-          ? ivrAnswerAudio[language][clip]
-          : prompt.key === "closing"
-            ? ivrPromptAudio[language].closing
-            : recordings[prompt.key as keyof typeof recordings];
+        const source = prompt.key.startsWith("closing:")
+          ? ivrPromptAudio[language].confirmation
+          : recordings[prompt.key as keyof typeof recordings];
         if (source == null) throw new Error("No preview recording");
         return loadIvrAnswerAudio(source);
       },
@@ -299,23 +290,15 @@ function PreviewSession({
       speak: (_prompt, callbacks) => callbacks.onError(),
       onState: (audioState) => {
         if (active.current) setState((s) => ({ ...s, audioState }));
-        const waiter = promptWaiter.current;
-        if (waiter && audioState.prompt?.key === waiter.key) {
-          if (audioState.phase === "playing") waiter.onPlaying();
-          else if (["finished", "error", "idle"].includes(audioState.phase))
-            waiter.finish();
-        }
       },
     });
     audio.current = player;
     return () => {
       audio.current = null;
-      promptWaiter.current?.finish();
       player.dispose();
     };
   }, [language]);
   const stopAudio = useCallback(async () => {
-    promptWaiter.current?.finish();
     await audio.current?.stop(true);
   }, []);
   useFocusEffect(
@@ -325,7 +308,6 @@ function PreviewSession({
       return () => {
         active.current = false;
         setVisible(false);
-        epoch.current++;
         void stopAudio();
       };
     }, [stopAudio])
@@ -335,49 +317,21 @@ function PreviewSession({
       if (status !== "active") {
         active.current = false;
         setVisible(false);
-        epoch.current++;
         void stopAudio();
         setState((s) => ({ ...s, recording: false, voiceOption: null }));
       } else {
         active.current = true;
         setVisible(true);
-        if (!selecting.current)
-          setState((s) => ({ ...s, busy: false, selectedOption: null }));
       }
     });
     return () => subscription.remove();
   }, [stopAudio]);
   const play = useCallback(async (prompt: CallAudioPrompt) => {
-    const player = audio.current;
-    if (!active.current || !player) return;
-    promptWaiter.current?.finish();
-    await new Promise<void>((resolve) => {
-      const finish = () => {
-        clearTimeout(timer);
-        if (promptWaiter.current?.finish === finish) promptWaiter.current = null;
-        resolve();
-      };
-      const timer = setTimeout(
-        () => {
-          void stopAudio();
-          finish();
-        },
-        prompt.key.startsWith("selected:") ? 10000 : 60000
-      );
-      promptWaiter.current = {
-        key: prompt.key,
-        finish,
-        onPlaying: () => {
-          if (prompt.key.startsWith("selected:")) clearTimeout(timer);
-        },
-      };
-      void player.play(prompt).catch(finish);
-    });
-  }, [stopAudio]);
+    if (active.current) await audio.current?.play(prompt);
+  }, []);
   const listenClosing = useCallback(() => {
-    const closing = currentState.current.session?.content.closing;
-    if (closing) void play({ key: "closing", text: closing, language });
-  }, [play, language]);
+    void play({ key: "closing:confirmation", text: t("ivr.answersConfirmed"), language });
+  }, [play, t, language]);
   const listenResult = useCallback(async () => {
     const reply = currentState.current.session?.doctor_reply;
     if (reply) await play({ key: "reply", text: reply, language });
@@ -396,6 +350,7 @@ function PreviewSession({
     pendingRecording: false,
     visit: 0,
     speechRate: state.speechRate ?? 0.9,
+    closing: scenario === "waiting" ? undefined : closingNarrated.current,
   });
   const narrationKey = narration?.key;
   const narrationKind = narration?.kind;
@@ -403,7 +358,10 @@ function PreviewSession({
     if (!narrationKey || lastAutoNarration.current === narrationKey) return;
     lastAutoNarration.current = narrationKey;
     if (narrationKind === "question") replay();
-    if (narrationKind === "closing") listenClosing();
+    if (narrationKind === "closing") {
+      closingNarrated.current.confirmation = true;
+      listenClosing();
+    }
   }, [listenClosing, narrationKey, narrationKind, replay]);
   const advance = (
     current: DoctorInterviewViewState,
@@ -521,32 +479,16 @@ function PreviewSession({
         (q) => q.id === session.current_question_id
       );
       if (
-        selecting.current ||
         !active.current ||
         !question?.options.some((o) => o.id === option.id)
       )
         return;
+      void stopAudio();
       if (option.type === "voice") {
-        void stopAudio();
         selectedVoice.current = option;
         setState((s) => ({ ...s, voiceOption: option, consentVisible: true }));
       } else {
-        selecting.current = true;
-        const selectedEpoch = epoch.current;
-        setState((s) => ({ ...s, busy: true, selectedOption: option.id }));
-        try {
-          await play({
-            key: answerAudioKey(question.id, option.id),
-            text: t("ivr.selected", { answer: option.label }),
-            language: "vi",
-          });
-          if (active.current && selectedEpoch === epoch.current)
-            setState((s) => advance(s, "option"));
-        } finally {
-          selecting.current = false;
-          if (active.current)
-            setState((s) => ({ ...s, busy: false, selectedOption: null }));
-        }
+        setState((s) => s.session?.current_question_id === question.id ? advance(s, "option") : s);
       }
     },
     sendSkip: async () => {

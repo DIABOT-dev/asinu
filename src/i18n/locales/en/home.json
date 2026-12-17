@@ -794,6 +794,7 @@
     "answerPending": "Voice recording waiting to upload",
     "answerSkipped": "Question skipped",
     "answerRecorded": "Answer recorded",
+    "answersConfirmed": "Asinu has recorded your answers.",
     "voiceAnswerRecorded": "Voice answer recorded",
     "invitationStatus": {
       "preparing": "Preparing the questions",

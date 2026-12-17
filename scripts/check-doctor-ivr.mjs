@@ -118,7 +118,7 @@ let token = "token-a",
   listedSessions = [];
 const calls = [];
 const fixtureRecording = Buffer.from("synthetic recording bytes");
-const { ivrApi: api, answerAudioKey, hasDoctorIvrReply, canAskDoctorAfterIvrReply } = evaluate("src/features/doctor-ivr/ivr.api.ts", {
+const { ivrApi: api, hasDoctorIvrReply, canAskDoctorAfterIvrReply } = evaluate("src/features/doctor-ivr/ivr.api.ts", {
   "expo-file-system": {
     File: class extends NodeFile {
       constructor(uri) {
@@ -173,10 +173,9 @@ assert.deepEqual(summaryList.sessions, [
   listedSessions[0],
   { id: "legacy", task_id: "task / a", status: "replied", has_reply: true, has_reply_video: true },
 ]);
-await api.answerAudio("session-a", "q1", "q1_a");
-assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/audio/q1/answers/q1_a");
-await api.closingAudio("session-a");
-assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/closing-audio");
+await api.closingAudio("session-a", "anh-khoi", "confirmation");
+assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/closing-audio?part=confirmation");
+assert.equal(calls.at(-1).options.headers["X-Asinu-Narrator"], "anh-khoi");
 await api.replyAudio("session-a", "anh-khoi");
 assert.equal(calls.at(-1).path, "/api/doctor/ivr/sessions/session-a/reply-audio");
 await api.replyAudio("session-a", "anh-khoi", "explanation");
@@ -221,17 +220,30 @@ assert.equal(canReviewIvrAnswers("closed"), true);
 assert.equal(canReviewIvrAnswers("in_progress"), false);
 assert.equal(canReviewIvrAnswers("cancelled"), false);
 {
-  const ready = { ready: true, pendingRecording: false, visit: 1, speechRate: 0.9 };
+  const ready = {
+    ready: true, pendingRecording: false, visit: 1, speechRate: 0.9,
+    closing: { confirmation: false, safety: false },
+  };
   const afterMic = { id: "session-a", revision: 2, status: "in_progress", current_question_id: "q_final" };
   assert.equal(ivrAutomaticNarration(afterMic, { ...ready, ready: false }), null);
   assert.equal(ivrAutomaticNarration(afterMic, ready).kind, "question");
   assert.notEqual(ivrAutomaticNarration(afterMic, ready).key,
     ivrAutomaticNarration({ ...afterMic, current_question_id: "q1" }, ready).key);
-  const complete = { ...afterMic, status: "completed", current_question_id: null };
+  const complete = { ...afterMic, status: "completed", current_question_id: null, answers: [{ answer_type: "option" }] };
   const closing = ivrAutomaticNarration(complete, ready);
   assert.equal(closing.kind, "closing");
+  assert.equal(closing.part, "confirmation");
   assert.equal(ivrAutomaticNarration({ ...complete, status: "reported" }, ready).key, closing.key);
   assert.equal(ivrAutomaticNarration(complete, { ...ready, pendingRecording: true }), null);
+  assert.equal(ivrAutomaticNarration(complete, { ...ready, closing: undefined }), null);
+  assert.equal(ivrAutomaticNarration({ ...complete, answers: [{ answer_type: "skip" }] }, ready), null);
+  const confirmed = { ...ready, closing: { confirmation: true, safety: false } };
+  assert.equal(ivrAutomaticNarration({ ...complete, status: "reported" }, confirmed), null);
+  const withSafety = { ...complete, safety_notice: "Hướng dẫn an toàn." };
+  assert.equal(ivrAutomaticNarration(withSafety, ready).part, "both");
+  assert.equal(ivrAutomaticNarration(withSafety, confirmed).part, "safety");
+  assert.equal(ivrAutomaticNarration(withSafety, { ...ready, pendingRecording: true }).part, "safety");
+  assert.equal(ivrAutomaticNarration(withSafety, { ...ready, closing: { confirmation: false, safety: true } }).part, "confirmation");
   const summary = "Việc cần làm trước.";
   const explanation = "Giải thích đã được bác sĩ duyệt.";
   const text = `${summary}\n\n${explanation}`;
@@ -243,7 +255,7 @@ assert.equal(canReviewIvrAnswers("cancelled"), false);
   assert.equal(ivrAutomaticNarration(structured, ready), null);
   assert.equal(ivrAutomaticNarration({ ...structured, status: "closed" }, ready), null);
   assert.equal(ivrAutomaticNarration({ ...reply, doctor_reply: null, doctor_reply_video: {} }, ready), null);
-  console.log("PASS questions and closing can play automatically, while conclusions only play on request");
+  console.log("PASS completion is announced once after saved answers, with independent safety audio and manual conclusions");
 }
 const storedAnswers = submittedIvrAnswers({
   content: { questions: [
@@ -334,6 +346,7 @@ function interaction({ voice = false } = {}) {
   };
   const current = {
     id: "session-a",
+    status: "in_progress",
     current_question_id: "q1",
     revision: 2,
     content: { questions: [{ id: "q1", options: [option] }] },
@@ -344,8 +357,6 @@ function interaction({ voice = false } = {}) {
     inFlight = { current: false };
   const events = [],
     requests = [], readbacks = [];
-  let finishReadback;
-  const speech = new Promise(resolve => { finishReadback = resolve; });
   let resolvePoll;
   const poll = new Promise(resolve => { resolvePoll = resolve; });
   let resolve, rejectRequest;
@@ -354,11 +365,11 @@ function interaction({ voice = false } = {}) {
     rejectRequest = no;
   });
   const code = ts.transpileModule(
-    `const {state,focused,screenEpoch,inFlight,events,requests,response,speech,readbacks,poll,answerAudioKey} = dependencies;
+    `const {state,focused,screenEpoch,inFlight,events,requests,response,readbacks,poll} = dependencies;
     const id='session-a', busy=false, recording=false, voiceOption=null, pending=[], pendingOption={current:null}, recordingConsented={current:false},validId=true,useCallback=fn=>fn,setLoading=()=>{},getApiErrorMessage=e=>e.message;
     const setBusy=value=>events.push(['busy',value]),setError=()=>{},setSelectedOption=value=>events.push(['selected',value]),setVoiceOption=value=>events.push(['voice',value]),setTextAnswer=()=>{},setLiveTranscript=()=>{};
     const audio={current:{stop:()=>{events.push(['stop']);return new Promise(()=>{});}}};
-    const waitForSpeech=async(key,text,limit)=>{readbacks.push({key,text,limit});events.push(['readback',text]);await speech;},t=(key,values)=>'Bạn đã chọn: '+values.answer;
+    const waitForSpeech=async(key,text,limit)=>{readbacks.push({key,text,limit});},t=key=>key;
     const ivrApi={get:()=>poll,act:async(id,input)=>{requests.push(input);return response;}},Crypto={randomUUID:()=> 'request-a'};
     const accept=value=>{if(focused.current){events.push(['accept',value]);state.current=value;}}, fail=e=>events.push(['error',e.message]),ApiError=class extends Error{},hasAiDataConsent=async()=>false,beginRecording=async()=>events.push(['record']);
     const load=${handlers.load};const act=${handlers.act};const select=${handlers.select};return {act,select,load};`,
@@ -374,10 +385,8 @@ function interaction({ voice = false } = {}) {
     events,
     requests,
     response,
-    speech,
     readbacks,
     poll,
-    answerAudioKey,
   });
   return {
     ...actions,
@@ -389,7 +398,6 @@ function interaction({ voice = false } = {}) {
     requests,
     resolve,
     rejectRequest,
-    finishReadback,
     readbacks,
     inFlight,
     resolvePoll,
@@ -416,26 +424,13 @@ const next = {
   content: { questions: [{ id: "q2", options: [{ id: "q2_a" }] }] },
 };
 h.resolve(next);
-await new Promise(resolve => setImmediate(resolve));
-assert.equal(h.state.current.current_question_id, "q1", "Keep the current question during confirmation");
-assert.equal(h.readbacks.length, 1);
-assert.equal(h.readbacks[0].text, "Bạn đã chọn: Có");
-assert.equal(h.readbacks[0].key, "selected:q1:q1_a");
-assert.equal(h.inFlight.current, true);
-h.resolvePoll(next);
-await latePoll;
-assert.equal(h.state.current.current_question_id, "q1", "A late poll must not bypass confirmation");
-await h.select(h.option);
-assert.equal(h.requests.length, 1, "Taps during confirmation cannot submit another answer");
-h.finishReadback();
-await Promise.race([
-  choosing,
-  new Promise((_, reject) =>
-    setTimeout(() => reject(new Error("Next choices did not follow the completed readback")), 500)
-  ),
-]);
+await choosing;
 assert.equal(h.state.current.current_question_id, "q2");
 assert.equal(h.events.filter((e) => e[0] === "accept").length, 1);
+assert.equal(h.readbacks.length, 0);
+assert.equal(h.inFlight.current, false);
+h.resolvePoll(next);
+await latePoll;
 await h.select(h.option);
 assert.equal(
   h.requests.length,
@@ -452,18 +447,11 @@ assert.equal(
   offscreen.events.some((e) => e[0] === "accept"),
   false
 );
-const interruptedReadback = interaction();
-const confirming = interruptedReadback.select(interruptedReadback.option);
-interruptedReadback.resolve(next);
-await new Promise(resolve => setImmediate(resolve));
-assert.equal(interruptedReadback.readbacks.length, 1);
-interruptedReadback.focused.current = false;
-interruptedReadback.screenEpoch.current++;
-interruptedReadback.finishReadback();
-await confirming;
-assert.equal(interruptedReadback.state.current.current_question_id, "q1",
-  "Leaving during confirmation must not reveal the next question offscreen");
-assert.equal(interruptedReadback.inFlight.current, false);
+const finalSkip = interaction();
+const skip = finalSkip.act({ action: "answer", skip_reason: "no_response" }, { key: "skipped", text: "No response" });
+finalSkip.resolve({ ...next, status: "completed", current_question_id: null });
+await skip;
+assert.equal(finalSkip.readbacks.length, 0, "Do not announce a next question after the final skip");
 const failed = interaction();
 const failing = failed.select(failed.option);
 failed.rejectRequest(new Error("Connection interrupted"));
@@ -486,7 +474,7 @@ assert.equal(
   false
 );
 console.log(
-  "PASS answers save immediately, read back once before advancing, reject duplicate taps and never confirm failed saves"
+  "PASS answers advance immediately after saving, reject duplicate taps and never read back individual answers"
 );
 
 // Exercise the real waiter and audio state callback with the shared player.
@@ -496,7 +484,7 @@ const { CheckinCallAudio: ReadbackAudio } = evaluate(
 );
 for (const outcome of ["done", "error", "unavailableAudio", "timeout", "cancel", "unavailable"]) {
   const timers = new Map(), states = [];
-  const key = answerAudioKey("q1", "q1_a");
+  const key = "skipped";
   let timerId = 0, playback, settled = false, deviceSpoken = false;
   const code = ts.transpileModule(`
     const {timers,states,schedule,loadPromptAudio}=dependencies;
@@ -514,14 +502,14 @@ for (const outcome of ["done", "error", "unavailableAudio", "timeout", "cancel",
     loadPromptAudio: async (promptKey) => {
       assert.equal(promptKey, key);
       if (outcome === "unavailableAudio") throw new Error("Offline");
-      return "file:///vieneu-confirmation.wav";
+      return "file:///vieneu-skip.wav";
     },
   });
   const player = new ReadbackAudio({
     load: bridge.load,
     prepare: async () => {},
     create: async (uri) => {
-      assert.equal(uri, "file:///vieneu-confirmation.wav");
+      assert.equal(uri, "file:///vieneu-skip.wav");
       return {
         setOnPlaybackStatusUpdate: (listener) => { playback = listener; },
         play: () => {
@@ -536,10 +524,10 @@ for (const outcome of ["done", "error", "unavailableAudio", "timeout", "cancel",
     speak: (_prompt, events) => { deviceSpoken = true; events.onDone(); },
     onState: bridge.onState,
   });
-  for (const promptKey of [key, "question:q2", "instruction", "skipped", "closing", "reply"])
+  for (const promptKey of [key, "question:q2", "instruction", "closing:confirmation", "reply"])
     assert.equal(bridge.allowDeviceSpeech({ key: promptKey }), false);
   if (outcome !== "unavailable") bridge.audio.current = player;
-  const result = bridge.waitForSpeech(key, "Bạn đã chọn: Có", 10000)
+  const result = bridge.waitForSpeech(key, "Asinu chuyển sang câu tiếp theo nhé.", 10000)
     .then(() => { settled = true; });
   await new Promise(resolve => setImmediate(resolve));
   if (outcome === "unavailableAudio") {
@@ -548,7 +536,6 @@ for (const outcome of ["done", "error", "unavailableAudio", "timeout", "cancel",
     assert.equal(settled, false, "Starting speech cannot advance the question");
     if (outcome !== "timeout") {
       assert.equal(states.at(-1).phase, "playing");
-      assert.equal(timers.size, 0, "Active readback cannot be cut off by the startup timeout");
     }
     if (outcome === "done") playback({ didJustFinish: true });
     if (outcome === "error") playback({ error: "Cannot decode audio" });
@@ -566,7 +553,7 @@ for (const outcome of ["done", "error", "unavailableAudio", "timeout", "cancel",
   await player.stop(true);
   player.dispose();
 }
-console.log("PASS actual readback waits for speech completion and cannot strand the session on audio error, timeout, interruption or missing audio");
+console.log("PASS the no-response notice releases playback on completion, error, timeout or interruption");
 
 const previewAst = ts.createSourceFile(
   "preview.tsx",
@@ -575,20 +562,16 @@ const previewAst = ts.createSourceFile(
 );
 const previewAudio = {};
 function findPreviewAudio(node) {
-  if (ts.isVariableDeclaration(node) && node.name.getText(previewAst) === "previewAnswers")
-    previewAudio.answers = node.initializer.getText(previewAst);
   if (ts.isNewExpression(node) && node.expression.getText(previewAst) === "CheckinCallAudio")
     previewAudio.dependencies = node.arguments[0].getText(previewAst);
   ts.forEachChild(node, findPreviewAudio);
 }
 findPreviewAudio(previewAst);
-const clips = Object.fromEntries(["vi", "en"].map((language) => [language,
-  Object.fromEntries(["often", "sometimes", "no", "normal", "rest", "stopped", "yes"].map((key) => {
-    const file = `assets/sounds/ivr-confirmation/${language}-${key}.mp3`;
-    assert.ok(fs.statSync(file).size > 1000);
-    return [key, file];
-  }))
-]));
+const completionClips = Object.fromEntries(["vi", "en"].map((language) => {
+  const confirmation = `assets/sounds/ivr-confirmation/${language}-completed.mp3`;
+  assert.ok(fs.statSync(confirmation).size > 1000);
+  return [language, { confirmation }];
+}));
 const previewClips = Object.fromEntries(["vi", "en"].map((language) => [language,
   Object.fromEntries(["q1", "q2", "q3", "q_final", "reply"].map((key) => {
     const file = `assets/sounds/ivr-confirmation/${language}-preview-${key}.mp3`;
@@ -598,11 +581,10 @@ const previewClips = Object.fromEntries(["vi", "en"].map((language) => [language
 ]));
 for (const { language, fail } of [{ language: "vi", fail: false }, { language: "en", fail: true }]) {
   const code = ts.transpileModule(`
-    const {language, ivrAnswerAudio, ivrPreviewAudio, loaded, status, Audio} = input;
-    const active={current:true},promptWaiter={current:null},currentState={current:{speechRate:0.9}};
+    const {language, ivrPromptAudio, ivrPreviewAudio, loaded, status, Audio} = input;
+    const active={current:true},currentState={current:{speechRate:0.9}};
     const setState=fn=>status.push(fn({}).audioState);
     const loadIvrAnswerAudio=async (file)=>{loaded.push(file);return file;};
-    const previewAnswers=${previewAudio.answers};
     return ${previewAudio.dependencies};
   `, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   const loaded = [], status = [], played = [];
@@ -620,12 +602,12 @@ for (const { language, fail } of [{ language: "vi", fail: false }, { language: "
       } };
     } },
   };
-  const deps = new Function("input", code)({ language, ivrAnswerAudio: clips, ivrPreviewAudio: previewClips, loaded, status, Audio });
-  const prompt = { key: answerAudioKey("q3", "q3_a"), text: "Yes", language };
+  const deps = new Function("input", code)({ language, ivrPromptAudio: completionClips, ivrPreviewAudio: previewClips, loaded, status, Audio });
+  const prompt = { key: "closing:confirmation", text: "Answers recorded", language };
   const player = new ReadbackAudio(deps);
   await player.play(prompt);
-  assert.deepEqual(loaded, [clips[language].yes]);
-  assert.deepEqual(played, fail ? [] : [clips[language].yes]);
+  assert.deepEqual(loaded, [completionClips[language].confirmation]);
+  assert.deepEqual(played, fail ? [] : [completionClips[language].confirmation]);
   assert.equal(status.at(-1).phase, fail ? "error" : "finished");
   await player.play({ key: "reply", text: "Preview result", language });
   assert.equal(loaded.at(-1), previewClips[language].reply);
@@ -634,7 +616,7 @@ for (const { language, fail } of [{ language: "vi", fail: false }, { language: "
   await player.stop(true);
   player.dispose();
 }
-console.log("PASS preview confirms the Yes choice with its bundled Tuấn Anh recording in each language");
+console.log("PASS preview uses the bundled completion recording in each language");
 
 for (const maximum of [30, 60]) {
   const recordingState = { seconds: null };

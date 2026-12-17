@@ -3,8 +3,7 @@ import { Platform } from "react-native";
 import { apiClient } from "../../lib/apiClient";
 import { tokenStore } from "../../lib/tokenStore";
 import type { NarratorId } from "../checkin-call/narrator-preference";
-export const answerAudioKey = (questionId: string, optionId: string) =>
-  `selected:${questionId}:${optionId}`;
+export type IvrClosingPart = "confirmation" | "safety" | "both";
 export type IvrOption = {
   id: string;
   key: number;
@@ -105,13 +104,9 @@ export const ivrApi = {
     request<{ base64: string; mimeType: string }>(
       `sessions/${encodeURIComponent(id)}/audio/${encodeURIComponent(question)}`, undefined, 30000, narrator
     ),
-  answerAudio: (id: string, question: string, option: string, narrator?: NarratorId) =>
-    request<{ base64: string; mimeType: string }>(
-      `sessions/${encodeURIComponent(id)}/audio/${encodeURIComponent(question)}/answers/${encodeURIComponent(option)}`, undefined, 30000, narrator
-    ),
-  closingAudio: (id: string, narrator?: NarratorId) =>
-    request<{ base64: string; mimeType: string }>(
-      `sessions/${encodeURIComponent(id)}/closing-audio`, undefined, 30000, narrator
+  closingAudio: (id: string, narrator: NarratorId, part: IvrClosingPart) =>
+    request<{ base64: string; mimeType: string; part?: IvrClosingPart }>(
+      `sessions/${encodeURIComponent(id)}/closing-audio?part=${encodeURIComponent(part)}`, undefined, 30000, narrator
     ),
   replyAudio: (id: string, narrator?: NarratorId, part?: "explanation") =>
     request<{ base64: string; mimeType: string }>(

@@ -42,15 +42,14 @@ import { useGuardedRouter } from "../../src/hooks/useGuardedRouter";
 import { useThemeColors } from "../../src/hooks/useThemeColors";
 import { useAuthStore } from "../../src/features/auth/auth.store";
 import {
-  answerAudioKey,
   canAskDoctorAfterIvrReply,
   hasDoctorIvrReply,
   ivrApi,
+  type IvrClosingPart,
   type IvrSession,
   type IvrOption,
 } from "../../src/features/doctor-ivr/ivr.api";
-import { ivrAnswerAudio, ivrPromptAudio, loadIvrAnswerAudio } from "../../src/features/doctor-ivr/ivr-answer-audio";
-import viHome from "../../src/i18n/locales/vi/home.json";
+import { ivrPromptAudio, loadIvrAnswerAudio } from "../../src/features/doctor-ivr/ivr-answer-audio";
 import { createLiveDictation, getLiveDictationModule, type LiveDictation } from "../../src/features/guidance/live-dictation.service";
 import {
   savePendingVoice,
@@ -62,7 +61,7 @@ import {
   CheckinCallAudio,
   type CallAudioState,
 } from "../../src/features/checkin-call/checkin-call.audio";
-import { DEFAULT_NARRATOR, readNarratorPreference, type NarratorId } from "../../src/features/checkin-call/narrator-preference";
+import { readNarratorPreference, type NarratorId } from "../../src/features/checkin-call/narrator-preference";
 import { canAcceptIvrSnapshot, ivrAutomaticNarration, ivrReplyContent, submittedIvrAnswers } from "../../src/features/doctor-ivr/ivr-state";
 import { Audio } from "../../src/lib/audio";
 import { runNativePermission } from "../../src/lib/native-permissions";
@@ -145,6 +144,8 @@ function AuthenticatedDoctorInterview() {
   const [speechRate, setSpeechRate] = useState(0.9);
   const checkingReplyConsent = useRef(false);
   const lastAutoNarration = useRef<string | null>(null);
+  const participated = useRef(false);
+  const closingNarrated = useRef({ confirmation: false, safety: false });
   const playbackIntent = useRef(0);
   const [screenVisible, setScreenVisible] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
@@ -170,14 +171,12 @@ function AuthenticatedDoctorInterview() {
   const finishRecording = useRef<() => Promise<void>>(async () => {}),
     pendingOption = useRef<IvrOption | null>(null),
     audio = useRef<CheckinCallAudio | null>(null),
-    loadAudio = useRef<((key: string) => Promise<string>) | null>(null),
     queueBusy = useRef(false);
   const files = useRef(new Set<string>());
   state.current = session;
   const promptWaiter = useRef<{
     key: string;
     finish: () => void;
-    onPlaying: () => void;
   } | null>(null);
   const waitForSpeech = useCallback(
     (key: string, text: string, limit: number) =>
@@ -192,13 +191,7 @@ function AuthenticatedDoctorInterview() {
           void audio.current?.stop();
           finish();
         }, limit);
-        promptWaiter.current = {
-          key,
-          finish,
-          onPlaying: () => {
-            if (key.startsWith("selected:")) clearTimeout(timer);
-          },
-        };
+        promptWaiter.current = { key, finish };
         if (!audio.current) {
           finish();
           return;
@@ -223,6 +216,7 @@ function AuthenticatedDoctorInterview() {
   const validId = /^[0-9a-f-]{36}$/iu.test(id || "");
   const accept = useCallback((value: IvrSession) => {
     if (focused.current && canAcceptIvrSnapshot(state.current, value)) {
+      if (value.status === "in_progress") participated.current = true;
       setSession(value);
       state.current = value;
     }
@@ -280,31 +274,25 @@ function AuthenticatedDoctorInterview() {
       const cached = cache.get(key);
       if (cached?.narrator === narrator) return cached.pending;
       const pending = (async () => {
-        const [kind, question, option] = key.split(":");
+        const [kind, question] = key.split(":");
         if (kind === "instruction" || kind === "skipped")
           return loadIvrAnswerAudio(ivrPromptAudio[promptLanguage][kind]);
         let value: { base64: string; mimeType: string };
         if (kind === "closing") {
+          const part = question as IvrClosingPart;
+          if (part === "confirmation" && promptLanguage === "en")
+            return loadIvrAnswerAudio(ivrPromptAudio.en.confirmation);
           try {
-            value = await ivrApi.closingAudio(id, narrator);
+            const recording = await ivrApi.closingAudio(id, narrator, part);
+            if (part === "confirmation" && recording.part !== part)
+              return loadIvrAnswerAudio(ivrPromptAudio.vi.confirmation);
+            value = recording;
           } catch (error) {
-            if (state.current?.safety_notice) throw error;
-            return loadIvrAnswerAudio(ivrPromptAudio[promptLanguage].closing);
+            if (part !== "confirmation") throw error;
+            return loadIvrAnswerAudio(ivrPromptAudio[promptLanguage].confirmation);
           }
         } else if (kind === "reply") {
           value = await ivrApi.replyAudio(id, narrator, question === "explanation" ? question : undefined);
-        } else if (kind === "selected") {
-          try {
-            value = await ivrApi.answerAudio(id, question, option, narrator);
-          } catch (error) {
-            const label = state.current?.content.questions
-              .find((item) => item.id === question)?.options.find((item) => item.id === option)?.label.trim();
-            const common = viHome.ivr.preview;
-            if (narrator === DEFAULT_NARRATOR && (label === common.yes || label === common.no)) {
-              return loadIvrAnswerAudio(label === common.yes ? ivrAnswerAudio.vi.yes : ivrAnswerAudio.vi.no);
-            }
-            throw error;
-          }
         } else {
           value = await ivrApi.audio(id, question, narrator);
         }
@@ -334,7 +322,6 @@ function AuthenticatedDoctorInterview() {
       });
       return pending;
     };
-    loadAudio.current = loadPromptAudio;
     const player = new CheckinCallAudio({
       load: (prompt) => loadPromptAudio(prompt.key),
       invalidate: async (prompt) => {
@@ -365,17 +352,13 @@ function AuthenticatedDoctorInterview() {
       onState: (value) => {
         if (focused.current) setAudioState(value);
         const waiter = promptWaiter.current;
-        if (waiter && value.prompt?.key === waiter.key) {
-          if (value.phase === "playing") waiter.onPlaying();
-          else if (["finished", "error", "idle"].includes(value.phase))
-            waiter.finish();
-        }
+        if (waiter && value.prompt?.key === waiter.key && ["finished", "error", "idle"].includes(value.phase))
+          waiter.finish();
       },
     });
     audio.current = player;
     return () => {
       disposed = true;
-      loadAudio.current = null;
       promptWaiter.current?.finish();
       audio.current = null;
       void player.dispose();
@@ -440,7 +423,7 @@ function AuthenticatedDoctorInterview() {
   }, [validId, t]);
   const act = async (
     input: Record<string, unknown>,
-    confirmation?: { key: string; text: string }
+    nextQuestionNotice?: { key: string; text: string }
   ) => {
     if (inFlight.current || !focused.current) return;
     inFlight.current = true;
@@ -448,13 +431,11 @@ function AuthenticatedDoctorInterview() {
     setError(null);
     const epoch = screenEpoch.current;
     try {
-      // Save immediately and keep the current question visible through readback.
-      // The deadline bounds startup. Once a selected answer plays, wait for its end.
       void audio.current?.stop();
       const value = await ivrApi.act(id, input);
       if (focused.current && epoch === screenEpoch.current) {
-        if (confirmation)
-          await waitForSpeech(confirmation.key, confirmation.text, 10000);
+        if (nextQuestionNotice && value.status === "in_progress")
+          await waitForSpeech(nextQuestionNotice.key, nextQuestionNotice.text, 10000);
         if (focused.current && epoch === screenEpoch.current) accept(value);
       }
       return value;
@@ -553,10 +534,6 @@ function AuthenticatedDoctorInterview() {
       text,
       language: "vi",
     });
-    for (const option of question.options) {
-      if (option.type === "option")
-        void loadAudio.current?.(answerAudioKey(question.id, option.id)).catch(() => {});
-    }
     return true;
   }, [index, speechRate]);
   const select = async (option: IvrOption) => {
@@ -586,19 +563,13 @@ function AuthenticatedDoctorInterview() {
     }
     setSelectedOption(option.id);
     try {
-      await act(
-        {
-          action: "answer",
-          question_id: question.id,
-          option_id: option.id,
-          request_id: Crypto.randomUUID(),
-          revision: current.revision,
-        },
-        {
-          key: answerAudioKey(question.id, option.id),
-          text: t("ivr.selected", { answer: option.label }),
-        }
-      );
+      await act({
+        action: "answer",
+        question_id: question.id,
+        option_id: option.id,
+        request_id: Crypto.randomUUID(),
+        revision: current.revision,
+      });
     } finally {
       if (focused.current) setSelectedOption(null);
     }
@@ -936,17 +907,20 @@ function AuthenticatedDoctorInterview() {
     }, 200);
     return () => clearInterval(timer);
   }, [recording, voiceOption?.max_record_s]);
-  const listenClosing = useCallback(() => {
+  const listenClosing = useCallback((requestedPart?: IvrClosingPart) => {
     const result = state.current;
     if (!focused.current || !result || !["completed", "reported"].includes(result.status)) return;
+    const hasAnswers = result.answers.some((answer) => answer.answer_type !== "skip");
+    if (!hasAnswers && !result.safety_notice) return;
+    const part = requestedPart ?? (result.safety_notice ? (hasAnswers ? "both" : "safety") : "confirmation");
     void audio.current?.play({
-      key: result.safety_notice ? "closing:safety" : "closing",
-      text: [result.content.closing, result.safety_notice]
+      key: `closing:${part}`,
+      text: [part !== "safety" && t("ivr.answersConfirmed"), part !== "confirmation" && result.safety_notice]
         .filter(Boolean)
         .join(" "),
-      language: "vi",
+      language: promptLanguage,
     });
-  }, []);
+  }, [promptLanguage, t]);
 
   const listenResult = useCallback(async () => {
     const { summary, explanation } = ivrReplyContent(state.current);
@@ -980,15 +954,24 @@ function AuthenticatedDoctorInterview() {
     pendingRecording: Boolean(session && isRecordingPending(session, pending)),
     visit: foregroundRevision,
     speechRate,
+    closing: participated.current ? closingNarrated.current : undefined,
   });
   const narrationKey = autoNarration?.key;
   const narrationKind = autoNarration?.kind;
+  const closingPart = autoNarration?.kind === "closing" ? autoNarration.part : undefined;
+  const closingPlaying = audioState.prompt?.key.startsWith("closing:") &&
+    ["loading", "playing"].includes(audioState.phase);
   useEffect(() => {
     if (!narrationKey || !audio.current || inFlight.current || lastAutoNarration.current === narrationKey) return;
     if (narrationKind === "question" && !replay()) return;
+    if (closingPart) {
+      if (closingPlaying) return;
+      if (closingPart !== "safety") closingNarrated.current.confirmation = true;
+      if (closingPart !== "confirmation") closingNarrated.current.safety = true;
+      listenClosing(closingPart);
+    }
     lastAutoNarration.current = narrationKey;
-    if (narrationKind === "closing") listenClosing();
-  }, [narrationKey, narrationKind, replay, listenClosing]);
+  }, [closingPart, closingPlaying, narrationKey, narrationKind, replay, listenClosing]);
   const status = session?.status;
   useEffect(() => {
     if (status && !["in_progress", "completed", "reported", "replied", "closed"].includes(status)) stopPlayback();
@@ -1085,7 +1068,7 @@ export type DoctorInterviewViewActions = {
   select: (option: IvrOption) => Promise<void>;
   replay: () => void;
   listenResult: () => Promise<void>;
-  listenClosing?: () => void;
+  listenClosing?: (part?: IvrClosingPart) => void;
   stopPlayback?: () => void;
   onVideoVisibilityChange?: (open: boolean) => void;
   sendSkip: (
@@ -1681,8 +1664,9 @@ export function DoctorInterviewView({
               )}
               {replySummary && !replyExplanation &&
                 button(t("ivr.listenResult"), () => void listenResult(), true, resultAudioPlaying)}
-              {awaitingReview && listenClosing && (!awaitingRecording || session.safety_notice) &&
-                button(t("ivr.listenClosing"), listenClosing, true, resultAudioPlaying)}
+              {awaitingReview && listenClosing &&
+                (session.safety_notice || (!awaitingRecording && session.answers.some((answer) => answer.answer_type !== "skip"))) &&
+                button(t("ivr.listenClosing"), () => listenClosing(awaitingRecording ? "safety" : undefined), true, resultAudioPlaying)}
               {resultAudioPlaying && button(t("ivr.stopAudio"), stopResultAudio, true)}
               {canAskDoctor && (
                 <>

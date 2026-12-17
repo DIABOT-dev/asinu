@@ -1,4 +1,4 @@
-import type { IvrSession } from "./ivr.api";
+import type { IvrClosingPart, IvrSession } from "./ivr.api";
 
 type Snapshot = {
   id: string;
@@ -22,11 +22,12 @@ export function canReviewIvrAnswers(status?: string | null) {
 
 export function ivrAutomaticNarration(
   session: IvrSession | null,
-  { ready, pendingRecording, visit, speechRate }: {
+  { ready, pendingRecording, visit, speechRate, closing }: {
     ready: boolean;
     pendingRecording: boolean;
     visit: number;
     speechRate: number;
+    closing?: { confirmation: boolean; safety: boolean };
   },
 ) {
   if (!session || !ready) return null;
@@ -36,10 +37,13 @@ export function ivrAutomaticNarration(
       key: JSON.stringify([session.id, session.current_question_id, session.revision, visit, speechRate]),
     };
   }
-  if (["completed", "reported"].includes(session.status) && (!pendingRecording || session.safety_notice)) {
-    return { kind: "closing" as const, key: `${session.id}:closing:${Boolean(session.safety_notice)}` };
-  }
-  return null;
+  if (!closing || !["completed", "reported"].includes(session.status)) return null;
+  const confirm = !closing.confirmation && !pendingRecording &&
+    session.answers.some((answer) => answer.answer_type !== "skip");
+  const warn = Boolean(session.safety_notice) && !closing.safety;
+  if (!confirm && !warn) return null;
+  const part: IvrClosingPart = confirm ? (warn ? "both" : "confirmation") : "safety";
+  return { kind: "closing" as const, key: `${session.id}:closing:${part}`, part };
 }
 
 export function ivrReplyContent(session: IvrSession | null) {
