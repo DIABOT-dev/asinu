@@ -216,19 +216,22 @@ for (const language of ["vi", "en"]) for (const platform of ["ios", "android"]) 
   });
 }
 
-async function historyHarness(tasks, isDark = false) {
+async function historyHarness(tasks, isDark = false, clinics = []) {
   const runtime = hooks();
   const navigation = [];
   const colors = isDark ? theme.darkColors : theme.lightColors;
   const environment = { env: { doctorTenantId: "default-clinic" } };
+  const requests = [];
   const taskService = load("src/features/doctor-consultation/consultation-tasks.ts", {
     "../../lib/appEnv": { isExpertConsultationEnabled: true },
     "../../lib/env": environment,
     "../../lib/apiClient": {
-      apiClient: async (resource) =>
-        resource === "/api/doctor/clinics"
-          ? { ok: true, data: { items: [] } }
-          : { ok: true, data: { tasks } },
+      apiClient: async (resource) => {
+        if (resource === "/api/doctor/clinics") return { ok: true, data: { items: clinics } };
+        requests.push(resource);
+        const query = new URL(resource, "http://fixture.invalid").searchParams;
+        return { ok: true, data: { tasks: query.has("status") || query.has("days") ? [] : tasks } };
+      },
     },
   });
   const Screen = load("app/doctor-consultation-history.tsx", {
@@ -252,7 +255,7 @@ async function historyHarness(tasks, isDark = false) {
       ActivityIndicator: "ActivityIndicator",
       Image: "Image",
       Pressable: "Pressable",
-      SectionList: "SectionList",
+      FlatList: "FlatList",
       StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
       View: "View",
     },
@@ -262,6 +265,7 @@ async function historyHarness(tasks, isDark = false) {
     "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
     "../src/components/LabeledRefreshControl": { LabeledRefreshControl: "Refresh" },
     "../src/components/ScaledText": { ScaledText: "Text" },
+    "../src/components/AppActionSheetModal": { AppActionSheetModal: "FilterSheet" },
     "../src/components/Screen": { Screen: "Screen" },
     "../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
     "../src/hooks/useThemeColors": { useThemeColors: () => ({ colors, isDark }) },
@@ -273,9 +277,12 @@ async function historyHarness(tasks, isDark = false) {
     "../src/lib/env": environment,
     "../src/styles": theme,
   }).default;
-  const screen = await runtime.settle(Screen);
-  const list = nodes(screen).find(({ type }) => type === "SectionList");
-  return { list: list.props, colors, navigation };
+  const render = async () => {
+    const screen = await runtime.settle(Screen);
+    const list = nodes(screen).find(({ type }) => type === "FlatList");
+    return { screen, list: list.props };
+  };
+  return { ...(await render()), render, colors, navigation, requests };
 }
 
 await test("history cards put the consultation subject first and keep the latest message and destination", async () => {
@@ -288,8 +295,9 @@ await test("history cards put the consultation subject first and keep the latest
     created_at: "2026-11-19T08:27:00Z",
   };
   for (const isDark of [false, true]) {
-    const { list, colors, navigation } = await historyHarness([item], isDark);
-    assert.equal(list.sections.length, 1);
+    const { list, screen, colors, navigation } = await historyHarness([item], isDark);
+    assert.deepEqual(list.data.map(({ task_id }) => task_id), ["consultation-1"]);
+    assert.ok(!nodes(screen).some((node) => node.props?.children === "Đang chờ hoặc đang tư vấn"));
     const card = list.renderItem({ item });
     const text = nodes(card).filter(({ type }) => type === "Text").map(({ props }) => props.children);
     assert.deepEqual(text.slice(0, 2), ["Đau đầu", "Chào bạn"]);
@@ -316,12 +324,10 @@ await test("history cards keep closed cases and follow-ups legible when later me
     task_id: "followup-1",
     follow_up_until: "2099-09-01T00:00:00Z",
     latest_message: "[ASINU_VOICE] private attachment metadata",
+    created_at: "2026-11-19T08:30:00Z",
   };
   const { list } = await historyHarness([closed, followup]);
-  assert.deepEqual(list.sections.map(({ data }) => data.map(({ task_id }) => task_id)), [
-    ["followup-1"], ["closed-1"],
-  ]);
-  assert.equal(list.renderSectionHeader({ section: list.sections[1] }), null);
+  assert.deepEqual(list.data.map(({ task_id }) => task_id), ["followup-1", "closed-1"]);
   const testText = (item) =>
     nodes(list.renderItem({ item })).filter(({ type }) => type === "Text").map(({ props }) => props.children);
   assert.ok(testText(closed).includes("Ghi chú từ ca tư vấn."));
@@ -333,6 +339,37 @@ await test("history cards keep closed cases and follow-ups legible when later me
 
 await test("history distinguishes completed and expired requests in both themes", async () => {
   const tasks = ["completed", "expired"].map((status) => ({
+await test("history sends both selected filters to each clinic and can return to all results", async () => {
+  const task = { task_id: "task-1", summary: "Tư vấn", created_at: "2026-11-19T08:27:00Z" };
+  const { render, requests } = await historyHarness([task], false, [{ tenant_id: "clinic-2" }]);
+  const select = async (buttonLabel, optionLabel) => {
+    const { screen } = await render();
+    nodes(screen).find((node) => node.props?.accessibilityLabel === buttonLabel).props.onPress();
+    const picker = nodes((await render()).screen).find(({ type }) => type === "FilterSheet").props;
+    picker.onDismiss();
+    picker.actions.find(({ label }) => label === optionLabel).onPress();
+    return render();
+  };
+
+  await select("Trạng thái", "Đã hoàn tất");
+  const { list } = await select("Thời gian", "30 ngày qua");
+  assert.deepEqual(requests.slice(-2), [
+    "/api/doctor/tasks?tenant_id=default-clinic&status=completed&days=30",
+    "/api/doctor/tasks?tenant_id=clinic-2&status=completed&days=30",
+  ]);
+  assert.ok(nodes(list.ListEmptyComponent).some(
+    (node) => node.props?.children === "Không có ca tư vấn phù hợp với bộ lọc"
+  ));
+
+  await select("Trạng thái, Đã hoàn tất", "Tất cả trạng thái");
+  const reset = await select("Thời gian, 30 ngày qua", "Mọi thời điểm");
+  assert.deepEqual(requests.slice(-2), [
+    "/api/doctor/tasks?tenant_id=default-clinic",
+    "/api/doctor/tasks?tenant_id=clinic-2",
+  ]);
+  assert.deepEqual(reset.list.data.map(({ task_id }) => task_id), ["task-1"]);
+});
+
     task_id: status,
     status,
     summary: "Tư vấn sức khỏe",

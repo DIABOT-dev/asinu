@@ -11,6 +11,7 @@ export type AppActionSheetAction = {
   label: string;
   icon: ComponentProps<typeof Ionicons>["name"];
   destructive?: boolean;
+  selected?: boolean;
   onPress: () => void;
 };
 
@@ -79,6 +80,7 @@ export function AppActionSheetModal({
                     pressed && { backgroundColor: colors.surfaceMuted },
                   ]}
                   accessibilityRole="button"
+                  accessibilityState={action.selected === undefined ? undefined : { selected: action.selected }}
                   onPress={() => {
                     onDismiss();
                     action.onPress();

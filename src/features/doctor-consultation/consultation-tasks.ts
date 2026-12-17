@@ -35,7 +35,12 @@ export const isOpenConsultation = (task: Pick<ConsultationTask, 'status' | 'foll
 type ClinicListResponse = { data?: { items: Array<{ tenant_id: string }> } };
 type TaskListResponse = { data?: { tasks: ConsultationTask[] } };
 
-export async function listConsultationTasks(signal?: AbortSignal) {
+export type ConsultationHistoryFilters = {
+  status?: 'active' | 'completed' | 'expired' | 'cancelled';
+  days?: 7 | 30 | 90;
+};
+
+export async function listConsultationTasks(signal?: AbortSignal, filters: ConsultationHistoryFilters = {}) {
   if (!isExpertConsultationEnabled) return [];
 
   const clinics = await apiClient<ClinicListResponse>('/api/doctor/clinics', {
@@ -51,8 +56,11 @@ export async function listConsultationTasks(signal?: AbortSignal) {
   ].filter(Boolean));
   const responses = await Promise.allSettled(
     Array.from(tenantIds, async (tenantId) => {
+      const query = new URLSearchParams({ tenant_id: tenantId });
+      if (filters.status) query.append('status', filters.status);
+      if (filters.days) query.append('days', String(filters.days));
       const result = await apiClient<TaskListResponse>(
-        `/api/doctor/tasks?tenant_id=${encodeURIComponent(tenantId)}`,
+        `/api/doctor/tasks?${query.toString()}`,
         { signal, retry: { attempts: 3, initialDelayMs: 500, backoffFactor: 2 } },
       );
       return (result.data?.tasks ?? []).map((task) => ({

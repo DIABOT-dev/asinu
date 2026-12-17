@@ -1,16 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
+  FlatList,
   Image,
-  SectionList,
   Pressable,
   StyleSheet,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppActionSheetModal, type AppActionSheetAction } from "../src/components/AppActionSheetModal";
 import { LabeledRefreshControl } from "../src/components/LabeledRefreshControl";
 import { ScaledText as Text } from "../src/components/ScaledText";
 import { Screen } from "../src/components/Screen";
@@ -18,6 +19,7 @@ import { ScreenBackButton } from "../src/components/ScreenHeaderButton";
 import {
   isFollowUpOpen,
   listConsultationTasks,
+  type ConsultationHistoryFilters,
   type ConsultationTask,
 } from "../src/features/doctor-consultation/consultation-tasks";
 import { consultationStatusAppearance } from "../src/features/doctor-consultation/consultation-status-appearance";
@@ -36,6 +38,21 @@ const TERMINAL_STATUSES = new Set([
   "emergency_referred",
   "forwarded",
 ]);
+
+const statusFilters = [
+  { value: undefined, label: "doctorConsultationHistoryAnyStatus" },
+  { value: "active", label: "doctorConsultationHistoryActive" },
+  { value: "completed", label: "doctorConsultationHistoryCompleted" },
+  { value: "expired", label: "doctorConsultationHistoryExpiredBadge" },
+  { value: "cancelled", label: "doctorConsultationHistoryCancelled" },
+] as const;
+
+const periodFilters = [
+  { value: undefined, label: "doctorConsultationHistoryAnyPeriod" },
+  { value: 7, label: "doctorConsultationHistoryLast7Days" },
+  { value: 30, label: "doctorConsultationHistoryLast30Days" },
+  { value: 90, label: "doctorConsultationHistoryLast90Days" },
+] as const;
 
 const statusKey = (status?: string | null) => {
   if (status === "accepted") return "doctorConsultationStatus_assigned";
@@ -78,41 +95,91 @@ export default function DoctorConsultationHistoryScreen() {
   const [tasks, setTasks] = useState<ConsultationTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [filters, setFilters] = useState<ConsultationHistoryFilters>({});
+  const [picker, setPicker] = useState<"status" | "days" | null>(null);
+  const historyRequest = useRef<AbortController | null>(null);
 
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const sections = useMemo(() => {
+  const orderedTasks = useMemo(() => {
     const ongoing = tasks.filter(
-      (task) =>
-        !TERMINAL_STATUSES.has(task.status || "queued") || isFollowUpOpen(task)
+      (task) => !TERMINAL_STATUSES.has(task.status || "queued")
     );
     const closed = tasks.filter(
-      (task) =>
-        TERMINAL_STATUSES.has(task.status || "queued") && !isFollowUpOpen(task)
+      (task) => TERMINAL_STATUSES.has(task.status || "queued")
     );
-    return [
-      { title: tSettings("doctorConsultationHistoryOngoing"), data: ongoing },
-      { title: null, data: closed },
-    ].filter((section) => section.data.length > 0);
-  }, [tasks, tSettings]);
+    return [...ongoing, ...closed];
+  }, [tasks]);
 
   const loadHistory = useCallback(async () => {
+    historyRequest.current?.abort();
+    const request = new AbortController();
+    historyRequest.current = request;
     setLoading(true);
     setError(false);
     try {
-      setTasks(await listConsultationTasks());
+      const result = await listConsultationTasks(request.signal, filters);
+      if (!request.signal.aborted) setTasks(result);
     } catch {
-      setTasks([]);
-      setError(true);
+      if (!request.signal.aborted) {
+        setTasks([]);
+        setError(true);
+      }
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [filters]);
 
   useFocusEffect(
     useCallback(() => {
       void loadHistory();
+      return () => historyRequest.current?.abort();
     }, [loadHistory])
   );
+
+  const applyFilters = (next: ConsultationHistoryFilters) => {
+    if (next.status === filters.status && next.days === filters.days) return;
+    historyRequest.current?.abort();
+    setTasks([]);
+    setLoading(true);
+    setError(false);
+    setFilters(next);
+  };
+  const filterButtons = [
+    {
+      key: "status",
+      selected: filters.status !== undefined,
+      title: tSettings("doctorConsultationHistoryFilterStatus"),
+      label: statusFilters.find((option) => option.value === filters.status)?.label,
+    },
+    {
+      key: "days",
+      selected: filters.days !== undefined,
+      title: tSettings("doctorConsultationHistoryFilterPeriod"),
+      label: periodFilters.find((option) => option.value === filters.days)?.label,
+    },
+  ] as const;
+  const activePicker = filterButtons.find((button) => button.key === picker);
+  const pickerOptions = {
+    status: statusFilters.map(({ value, label }) => ({
+      label,
+      selected: value === filters.status,
+      onPress: () => applyFilters({ ...filters, status: value }),
+    })),
+    days: periodFilters.map(({ value, label }) => ({
+      label,
+      selected: value === filters.days,
+      onPress: () => applyFilters({ ...filters, days: value }),
+    })),
+  };
+  const filterActions: AppActionSheetAction[] = picker
+    ? pickerOptions[picker].map(({ label, selected, onPress }) => ({
+      key: label,
+      label: tSettings(label),
+      selected,
+      icon: selected ? "checkmark-circle" : "ellipse-outline",
+      onPress,
+    }))
+    : [];
 
   const renderTask = useCallback(
     ({ item }: { item: ConsultationTask }) => {
@@ -251,18 +318,37 @@ export default function DoctorConsultationHistoryScreen() {
           <View pointerEvents="none" style={styles.headerSpacer} />
         </View>
 
-        <SectionList
-          sections={sections}
-          stickySectionHeadersEnabled={false}
-          renderSectionHeader={({ section }) =>
-            section.title ? (
-              <Text accessibilityRole="header" style={styles.sectionTitle}>
-                {section.title}
-              </Text>
-            ) : null
-          }
+        <View style={styles.filters}>
+          {filterButtons.map(({ key, selected, title, label }) => (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              accessibilityLabel={selected && label ? [title, tSettings(label)].join(", ") : title}
+              onPress={() => setPicker(key)}
+              style={({ pressed }) => [
+                styles.filterButton,
+                selected && styles.filterButtonSelected,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name={key === "status" ? "options-outline" : "calendar-outline"}
+                size={18}
+                color={colors.primaryText}
+                accessible={false}
+              />
+              <Text style={styles.filterText}>{selected && label ? tSettings(label) : title}</Text>
+              <Ionicons name="chevron-down" size={16} color={colors.primaryText} accessible={false} />
+            </Pressable>
+          ))}
+        </View>
+
+        <FlatList
+          data={orderedTasks}
           keyExtractor={(item) => item.task_id}
           renderItem={renderTask}
+          ItemSeparatorComponent={<View style={styles.taskSeparator} />}
           contentContainerStyle={[
             styles.listContent,
             { paddingBottom: insets.bottom + 24 },
@@ -270,7 +356,7 @@ export default function DoctorConsultationHistoryScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <LabeledRefreshControl
-              refreshing={loading && sections.length > 0}
+              refreshing={loading && orderedTasks.length > 0}
               onRefresh={() => void loadHistory()}
             />
           }
@@ -312,12 +398,23 @@ export default function DoctorConsultationHistoryScreen() {
                   />
                 </View>
                 <Text style={styles.stateTitle}>
-                  {tSettings("doctorConsultationHistoryEmpty")}
+                  {tSettings(filters.status || filters.days
+                    ? "doctorConsultationHistoryNoMatches"
+                    : "doctorConsultationHistoryEmpty")}
                 </Text>
               </View>
             )
           }
         />
+        {activePicker && (
+          <AppActionSheetModal
+            visible
+            title={activePicker.title}
+            cancelLabel={tCommon("cancel")}
+            actions={filterActions}
+            onDismiss={() => setPicker(null)}
+          />
+        )}
       </View>
     </Screen>
   );
@@ -350,8 +447,35 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
     },
     listContent: {
       paddingHorizontal: spacing.xl,
-      gap: spacing.md,
     },
+    filters: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.md,
+    },
+    filterButton: {
+      alignItems: "center",
+      justifyContent: "center",
+      flexDirection: "row",
+      flex: 1,
+      gap: spacing.xs,
+      minHeight: 44,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.sm,
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: radius.lg,
+    },
+    filterButtonSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
+    filterText: {
+      flexShrink: 1,
+      color: colors.primaryText,
+      fontSize: textSize.sm,
+      fontWeight: "600",
+    },
+    taskSeparator: { height: spacing.md },
     taskCard: {
       backgroundColor: colors.surface,
       borderColor: colors.border,
@@ -370,12 +494,6 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
       width: 44,
       height: 44,
       alignSelf: "flex-start",
-    },
-    sectionTitle: {
-      color: colors.textPrimary,
-      fontSize: textSize.sm,
-      fontWeight: "600",
-      paddingTop: spacing.md,
     },
     followup: {
       color: colors.primaryText,
