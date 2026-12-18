@@ -586,18 +586,58 @@ await test("opening a new case clears the previous text, draft and photos before
   }
 });
 
+await test("photo navigation stays in the current case, skips hidden media and ignores late URL refreshes", async () => {
+  const h = harness("vi", { status: "in_progress" });
+  const image = (id, fields = {}) => ({
+    id, sender_type: "patient", created_at: "2026-12-02T08:00:00Z",
+    content: `[ASINU_ATTACHMENT]${JSON.stringify({ name: id, mime_type: "image/jpeg", url: "https://example.org/" + id })}`,
+    ...fields,
+  });
+  const current = (tree) => nodes(tree).find((node) => node.type === "PhotoViewer")?.props;
+  const gallery = [
+    image("first"), image("gone", { deleted_at: "2026-12-02T09:00:00Z" }),
+    image("hidden", { is_deleted_for_me: true }), image("other", { task_id: "other" }),
+    image("pdf", { content: '[ASINU_ATTACHMENT]{"name":"report.pdf","mime_type":"application/pdf","url":"https://example.org/doc"}' }),
+    image("text", { content: "Hi" }), image("second", { sender_type: "doctor" }),
+    image("third?expires_at=1"),
+  ];
+  try {
+    h.messages(gallery);
+    const tree = await h.settle();
+    nodes(tree).find((node) => node.props?.accessibilityLabel === h.t("doctorConsultationOpenImage")).props.onPress();
+    const first = current(await h.settle());
+    assert.equal(first.total, 3);
+    assert.equal(first.index, 0);
+    first.onNavigate(1);
+    const second = current(await h.settle());
+    assert.equal(second.index, 1);
+    assert.equal(await second.resolveDownloadUrl(), "https://example.org/second");
+    let release;
+    h.hold(new Promise((resolve) => { release = resolve; }));
+    second.onNavigate(1);
+    second.onNavigate(-1);
+    release();
+    assert.equal(current(await h.settle()).index, 0);
+    h.messages(gallery.slice(1));
+    assert.equal(current(await h.poll()), undefined);
+  } finally {
+    h.cleanup();
+  }
+});
+
 await test("full-screen photo fits, rotates in 90° steps and clamps panning on the rotated axes", () => {
   const runtime = hooks();
   const downloads = [];
   const resolveDownloadUrl = async () => "https://fixture.invalid/photo.jpg";
   const gesture = () => {
     const config = {};
-    for (const method of ["onStart", "onUpdate", "onChange", "onEnd", "maxPointers", "numberOfTaps"]) {
+    for (const method of ["onStart", "onUpdate", "onChange", "onEnd", "onFinalize", "maxPointers", "numberOfTaps"]) {
       config[method] = (value) => { config[`${method}Value`] = value; return config; };
     }
     return config;
   };
   const { ConsultationPhotoViewer } = evaluate("src/features/doctor-consultation/ConsultationPhotoViewer.tsx", {
+    "../../styles": theme,
     react: runtime,
     "@expo/vector-icons": { Ionicons: "Icon" },
     "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
@@ -607,6 +647,7 @@ await test("full-screen photo fits, rotates in 90° steps and clamps panning on 
       GestureDetector: "GestureDetector", GestureHandlerRootView: "GestureRoot" },
     "react-native-reanimated": { __esModule: true, default: { View: "AnimatedImage" }, withTiming: (value) => value,
       useSharedValue: (value) => runtime.useRef({ value }).current, useAnimatedStyle: (readStyle) => readStyle() },
+    "react-native-worklets": { scheduleOnRN: (action, direction) => action(direction) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
     "../../components/ScaledText": { ScaledText: "Text" },
@@ -614,19 +655,44 @@ await test("full-screen photo fits, rotates in 90° steps and clamps panning on 
       useConsultationMediaDownload: () => ({ status: "idle", download: (...args) => downloads.push(args) }),
     },
   });
-  const render = () => runtime.render(() => ConsultationPhotoViewer({
-    uri: "https://fixture.invalid/photo.jpg", label: "photo", mimeType: "image/jpeg",
-    resolveDownloadUrl, onClose() {}, onRetry() {},
-  }));
+  const steps = [];
+  const render = (index = 1) => runtime.render(() => {
+    const modal = ConsultationPhotoViewer({
+      uri: "https://fixture.invalid/photo.jpg", label: "photo", mimeType: "image/jpeg",
+      resolveDownloadUrl, onClose() {}, onRetry() {}, attempt: 1, index, total: 3,
+      onNavigate: (direction) => steps.push(direction),
+    });
+    const slide = modal.props.children;
+    return slide.type(slide.props);
+  });
   nodes(render()).find((node) => node.props?.onLayout).props.onLayout({ nativeEvent: { layout: { width: 300, height: 600 } } });
   nodes(render()).find((node) => node.type === "Image").props.onLoad({ nativeEvent: { source: { width: 800, height: 400 } } });
   const loaded = render();
+  const photoButton = (tree, key) => nodes(tree).find((node) => node.props?.accessibilityLabel === key).props;
+  assert.equal(photoButton(render(0), "doctorConsultationPreviousPhoto").accessibilityState.disabled, true);
+  assert.equal(photoButton(render(2), "doctorConsultationNextPhoto").accessibilityState.disabled, true);
+  const closeStyle = photoButton(loaded, "common:close").style({ pressed: false });
+  assert.equal(closeStyle[0].minHeight, 44);
+  assert.equal(closeStyle[1].width, 44);
   nodes(loaded).find((node) => node.props?.accessibilityLabel === "consultationMediaDownload.action").props.onPress();
   assert.deepEqual(downloads, [["image/jpeg", resolveDownloadUrl]]);
   assert.deepEqual(nodes(loaded).find((node) => node.type === "AnimatedImage").props.style.at(-1), { width: 300, height: 150 });
   const [pinch, pan, tap] = nodes(loaded).find((node) => node.type === "GestureDetector").props.gesture;
+  const swipe = (gesture, translationX, translationY = 0) => {
+    gesture.onStartValue();
+    gesture.onFinalizeValue({ translationX, translationY, velocityX: 0 }, true);
+  };
+  swipe(pan, -100);
+  swipe(pan, 100);
+  swipe(pan, 15);
+  swipe(pan, -80, 200);
+  swipe(nodes(render(0)).find((node) => node.type === "GestureDetector").props.gesture[1], 100);
+  swipe(nodes(render(2)).find((node) => node.type === "GestureDetector").props.gesture[1], -100);
+  assert.deepEqual(steps, [1, -1]);
   pinch.onStartValue({ focalX: 150, focalY: 300 });
   pinch.onUpdateValue({ scale: 5, focalX: 150, focalY: 300 });
+  swipe(pan, 150);
+  assert.deepEqual(steps, [1, -1]);
   pan.onChangeValue({ changeX: 999, changeY: 999, numberOfPointers: 1 });
   const transform = () => nodes(render()).find((node) => node.type === "AnimatedImage").props.style[1].transform;
   assert.deepEqual(transform(), [{ translateX: 450 }, { translateY: 0 }, { scale: 4 }]);

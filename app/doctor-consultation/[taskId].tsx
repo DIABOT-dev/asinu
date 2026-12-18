@@ -1101,7 +1101,8 @@ function DoctorConsultationThread({
     if (tokenStore.getToken() !== token) throw new Error("Session changed");
     if (response.data?.task_id !== taskId) throw new Error("File is unavailable");
     const message = response.data?.messages.find(
-      (message) => message.id === messageId && belongsToThread(message)
+      (message) => message.id === messageId && belongsToThread(message) &&
+        !message.is_deleted_for_me && !isUnsent(message)
     );
     const media =
       kind === "voice"
@@ -1398,6 +1399,18 @@ function DoctorConsultationThread({
   };
 
   const visibleMessages = messages.filter((message) => !message.is_deleted_for_me);
+  const gallery = photo ? visibleMessages.flatMap((message) => {
+    if (isUnsent(message) || isSystemMessage(message) || message.ivr_session_id) return [];
+    const attachment = parseAttachment(message.content ?? "");
+    return attachment?.url && isPhoto(attachment) ? [{ id: message.id, attachment }] : [];
+  }) : [];
+  const photoIndex = gallery.findIndex((item) => item.id === photo?.messageId);
+  useEffect(() => {
+    if (photo && photoIndex < 0) {
+      photoAttempt.current++;
+      setPhoto(null);
+    }
+  }, [photo, photoIndex]);
   const lastDoctorUpdate = visibleMessages.reduce<TaskMessage | null>((latest, message) => {
     if (isUnsent(message)) return latest;
     if (message.ivr_session_id || (message.sender_type === "doctor" && !isSystemMessage(message))) return message;
@@ -2946,8 +2959,14 @@ function DoctorConsultationThread({
           </KeyboardAvoidingView>
         </QueuedModal>
       )}
-      {photo && (
-        <ConsultationPhotoViewer key={photo.attempt} uri={photo.uri} label={photo.attachment.name}
+      {photo && photoIndex >= 0 && (
+        <ConsultationPhotoViewer attempt={photo.attempt} uri={photo.uri} label={photo.attachment.name}
+          index={photoIndex}
+          total={gallery.length}
+          onNavigate={(direction) => {
+            const next = gallery[photoIndex + direction];
+            if (next) void openPhoto(next.id, next.attachment);
+          }}
           mimeType={photo.attachment.mime_type}
           resolveDownloadUrl={() => resolveMediaUrl(photo.messageId, photo.uri, "attachment")}
           onRetry={() => void openPhoto(photo.messageId, photo.attachment, true)}

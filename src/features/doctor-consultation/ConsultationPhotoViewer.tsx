@@ -5,13 +5,14 @@ import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScaledText as Text } from "../../components/ScaledText";
+import { darkColors, radius, spacing, typography } from "../../styles";
 import { useConsultationMediaDownload } from "./useConsultationMediaDownload";
 
 const maxScale = 4;
-const background = "#101a19";
-const foreground = "#eaf6f2";
+const foreground = darkColors.textPrimary;
 
 function boundOffset(offset: number, frame: number, image: number, scale: number) {
   "worklet";
@@ -19,18 +20,33 @@ function boundOffset(offset: number, frame: number, image: number, scale: number
   return Math.max(-limit, Math.min(limit, offset));
 }
 
-export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadUrl, onClose, onRetry }: {
+type PhotoProps = {
   uri: string;
   label: string;
   mimeType: string;
+  index: number;
+  total: number;
+  onNavigate: (direction: -1 | 1) => void;
   resolveDownloadUrl: () => Promise<string>;
   onClose: () => void;
   onRetry: () => void;
-}) {
+};
+
+export function ConsultationPhotoViewer({ attempt, ...props }: PhotoProps & { attempt: number }) {
+  return (
+    <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={props.onClose}>
+      <PhotoSlide key={attempt} {...props} />
+    </Modal>
+  );
+}
+
+function PhotoSlide({ uri, label, mimeType, index, total, onNavigate, resolveDownloadUrl, onClose, onRetry }: PhotoProps) {
   const { t } = useTranslation("home");
   const insets = useSafeAreaInsets();
   const { status: downloadStatus, download } = useConsultationMediaDownload();
   const downloading = downloadStatus === "downloading";
+  const hasPrevious = !downloading && index > 0;
+  const hasNext = !downloading && index + 1 < total;
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [source, setSource] = useState<{ width: number; height: number } | null>(null);
   const [rotation, setRotation] = useState(0);
@@ -39,6 +55,7 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
   const offsetX = useSharedValue(0);
   const offsetY = useSharedValue(0);
   const pinchScale = useSharedValue(1);
+  const swiping = useSharedValue(false);
   const anchorX = useSharedValue(0);
   const anchorY = useSharedValue(0);
   const { width, height } = viewport;
@@ -65,6 +82,8 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
   };
 
   const pinch = Gesture.Pinch().onStart(({ focalX, focalY }) => {
+    if (swiping.value) offsetX.value = 0;
+    swiping.value = false;
     pinchScale.value = scale.value;
     anchorX.value = (focalX - width / 2 - offsetX.value) / scale.value;
     anchorY.value = (focalY - height / 2 - offsetY.value) / scale.value;
@@ -74,11 +93,30 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
     offsetX.value = boundOffset(focalX - width / 2 - anchorX.value * next, width, imageWidth, next);
     offsetY.value = boundOffset(focalY - height / 2 - anchorY.value * next, height, imageHeight, next);
   });
-  const pan = Gesture.Pan().maxPointers(1).onChange(({ changeX, changeY, numberOfPointers }) => {
-    if (numberOfPointers !== 1 || scale.value <= 1) return;
-    offsetX.value = boundOffset(offsetX.value + changeX, width, imageWidth, scale.value);
-    offsetY.value = boundOffset(offsetY.value + changeY, height, imageHeight, scale.value);
-  });
+  const pan = Gesture.Pan().maxPointers(1)
+    .onStart(() => {
+      swiping.value = scale.value === 1 && (hasPrevious || hasNext);
+    })
+    .onChange(({ changeX, changeY, translationX, translationY, numberOfPointers }) => {
+      if (numberOfPointers !== 1) return;
+      if (swiping.value) {
+        const allowed = translationX < 0 ? hasNext : hasPrevious;
+        offsetX.value = allowed && Math.abs(translationX) > Math.abs(translationY) ? translationX * 0.6 : 0;
+        return;
+      }
+      if (scale.value <= 1) return;
+      offsetX.value = boundOffset(offsetX.value + changeX, width, imageWidth, scale.value);
+      offsetY.value = boundOffset(offsetY.value + changeY, height, imageHeight, scale.value);
+    })
+    .onFinalize(({ translationX, translationY, velocityX }, succeeded) => {
+      if (!swiping.value) return;
+      swiping.value = false;
+      offsetX.value = withTiming(0, { duration: 140 });
+      const distance = Math.abs(translationX);
+      if (!succeeded || scale.value !== 1 || distance <= Math.abs(translationY) * 1.25) return;
+      if (distance < Math.min(90, width * 0.22) && (distance < 30 || Math.abs(velocityX) < 700)) return;
+      if (translationX < 0 ? hasNext : hasPrevious) scheduleOnRN(onNavigate, translationX < 0 ? 1 : -1);
+    });
   const doubleTap = Gesture.Tap().numberOfTaps(2).onEnd((_event, succeeded) => {
     if (succeeded) zoom(scale.value > 1 ? 1 : 2);
   });
@@ -87,22 +125,41 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
   }));
 
   return (
-    <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <GestureHandlerRootView style={[styles.viewer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <GestureHandlerRootView style={[styles.viewer, {
+        paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right,
+      }]}>
         <View style={styles.toolbar}>
+          {total > 1 && (
+            <View style={styles.navigation}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("doctorConsultationPreviousPhoto")}
+                disabled={!hasPrevious} onPress={() => onNavigate(-1)} accessibilityState={{ disabled: !hasPrevious }}
+                style={({ pressed }) => [styles.control, styles.iconButton, !hasPrevious && styles.disabled, pressed && styles.pressed]}>
+                <Ionicons accessible={false} name="chevron-back" color={foreground} size={21} />
+              </Pressable>
+              <Text accessibilityLiveRegion="polite" numberOfLines={1} adjustsFontSizeToFit style={styles.position}
+                accessibilityLabel={t("doctorConsultationPhotoPosition", { current: index + 1, total })}>
+                {index + 1} / {total}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("doctorConsultationNextPhoto")}
+                disabled={!hasNext} onPress={() => onNavigate(1)} accessibilityState={{ disabled: !hasNext }}
+                style={({ pressed }) => [styles.control, styles.iconButton, !hasNext && styles.disabled, pressed && styles.pressed]}>
+                <Ionicons accessible={false} name="chevron-forward" color={foreground} size={21} />
+              </Pressable>
+            </View>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("consultationMediaDownload.action")}
             accessibilityState={{ busy: downloading, disabled: downloading }}
             disabled={downloading}
             onPress={() => void download(mimeType, resolveDownloadUrl)}
-            style={styles.control}
+            style={iconButtonStyle}
           >
-            {downloading ? <LoadingIndicator color={foreground} labelStyle={{ color: foreground }} /> : (
+            {downloading ? <LoadingIndicator color={foreground} labelStyle={{ display: "none" }} /> : (
               <Ionicons accessible={false} name="download-outline" color={foreground} size={22} />
             )}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("common:close")} onPress={onClose} style={styles.control}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("common:close")} onPress={onClose} style={iconButtonStyle}>
             <Ionicons name="close" color={foreground} size={24} />
           </Pressable>
         </View>
@@ -117,7 +174,7 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
           {failed ? (
             <View style={styles.status}>
               <Text accessibilityRole="alert" style={styles.statusText}>{t("doctorConsultationImageLoadError")}</Text>
-              <Pressable accessibilityRole="button" onPress={onRetry} style={styles.control}>
+              <Pressable accessibilityRole="button" onPress={onRetry} style={({ pressed }) => [styles.control, pressed && styles.pressed]}>
                 <Text style={styles.statusText}>{t("common:retry")}</Text>
               </Pressable>
             </View>
@@ -146,15 +203,15 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
           {source && !failed && (
             <>
               <Pressable accessibilityRole="button" accessibilityLabel={t("doctorConsultationZoomOut")}
-                onPress={() => zoom(scale.value / 1.5)} style={styles.control}>
+                onPress={() => zoom(scale.value / 1.5)} style={iconButtonStyle}>
                 <Ionicons name="remove" color={foreground} size={22} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t("doctorConsultationZoomIn")}
-                onPress={() => zoom(scale.value * 1.5)} style={styles.control}>
+                onPress={() => zoom(scale.value * 1.5)} style={iconButtonStyle}>
                 <Ionicons name="add" color={foreground} size={22} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t("doctorConsultationRotatePhoto")}
-                onPress={() => setRotation((angle) => (angle + 90) % 360)} style={[styles.control, styles.rotate]}>
+                onPress={() => setRotation((angle) => (angle + 90) % 360)} style={({ pressed }) => [styles.control, styles.rotate, pressed && styles.pressed]}>
                 <Ionicons accessible={false} name="refresh-outline" color={foreground} size={21} />
                 <Text style={styles.statusText}>90°</Text>
               </Pressable>
@@ -162,21 +219,38 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
           )}
         </View>
       </GestureHandlerRootView>
-    </Modal>
   );
 }
 
+const iconButtonStyle = ({ pressed }: { pressed: boolean }) => [
+  styles.control, styles.iconButton, pressed && styles.pressed,
+];
+
 const styles = StyleSheet.create({
-  viewer: { flex: 1, backgroundColor: background },
-  toolbar: { minHeight: 52, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, paddingHorizontal: 16 },
-  zoomToolbar: { paddingBottom: 8 },
-  rotate: { flexDirection: "row", gap: 4 },
-  control: { minWidth: 44, minHeight: 44, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: "#263531" },
+  viewer: { flex: 1, backgroundColor: darkColors.background },
+  toolbar: {
+    minHeight: 52, flexDirection: "row", justifyContent: "flex-end", alignItems: "center",
+    gap: spacing.sm, paddingHorizontal: spacing.md,
+  },
+  navigation: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  position: {
+    flexShrink: 1, minWidth: 52, textAlign: "center", color: foreground,
+    fontSize: typography.size.sm, fontWeight: "600", fontVariant: ["tabular-nums"],
+  },
+  disabled: { opacity: 0.4 },
+  zoomToolbar: { justifyContent: "center", paddingVertical: spacing.sm, gap: spacing.md },
+  rotate: { flexDirection: "row", gap: spacing.xs },
+  control: {
+    minWidth: 44, minHeight: 44, paddingHorizontal: spacing.md, alignItems: "center",
+    justifyContent: "center", borderRadius: radius.full, backgroundColor: darkColors.surfaceMuted,
+  },
+  iconButton: { width: 44, paddingHorizontal: 0 },
+  pressed: { backgroundColor: darkColors.border },
   stage: { flex: 1, overflow: "hidden" },
   imageArea: { flex: 1, alignItems: "center", justifyContent: "center" },
   imagePosition: { position: "absolute" },
   image: { width: "100%", height: "100%" },
-  status: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 24 },
-  statusText: { color: foreground, textAlign: "center" },
-  downloadStatus: { paddingHorizontal: 16, paddingVertical: 8 },
+  status: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.md, paddingHorizontal: spacing.xl },
+  statusText: { color: foreground, fontSize: typography.size.sm, textAlign: "center" },
+  downloadStatus: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
 });
