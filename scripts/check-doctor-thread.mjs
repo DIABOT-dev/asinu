@@ -206,6 +206,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       "../../src/features/doctor-consultation/ConsultationPhotoViewer": { ConsultationPhotoViewer: "PhotoViewer" },
       "../../src/features/doctor-consultation/consultation-call": consultationCall,
       "@expo/vector-icons": { Ionicons: "Icon" },
+      "expo-clipboard": { setStringAsync: media.writeClipboard },
       "expo-file-system": { File: media.File, Paths: { cache: "file:///cache" } },
       "expo-image-picker": media.imagePicker ?? {},
       "expo-router": {
@@ -585,7 +586,7 @@ await test("opening a new case clears the previous text, draft and photos before
   }
 });
 
-await test("full-screen photo preserves aspect ratio and clamps zoom", () => {
+await test("full-screen photo fits, rotates in 90° steps and clamps panning on the rotated axes", () => {
   const runtime = hooks();
   const downloads = [];
   const resolveDownloadUrl = async () => "https://fixture.invalid/photo.jpg";
@@ -631,6 +632,25 @@ await test("full-screen photo preserves aspect ratio and clamps zoom", () => {
   assert.deepEqual(transform(), [{ translateX: 450 }, { translateY: 0 }, { scale: 4 }]);
   tap.onEndValue({}, true);
   assert.deepEqual(transform(), [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }]);
+  const rotate = (angle) => {
+    nodes(render()).find((node) => node.props?.accessibilityLabel === "doctorConsultationRotatePhoto").props.onPress();
+    const tree = render();
+    const image = nodes(tree).find((node) => node.type === "Image");
+    assert.equal(image.props.style.at(-1).transform[0].rotate, `${angle}deg`);
+    assert.equal(image.props.source.uri, "https://fixture.invalid/photo.jpg");
+    assert.deepEqual(nodes(tree).find((node) => node.type === "AnimatedImage").props.style.at(-1),
+      angle % 180 ? { width: 600, height: 300 } : { width: 300, height: 150 });
+    return tree;
+  };
+  const sideways = rotate(90);
+  const [, rotatedPan, rotatedTap] = nodes(sideways).find((node) => node.type === "GestureDetector").props.gesture;
+  rotatedTap.onEndValue({}, true);
+  rotatedPan.onChangeValue({ changeX: 999, changeY: -999, numberOfPointers: 1 });
+  assert.deepEqual(transform(), [{ translateX: 150 }, { translateY: -300 }, { scale: 2 }]);
+  rotate(180);
+  assert.deepEqual(transform(), [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }]);
+  rotate(270);
+  rotate(0);
   runtime.unmount();
 });
 
@@ -1915,6 +1935,68 @@ await test("patient typing starts immediately, renews during input and stops aft
   h.cleanup();
   await tick();
   assert.deepEqual(signals(), [true, true, false, true, false, true, false, true, false]);
+});
+
+await test("long press copies only current consultation text and reports clipboard failures", async () => {
+  const writes = [];
+  const h = harness("vi", { status: "in_progress" }, {
+    writeClipboard: async (text) => {
+      writes.push(text);
+      if (writes.length === 3) throw new Error("denied");
+      return writes.length !== 2;
+    },
+  });
+  const incoming = {
+    id: "msg", sender_type: "doctor", created_at: new Date().toISOString(),
+    content: "Tin ban đầu", read_at: new Date().toISOString(),
+  };
+  const sheet = (tree) => nodes(tree).find((node) => node.type === "Actions").props;
+  const open = async (tree) => {
+    nodes(tree).find((node) => node.props?.onLongPress).props.onLongPress();
+    return sheet(await h.settle());
+  };
+  const copy = (menu) => menu.actions.find((action) => action.key === "copy");
+  try {
+    h.messages([incoming]);
+    await open(await h.settle());
+    assert.equal(writes.length, 0);
+    const edited = "Dòng một\nDòng hai https://example.org";
+    h.messages([{ ...incoming, content: edited }]);
+    const updated = sheet(await h.poll());
+    assert.equal(copy(updated).label, "Sao chép");
+    updated.onDismiss();
+    copy(updated).onPress();
+    await tick();
+    assert.deepEqual(writes, [edited]);
+    assert.deepEqual(h.toasts.at(-1), { type: "success", message: h.t("common:contentCopied") });
+    h.messages([{ ...incoming, sender_type: "patient", content: "Cảm ơn bác sĩ" }]);
+    for (let i = 0; i < 2; i++) {
+      const menu = await open(await h.poll());
+      menu.onDismiss();
+      copy(menu).onPress();
+      await tick();
+      assert.equal(writes.at(-1), "Cảm ơn bác sĩ");
+      assert.deepEqual(h.toasts.at(-1), { type: "error", message: h.t("common:contentCopyFailed") });
+    }
+    for (const content of [
+      '[ASINU_ATTACHMENT]{"name":"photo.jpg","url":"https://example.org/private"}',
+      '[ASINU_VOICE]{"url":"https://example.org/private"}',
+      "Mời tham gia https://example.org/asinu-doctor-0123456789abcdef01234567?jwt=test",
+      "  ",
+    ]) {
+      h.messages([{ ...incoming, content }]);
+      const menu = await open(await h.poll());
+      assert.equal(copy(menu), undefined);
+      menu.onDismiss();
+    }
+    h.messages([incoming]);
+    await open(await h.poll());
+    h.messages([{ ...incoming, is_deleted: true }]);
+    assert.equal(sheet(await h.poll()).visible, false);
+    assert.equal(writes.length, 3);
+  } finally {
+    h.cleanup();
+  }
 });
 
 await test("consultation reacts and replies to a specialist message and displays projected results", async () => {

@@ -15,6 +15,7 @@ import {
 } from "../../src/features/doctor-consultation/consultation-call";
 import { runNativePermission } from "../../src/lib/native-permissions";
 import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { File as NativeFile, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -443,7 +444,7 @@ function DoctorConsultationThread({
   const [pendingCall, setPendingCall] = useState<CallRequestResponse | null>(null);
   const [cancellingCall, setCancellingCall] = useState(false);
   const callRequestRef = useRef<symbol | null>(null);
-  const [actionMessage, setActionMessage] = useState<TaskMessage | null>(null);
+  const [actionMessageId, setActionMessageId] = useState<string | null>(null);
   const busyModalShownRef = useRef(false);
 
   const messagesEndpoint = `/api/doctor/tasks/${encodeURIComponent(taskId)}/messages`;
@@ -1000,7 +1001,20 @@ function DoctorConsultationThread({
 
   const showMessageActions = (message: TaskMessage) => {
     if (message.is_deleted || message.deleted_at || message.is_deleted_for_me) return;
-    setActionMessage(message);
+    setActionMessageId(message.id);
+  };
+
+  const copyMessage = async (content: string) => {
+    try {
+      const copied = await Clipboard.setStringAsync(content);
+      if (copied) {
+        showToast(t("common:contentCopied"), "success");
+        return;
+      }
+    } catch {
+      // Some platforms reject the write instead of returning false.
+    }
+    showToast(t("common:contentCopyFailed"), "error");
   };
 
   const startVoiceRecording = async () => {
@@ -1505,6 +1519,8 @@ function DoctorConsultationThread({
       : "doctorConsultationExpertStatusUnknown";
 
   const messageActions: AppActionSheetAction[] = [];
+  const selectedMessage = actionMessageId ? messagesById.get(actionMessageId) : null;
+  const actionMessage = selectedMessage && !isUnsent(selectedMessage) ? selectedMessage : null;
   if (actionMessage) {
     if (conversationOpen && !sending && !recording) {
       messageActions.push({
@@ -1522,6 +1538,20 @@ function DoctorConsultationThread({
     const isRichMessage = Boolean(
       parseAttachment(content) || parseVoice(content)
     );
+    if (
+      content.trim() && actionMessage.message_type !== "voice" &&
+      !/^\s*\[ASINU_(?:ATTACHMENT|VOICE)\]/u.test(content) &&
+      !content.match(/https?:\/\/[^\s<>"'`]+/gi)?.some((link) =>
+        consultationInvitationMode(link.replace(/[.,!?:;]+$/, ""))
+      )
+    ) {
+      messageActions.push({
+        key: "copy",
+        label: t("doctorConsultationCopyMessage"),
+        icon: "copy-outline",
+        onPress: () => void copyMessage(content),
+      });
+    }
     if (ownMessage && !isRichMessage) {
       messageActions.push({
         key: "edit",
@@ -2941,7 +2971,7 @@ function DoctorConsultationThread({
                   accessibilityState={{ selected }}
                   disabled={messageActionBusy}
                   onPress={() => {
-                    setActionMessage(null);
+                    setActionMessageId(null);
                     changeReaction(actionMessage, emoji);
                   }}
                   style={[styles.reactionChoice, {
@@ -2955,7 +2985,7 @@ function DoctorConsultationThread({
             })}
           </View>
         )}
-        onDismiss={() => setActionMessage(null)}
+        onDismiss={() => setActionMessageId(null)}
       />
       <AppAlertModal
         visible={busyModalVisible}

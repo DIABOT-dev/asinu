@@ -33,6 +33,7 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
   const downloading = downloadStatus === "downloading";
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [source, setSource] = useState<{ width: number; height: number } | null>(null);
+  const [rotation, setRotation] = useState(0);
   const [failed, setFailed] = useState(false);
   const scale = useSharedValue(1);
   const offsetX = useSharedValue(0);
@@ -41,15 +42,19 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
   const anchorX = useSharedValue(0);
   const anchorY = useSharedValue(0);
   const { width, height } = viewport;
-  const fit = source ? Math.min(width / source.width, height / source.height) : 0;
-  const imageWidth = source && fit ? source.width * fit : width;
-  const imageHeight = source && fit ? source.height * fit : height;
+  const sideways = rotation % 180 !== 0;
+  // Fit and constrain panning on screen axes, then size the image before rotation.
+  const sourceWidth = sideways ? source?.height : source?.width;
+  const sourceHeight = sideways ? source?.width : source?.height;
+  const fit = sourceWidth && sourceHeight ? Math.min(width / sourceWidth, height / sourceHeight) : 0;
+  const imageWidth = sourceWidth && fit ? sourceWidth * fit : width;
+  const imageHeight = sourceHeight && fit ? sourceHeight * fit : height;
 
   useEffect(() => {
     scale.value = 1;
     offsetX.value = 0;
     offsetY.value = 0;
-  }, [width, height, scale, offsetX, offsetY]);
+  }, [width, height, rotation, scale, offsetX, offsetY]);
 
   const zoom = (value: number) => {
     "worklet";
@@ -120,12 +125,15 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
             <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, doubleTap)}>
               <View style={styles.imageArea} collapsable={false}>
                 {!source && <LoadingIndicator color={foreground} labelStyle={{ color: foreground }} />}
-                <Animated.View style={[styles.imagePosition, imageStyle, { width: imageWidth, height: imageHeight }]}>
+                <Animated.View style={[styles.imagePosition, imageStyle, {
+                  width: sideways ? imageHeight : imageWidth,
+                  height: sideways ? imageWidth : imageHeight,
+                }]}>
                   <Image
                     accessibilityLabel={label}
                     resizeMode="contain"
                     source={{ uri }}
-                    style={styles.image}
+                    style={[styles.image, { transform: [{ rotate: `${rotation}deg` }] }]}
                     onLoad={({ nativeEvent }) => setSource(nativeEvent.source)}
                     onError={() => setFailed(true)}
                   />
@@ -145,6 +153,11 @@ export function ConsultationPhotoViewer({ uri, label, mimeType, resolveDownloadU
                 onPress={() => zoom(scale.value * 1.5)} style={styles.control}>
                 <Ionicons name="add" color={foreground} size={22} />
               </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("doctorConsultationRotatePhoto")}
+                onPress={() => setRotation((angle) => (angle + 90) % 360)} style={[styles.control, styles.rotate]}>
+                <Ionicons accessible={false} name="refresh-outline" color={foreground} size={21} />
+                <Text style={styles.statusText}>90°</Text>
+              </Pressable>
             </>
           )}
         </View>
@@ -157,6 +170,7 @@ const styles = StyleSheet.create({
   viewer: { flex: 1, backgroundColor: background },
   toolbar: { minHeight: 52, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, paddingHorizontal: 16 },
   zoomToolbar: { paddingBottom: 8 },
+  rotate: { flexDirection: "row", gap: 4 },
   control: { minWidth: 44, minHeight: 44, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: "#263531" },
   stage: { flex: 1, overflow: "hidden" },
   imageArea: { flex: 1, alignItems: "center", justifyContent: "center" },
