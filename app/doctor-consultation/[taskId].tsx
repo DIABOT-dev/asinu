@@ -5,6 +5,10 @@ import {
 import { ConsultationCallScreen } from "../../src/features/doctor-consultation/ConsultationCallScreen";
 import { ConsultationPhotoViewer } from "../../src/features/doctor-consultation/ConsultationPhotoViewer";
 import {
+  ProfessionalProfileModal,
+  type DoctorProfessionalProfile,
+} from "../../src/features/doctor-consultation/ProfessionalProfileModal";
+import {
   consultationBrowserUrl,
   consultationInvitationMode,
   parseConsultationRoom,
@@ -65,7 +69,7 @@ const asinuConsultationLocked = require("../../assets/images/doctor-consultation
 const messageReactions = ["👍", "❤️", "😊", "😂", "😆", "😍", "😮", "😕", "😢", "😡", "🙏", "👏"] as const;
 const statusRecheckMs = 5 * 60_000;
 const ratingScores = [1, 2, 3, 4, 5];
-const pendingStatusRecheckMs = 60_000;
+const doctorStatusRecheckMs = 60_000;
 const consultationSupportIntervalMs = 60_000;
 const chatProgressKeys: Readonly<Record<string, string>> = {
   new: "received",
@@ -124,6 +128,8 @@ type ConsultationDoctor = {
   id: string;
   name: string;
   avatar_url: string | null;
+  on_duty_expires_at?: string | null;
+  professional_profile?: DoctorProfessionalProfile | null;
 };
 type DoctorPresence = {
   doctor_ref: string;
@@ -369,6 +375,7 @@ function DoctorConsultationThread({
   const [initialRequest, setInitialRequest] = useState<InitialRequest | null>(null);
   const [messages, setMessages] = useState<TaskMessage[]>([]);
   const [doctorTyping, setDoctorTyping] = useState(false);
+  const [profileDoctorId, setProfileDoctorId] = useState<string | null>(null);
   const [doctorPresence, setDoctorPresence] = useState<DoctorPresence | null>(null);
   const presenceEventVersion = useRef(0);
   const [draft, setDraft] = useState("");
@@ -506,9 +513,11 @@ function DoctorConsultationThread({
       if (checkStatus && !threadLoadRef.current.pending) {
         const thread = threadLoadRef.current;
         const revision = response.data.task_revision;
-        const recheckMs = awaitingDoctor(taskStatusRef.current?.status)
-          ? pendingStatusRecheckMs
-          : statusRecheckMs;
+        const status = taskStatusRef.current;
+        const recheckMs =
+          awaitingDoctor(status?.status) || status?.doctor?.on_duty_expires_at !== undefined
+            ? doctorStatusRecheckMs
+            : statusRecheckMs;
         if (
           revision === undefined ||
           revision !== thread.taskRevision ||
@@ -675,7 +684,14 @@ function DoctorConsultationThread({
       fallbackTimer = setTimeout(async () => {
         fallbackTimer = null;
         if (disposed || appState !== "active") return;
-        if (
+        const availabilityNeedsRefresh =
+          connected &&
+          taskStatusRef.current?.doctor?.on_duty_expires_at !== undefined &&
+          Date.now() - threadLoadRef.current.lastStatusRequestAt >= doctorStatusRecheckMs;
+        if (availabilityNeedsRefresh) {
+          fallbackAttempt = 0;
+          await loadThread();
+        } else if (
           !connected ||
           messageSyncRef.current.needsRecovery ||
           awaitingDoctor(taskStatusRef.current?.status)
@@ -1524,12 +1540,17 @@ function DoctorConsultationThread({
   const doctorPresenceExpiresAt = presenceForDoctor?.status === "online"
     ? Date.parse(presenceForDoctor.expires_at ?? "")
     : 0;
-  const doctorOnline = doctorPresenceExpiresAt > Date.now();
+  const doctorDutyExpiresAt = Date.parse(assignedDoctor?.on_duty_expires_at ?? "");
+  const presenceNow = Date.now();
+  const doctorOnline = doctorPresenceExpiresAt > presenceNow;
+  const doctorOnDuty = doctorDutyExpiresAt > presenceNow;
   const presenceKey = doctorOnline
     ? "doctorConsultationExpertOnline"
-    : presenceForDoctor
-      ? "doctorConsultationExpertOffline"
-      : "doctorConsultationExpertStatusUnknown";
+    : doctorOnDuty
+      ? "doctorConsultationExpertOnDuty"
+      : presenceForDoctor
+        ? "doctorConsultationExpertOffline"
+        : "doctorConsultationExpertStatusUnknown";
 
   const messageActions: AppActionSheetAction[] = [];
   const selectedMessage = actionMessageId ? messagesById.get(actionMessageId) : null;
@@ -1952,11 +1973,12 @@ function DoctorConsultationThread({
   );
 
   useEffect(() => {
-    const remaining = doctorPresenceExpiresAt - Date.now();
-    if (!(remaining > 0)) return;
-    const timer = setTimeout(() => setStatusClock(Date.now()), remaining + 30);
-    return () => clearTimeout(timer);
-  }, [doctorPresenceExpiresAt]);
+    const now = Date.now();
+    const timers = [doctorPresenceExpiresAt, doctorDutyExpiresAt]
+      .filter((expiresAt) => expiresAt > now)
+      .map((expiresAt) => setTimeout(() => setStatusClock(Date.now()), expiresAt - now + 30));
+    return () => timers.forEach(clearTimeout);
+  }, [doctorPresenceExpiresAt, doctorDutyExpiresAt]);
 
   useEffect(() => {
     const followUpUntil = taskStatus?.follow_up_until;
@@ -2065,38 +2087,52 @@ function DoctorConsultationThread({
         ]}
       >
         <ScreenBackButton onPress={() => router.back()} />
-        {renderDoctorAvatar(assignedDoctor)}
-
-        <View style={styles.headerInfo}>
-          <Text
-            style={[
-              styles.headerTitle,
-              { color: isDark ? colors.textPrimary : "#0F172A" },
-            ]}
-            numberOfLines={1}
-          >
-            {assignedDoctor?.name ?? t("doctorConsultationConversation")}
-          </Text>
-          {showDoctorPresence && (
-            <View style={styles.headerStatusRow}>
-              <View
-                style={[
-                  styles.statusDot,
-                  { backgroundColor: doctorOnline ? "#10B981" : "#94A3B8" },
-                ]}
-              />
+        <Pressable
+          style={styles.headerIdentity}
+          disabled={!assignedDoctor}
+          accessible={Boolean(assignedDoctor)}
+          accessibilityRole={assignedDoctor ? "button" : undefined}
+          accessibilityLabel={assignedDoctor ? t("doctorProfileOpenNamed", { name: assignedDoctor.name }) : undefined}
+          accessibilityHint={showDoctorPresence ? t(presenceKey) : undefined}
+          onPress={() => setProfileDoctorId(assignedDoctor?.id ?? null)}
+        >
+          {renderDoctorAvatar(assignedDoctor)}
+          <View style={styles.headerInfo}>
+            <View style={styles.headerNameRow}>
               <Text
-                numberOfLines={1}
                 style={[
-                  styles.headerSubtitle,
-                  { color: isDark ? colors.textSecondary : "#64748B" },
+                  styles.headerTitle,
+                  { color: isDark ? colors.textPrimary : "#0F172A" },
                 ]}
+                numberOfLines={1}
               >
-                {t(presenceKey)}
+                {assignedDoctor?.name ?? t("doctorConsultationConversation")}
               </Text>
+              {assignedDoctor ? (
+                <Ionicons accessible={false} name="chevron-forward" size={13} color={colors.textSecondary} />
+              ) : null}
             </View>
-          )}
-        </View>
+            {showDoctorPresence && (
+              <View style={styles.headerStatusRow}>
+                <View
+                  style={[
+                    styles.statusDot,
+                    { backgroundColor: doctorOnline || doctorOnDuty ? "#10B981" : "#94A3B8" },
+                  ]}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.headerSubtitle,
+                    { color: isDark ? colors.textSecondary : "#64748B" },
+                  ]}
+                >
+                  {t(presenceKey)}
+                </Text>
+              </View>
+            )}
+          </View>
+        </Pressable>
 
         {isPatientConsultationCallControlsEnabled && <View style={styles.headerCalls}>
           {([
@@ -3046,6 +3082,20 @@ function DoctorConsultationThread({
               ]
         }
       />
+      {assignedDoctor && assignedDoctor.id === profileDoctorId ? (
+        <ProfessionalProfileModal
+          key={assignedDoctor.id}
+          doctor={{
+            id: assignedDoctor.id,
+            name: assignedDoctor.name,
+            avatarUrl: assignedDoctor.avatar_url,
+            availabilityLabel: showDoctorPresence ? t(presenceKey) : undefined,
+            available: doctorOnline || doctorOnDuty,
+            professionalProfile: assignedDoctor.professional_profile,
+          }}
+          onClose={() => setProfileDoctorId(null)}
+        />
+      ) : null}
       {(consultationCall || pendingCall) && !statusIsTerminal ? (
         <ConsultationCallScreen
           key={consultationCall?.directRoom?.id ?? "call"}
@@ -3074,12 +3124,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     zIndex: 10,
   },
+  headerIdentity: {
+    alignItems: "center",
+    flex: 1,
+    flexDirection: "row",
+    gap: 8,
+    minWidth: 0,
+  },
   headerInfo: {
     flex: 1,
     justifyContent: "center",
     minWidth: 0,
   },
+  headerNameRow: { alignItems: "center", flexDirection: "row", gap: 4 },
   headerTitle: {
+    flexShrink: 1,
     fontSize: 16,
     fontWeight: "700",
     letterSpacing: -0.2,

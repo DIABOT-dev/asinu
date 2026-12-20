@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../lib/apiClient';
 import { isExpertConsultationEnabled } from '../../lib/appEnv';
+import type { DoctorProfessionalProfile } from './ProfessionalProfileModal';
 
 export type DoctorSpecialty = { code: string; name: string; routingTenantId?: string };
 export type DoctorRecommendation = {
@@ -16,6 +17,7 @@ export type DoctorRecommendation = {
   routingSpecialty: string;
   routingTenantId?: string;
   availability?: 'online' | 'busy' | 'offline';
+  professionalProfile?: DoctorProfessionalProfile | null;
 };
 
 type SpecialtyAvailability = { routingTenantId?: string; estimatedWaitMinutes: number | null };

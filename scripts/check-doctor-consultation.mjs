@@ -631,6 +631,9 @@ function harness(language = "vi", platform = "ios") {
     "../src/features/doctor-consultation/ConsultationPaymentPanel": {
       ConsultationPaymentPanel: "PaymentPanel",
     },
+    "../src/features/doctor-consultation/ProfessionalProfileModal": {
+      ProfessionalProfileModal: "ProfessionalProfile",
+    },
     "../src/features/doctor-consultation/consultation-tasks": load("src/features/doctor-consultation/consultation-tasks.ts", {
       "../../lib/apiClient": { apiClient },
       "../../lib/appEnv": { isExpertConsultationEnabled: true },
@@ -691,9 +694,9 @@ function harness(language = "vi", platform = "ios") {
     nodes(tree).find(
       (node) =>
         node.type === "Button" &&
-        (node.props.accessibilityLabel === text || nodes(node).some(
+        (node.props.accessibilityLabel === text || (!node.props.accessibilityLabel && nodes(node).some(
           (child) => child.type === "Text" && child.props.children === text
-        ))
+        )))
     );
   const complete = async () => {
     let tree = await settle();
@@ -1039,6 +1042,25 @@ await test("the expert carousel snaps horizontally and presents ratings, availab
   tree = await h.settle();
   assert.equal(h.button(tree, "expert-B").props.accessibilityState.checked, true);
   assert.equal(h.button(tree, h.t("doctorConsultationAutoAssign")).props.accessibilityState.checked, false);
+});
+
+await test("patients can open the doctor's published information and select the same specialist from the profile", async () => {
+  const h = harness();
+  const professionalProfile = { biography: "Demo professional biography", education: ["Demo training"] };
+  h.setDoctors([{ ...h.doctor("expert-A"), professionalProfile, averageRating: 5, ratingCount: 1 }]);
+  let tree = await h.chooseSpecialist(await h.fill());
+  h.button(tree, h.t("doctorProfileOpenNamed", { name: "expert-A" })).props.onPress();
+  tree = await h.settle();
+  const profile = h.get(tree, "ProfessionalProfile");
+  assert.equal(profile.props.doctor.id, "expert-A");
+  assert.deepEqual(profile.props.doctor.professionalProfile, professionalProfile);
+  profile.props.onSelect();
+  tree = await h.settle();
+  assert.equal(h.button(tree, "expert-A").props.accessibilityState.checked, true);
+  assert.ok(!nodes(tree).some(({ type }) => type === "ProfessionalProfile"));
+  const rating = nodes(tree).find(({ props }) => props.accessibilityHint === h.t("doctorConsultationViewReviews"));
+  rating.props.onPress();
+  assert.equal(h.get(await h.settle(), "ProfessionalProfile").props.openReviews, true);
 });
 
 await test("confirmation shows specialist availability for zero wait and keeps positive estimates in minutes", async () => {

@@ -5,6 +5,7 @@ import { isActiveConsultation, type ConsultationTask } from "../src/features/doc
 import { useConsultationPaymentStatus } from "../src/features/doctor-consultation/useConsultationPaymentStatus";
 import { useConsultationDraft } from "../src/features/doctor-consultation/useConsultationDraft";
 import { useConsultationScreening } from "../src/features/doctor-consultation/useConsultationScreening";
+import { ProfessionalProfileModal } from "../src/features/doctor-consultation/ProfessionalProfileModal";
 import {
   useConsultationDirectory,
   type DoctorRecommendation,
@@ -21,7 +22,6 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -64,20 +64,6 @@ type DoctorTaskResponse = { ok: boolean; data?: { task_id?: string; payment?: Co
 type DoctorTaskListResponse = {
   ok: boolean;
   data?: { tasks: ConsultationTask[] };
-};
-type DoctorReview = {
-  score: number;
-  comment: string | null;
-  authorLabel?: string;
-  verified?: boolean;
-  createdAt: string;
-};
-type DoctorReviewsResponse = {
-  ok: boolean;
-  data?: {
-    summary: { averageRating: number; ratingCount: number };
-    items: DoctorReview[];
-  };
 };
 type PendingAttachment = {
   id: string;
@@ -321,15 +307,8 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   const cachedDocument = useRef<string | null>(null);
   const imageCount = pendingAttachments.filter(({ kind }) => kind === "image").length;
   const hasDocument = pendingAttachments.some(({ kind }) => kind === "pdf");
-  const [reviewDoctor, setReviewDoctor] = useState<DoctorRecommendation | null>(
-    null
-  );
-  const [reviews, setReviews] = useState<DoctorReview[]>([]);
-  const [reviewSummary, setReviewSummary] = useState({
-    averageRating: 0,
-    ratingCount: 0,
-  });
-  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [profileView, setProfileView] = useState<{ doctorId: string; openReviews?: boolean } | null>(null);
+  const profileDoctor = recommendations.find((doctor) => doctor.doctorId === profileView?.doctorId);
 
   useEffect(() => {
     setCurrentStep(null);
@@ -338,6 +317,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     setEmergencyConfirmed(false);
     setDiscardVisible(false);
     setIsDiscarding(false);
+    setProfileView(null);
   }, [pendingSubmissionKey]);
 
   useEffect(() => {
@@ -436,25 +416,16 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     }
   };
 
-  const openReviews = async (doctor: DoctorRecommendation) => {
-    setReviewDoctor(doctor);
-    setReviews([]);
-    setReviewSummary({
-      averageRating: doctor.averageRating ?? 0,
-      ratingCount: doctor.ratingCount || 0,
-    });
-    setReviewsLoading(true);
-    try {
-      const response = await apiClient<DoctorReviewsResponse>(
-        `/api/doctor/specialists/${encodeURIComponent(doctor.doctorId)}/reviews`
-      );
-      setReviews(response.data?.items ?? []);
-      if (response.data?.summary) setReviewSummary(response.data.summary);
-    } catch {
-      showToast(t("doctorConsultationReviewsError"), "error");
-    } finally {
-      setReviewsLoading(false);
-    }
+  const chooseDoctor = (doctor: DoctorRecommendation) => {
+    setPreferredDoctorId(doctor.doctorId);
+    if (doctor.routingTenantId) setSelectedTenantId(doctor.routingTenantId);
+  };
+
+  const availabilityLabel = (availability: DoctorRecommendation["availability"]) => {
+    if (!availability) return undefined;
+    if (availability === "online") return t("doctorConsultationSpecialistOnline");
+    if (availability === "busy") return t("doctorConsultationSpecialistBusy");
+    return t("doctorConsultationSpecialistOffline");
   };
 
   const pickAttachment = async (kind: PendingAttachment["kind"]) => {
@@ -1196,7 +1167,12 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                               width: recommendations.length === 1 ? expertListWidth : expertCardWidth,
                             },
                           ]}>
-                            <View style={styles.doctorListMain}>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={t("doctorProfileOpenNamed", { name: doctor.fullName })}
+                              onPress={() => setProfileView({ doctorId: doctor.doctorId })}
+                              style={({ pressed }) => [styles.doctorListMain, pressed && styles.expertPressed]}
+                            >
                               <View style={[styles.doctorAvatarBox, { backgroundColor: colors.primaryLight }]}>
                                 <Ionicons accessible={false} name="person-outline" size={26} color={colors.primaryText} />
                                 {doctor.avatarUrl ? <Image source={{ uri: doctor.avatarUrl }} style={styles.doctorAvatar} /> : null}
@@ -1212,20 +1188,25 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                                   <View style={styles.doctorStatus}>
                                     <View style={[styles.statusDot, { backgroundColor: availabilityColor }]} />
                                     <Text style={[styles.doctorStatusText, { color: availabilityColor }]}>
-                                      {t(online ? "doctorConsultationSpecialistOnline" : availability === "busy"
-                                        ? "doctorConsultationSpecialistBusy" : "doctorConsultationSpecialistOffline")}
+                                      {availabilityLabel(availability)}
                                     </Text>
                                   </View>
                                 )}
+                                <View style={styles.expertTextAction}>
+                                  <Text style={[styles.expertActionLabel, { color: colors.primaryText }]}>
+                                    {t("doctorProfileOpen")}
+                                  </Text>
+                                  <Ionicons accessible={false} name="chevron-forward" size={13} color={colors.primaryText} />
+                                </View>
                               </View>
-                            </View>
+                            </Pressable>
 
                             <View style={[styles.doctorDetailsRow, { borderTopColor: colors.border }]}>
                               {hasRating ? (
                                 <Pressable
                                   accessibilityRole="button"
                                   accessibilityHint={t("doctorConsultationViewReviews")}
-                                  onPress={() => void openReviews(doctor)}
+                                  onPress={() => setProfileView({ doctorId: doctor.doctorId, openReviews: true })}
                                   style={styles.expertTextAction}
                                 >
                                   <Ionicons accessible={false} name="star" size={14} color={colors.premiumDark} />
@@ -1256,10 +1237,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                               accessibilityLabel={doctor.fullName}
                               accessibilityHint={t("doctorConsultationSelectExpert")}
                               accessibilityState={{ checked: selected, selected }}
-                              onPress={() => {
-                                setPreferredDoctorId(doctor.doctorId);
-                                if (doctor.routingTenantId) setSelectedTenantId(doctor.routingTenantId);
-                              }}
+                              onPress={() => chooseDoctor(doctor)}
                               style={({ pressed }) => [
                                 styles.doctorSelect,
                                 { backgroundColor: selected ? colors.primaryText : colors.primaryLight },
@@ -1570,98 +1548,30 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
         visible={activeWarningVisible && Boolean(activeConsultation)}
       />
 
-      <Modal
-        visible={Boolean(reviewDoctor)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setReviewDoctor(null)}
-      >
-        <Pressable
-          style={styles.reviewsOverlay}
-          onPress={() => setReviewDoctor(null)}
-        >
-          <Pressable
-            style={[styles.reviewsSheet, { backgroundColor: colors.surface }]}
-            onPress={(event) => event.stopPropagation()}
-          >
-            <View style={styles.reviewsSheetHandle} />
-            <View style={styles.reviewsSheetHeader}>
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={[
-                    styles.reviewsSheetTitle,
-                    { color: colors.textPrimary },
-                  ]}
-                >
-                  {reviewDoctor?.fullName}
-                </Text>
-                <Text style={styles.reviewsSheetSummary}>
-                  {reviewSummary.averageRating.toFixed(1)} ★ ·{" "}
-                  {t("doctorConsultationReviewCount", {
-                    count: reviewSummary.ratingCount,
-                  })}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setReviewDoctor(null)}
-                hitSlop={10}
-              >
-                <Ionicons name="close" size={24} color={colors.textSecondary} />
-              </Pressable>
-            </View>
-            {reviewsLoading ? (
-              <LoadingIndicator
-                color="#3A968B"
-                style={{ marginVertical: 32 }}
-              />
-            ) : reviews.length === 0 ? (
-              <Text style={styles.emptyReviewsText}>
-                {t("doctorConsultationNoReviews")}
-              </Text>
-            ) : (
-              <ScrollView
-                style={styles.reviewsScroll}
-                showsVerticalScrollIndicator={false}
-              >
-                {reviews.map((review, index) => (
-                  <View
-                    key={`${review.createdAt}-${index}`}
-                    style={[
-                      styles.reviewItem,
-                      { borderBottomColor: colors.border },
-                    ]}
-                  >
-                    <View style={styles.reviewItemHeader}>
-                      <Text style={styles.reviewAuthor}>
-                        {t("doctorConsultationAnonymizedReview")}
-                      </Text>
-                      <Text style={styles.reviewStars}>
-                        {"★".repeat(Math.max(0, Math.min(5, review.score)))}
-                      </Text>
-                    </View>
-                    {review.comment ? (
-                      <Text
-                        style={[
-                          styles.reviewComment,
-                          { color: colors.textPrimary },
-                        ]}
-                      >
-                        {review.comment}
-                      </Text>
-                    ) : null}
-                    <Text style={styles.reviewDate}>
-                      {new Date(review.createdAt).toLocaleDateString(
-                        i18n.language.startsWith("en") ? "en-US" : "vi-VN"
-                      )}
-                    </Text>
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {profileDoctor ? (
+        <ProfessionalProfileModal
+          key={profileDoctor.doctorId}
+          doctor={{
+            id: profileDoctor.doctorId,
+            name: profileDoctor.fullName,
+            avatarUrl: profileDoctor.avatarUrl,
+            specialties: [...new Set(profileDoctor.specialties.map(getDoctorSpecialtyLabel).filter(Boolean))],
+            availabilityLabel: availabilityLabel(profileDoctor.availability),
+            available: profileDoctor.availability === "online",
+            estimatedWaitMinutes: profileDoctor.estimatedWaitMinutes,
+            averageRating: profileDoctor.averageRating,
+            ratingCount: profileDoctor.ratingCount,
+            professionalProfile: profileDoctor.professionalProfile,
+          }}
+          openReviews={profileView?.openReviews}
+          selected={preferredDoctorId === profileDoctor.doctorId}
+          onSelect={() => {
+            chooseDoctor(profileDoctor);
+            setProfileView(null);
+          }}
+          onClose={() => setProfileView(null)}
+        />
+      ) : null}
     </>
   );
 }
@@ -2000,78 +1910,6 @@ const styles = StyleSheet.create({
   expertContinueText: {
     fontSize: 16,
     fontWeight: "700",
-    textAlign: "center",
-  },
-  reviewsOverlay: {
-    backgroundColor: "rgba(15, 47, 56, 0.38)",
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  reviewsSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: "78%",
-    padding: 20,
-  },
-  reviewsSheetHandle: {
-    alignSelf: "center",
-    backgroundColor: "#CBD5E1",
-    borderRadius: 3,
-    height: 5,
-    marginBottom: 16,
-    width: 42,
-  },
-  reviewsSheetHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    marginBottom: 12,
-  },
-  reviewsSheetTitle: {
-    flexShrink: 1,
-    fontSize: 18,
-    fontWeight: "800",
-  },
-  reviewsSheetSummary: {
-    color: "#3A968B",
-    fontSize: 13,
-    fontWeight: "700",
-    marginTop: 4,
-  },
-  reviewsScroll: {
-    flexGrow: 0,
-  },
-  reviewItem: {
-    borderBottomWidth: 1,
-    paddingVertical: 12,
-  },
-  reviewItemHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  reviewAuthor: {
-    color: "#475569",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  reviewStars: {
-    color: "#F59E0B",
-    fontSize: 13,
-  },
-  reviewComment: {
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 7,
-  },
-  reviewDate: {
-    color: "#94A3B8",
-    fontSize: 11,
-    marginTop: 6,
-  },
-  emptyReviewsText: {
-    color: "#64748B",
-    fontSize: 14,
-    paddingVertical: 28,
     textAlign: "center",
   },
   attachmentPreviewBox: {

@@ -204,6 +204,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       },
       "../../src/features/doctor-consultation/ConsultationCallScreen": { ConsultationCallScreen: "ConsultationCall" },
       "../../src/features/doctor-consultation/ConsultationPhotoViewer": { ConsultationPhotoViewer: "PhotoViewer" },
+      "../../src/features/doctor-consultation/ProfessionalProfileModal": { ProfessionalProfileModal: "ProfessionalProfile" },
       "../../src/features/doctor-consultation/consultation-call": consultationCall,
       "@expo/vector-icons": { Ionicons: "Icon" },
       "expo-clipboard": { setStringAsync: media.writeClipboard },
@@ -1376,6 +1377,63 @@ await test("each specialist message shows its author, including after a removed 
   h.cleanup();
 });
 
+await test("the profile displays separate career titles, organizations and years while keeping older text entries", () => {
+  const runtime = hooks();
+  const { ProfessionalProfileModal } = evaluate("src/features/doctor-consultation/ProfessionalProfileModal.tsx", {
+    react: runtime,
+    "@expo/vector-icons": { Ionicons: "Icon" },
+    "react-native": { Image: "Image", Modal: "Modal", Pressable: "Button", ScrollView: "Scroll",
+      StyleSheet: { create: (style) => style }, View: "View" },
+    "react-i18next": { useTranslation: () => ({ t: (key) => key, i18n: { language: "en" } }) },
+    "react-native-safe-area-context": { SafeAreaView: "SafeArea" },
+    "../../components/LoadingIndicator": { LoadingIndicator: "Spinner" },
+    "../../components/ScaledText": { ScaledText: "Text" },
+    "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: {}, isDark: false }) },
+    "../../lib/apiClient": { apiClient: async () => ({ ok: true, data: { items: [] } }) },
+  });
+  const tree = runtime.render(() => ProfessionalProfileModal({
+    doctor: {
+      id: "doctor-demo",
+      name: "Demo doctor",
+      professionalProfile: {
+        education: ["Demo university"],
+        experience: ["Demo consultant · Demo clinic · 2020–2024"],
+        careerRecords: { experience: [
+          { title: "Demo consultant", detail: "Demo clinic", startYear: 2020, endYear: 2024 },
+        ] },
+      },
+    },
+    onClose() {},
+  }));
+  const text = nodes(tree).filter(({ type }) => type === "Text").map(({ props }) => props.children);
+  assert.ok(text.includes("Demo university"));
+  assert.ok(text.includes("Demo consultant"));
+  assert.ok(text.includes("Demo clinic · 2020–2024"));
+  assert.ok(!text.includes("Demo consultant · Demo clinic · 2020–2024"));
+  runtime.unmount();
+});
+
+await test("the chat header opens the assigned doctor's profile without a separate selection action", async () => {
+  const doctor = { ...assignedDoctor, professional_profile: { title: "Demo title", workplace: "Demo clinic" } };
+  const h = harness("vi", { status: "in_progress", doctor });
+  try {
+    let tree = await h.settle();
+    const open = nodes(tree).find((node) =>
+      node.props.accessibilityLabel === h.t("doctorProfileOpenNamed", { name: doctor.name })
+    );
+    open.props.onPress();
+    tree = await h.settle();
+    const profile = nodes(tree).find((node) => node.type === "ProfessionalProfile");
+    assert.equal(profile.props.doctor.id, doctor.id);
+    assert.deepEqual(profile.props.doctor.professionalProfile, doctor.professional_profile);
+    assert.equal(profile.props.onSelect, undefined);
+    profile.props.onClose();
+    assert.ok(!nodes(await h.settle()).some(({ type }) => type === "ProfessionalProfile"));
+  } finally {
+    h.cleanup();
+  }
+});
+
 await test("waiting-user chat shows only the assigned expert's presence, and live presence expires", async () => {
   const h = harness("vi", { status: "waiting_user", doctor: assignedDoctor });
   const availableUntil = new Date(Date.now() + 45_000).toISOString();
@@ -1399,6 +1457,34 @@ await test("waiting-user chat shows only the assigned expert's presence, and liv
     tree = await h.advanceTime(46_000);
     assert.ok(h.texts(tree).includes(h.t("doctorConsultationExpertOffline")));
     assert.ok(!h.texts(tree).includes(h.t("doctorConsultationExpertOnline")));
+  } finally {
+    h.cleanup();
+  }
+});
+
+await test("the patient sees an active shift when the expert's live connection is unavailable", async () => {
+  const status = {
+    status: "waiting_user",
+    doctor: { ...assignedDoctor, on_duty_expires_at: new Date(Date.now() + 90_000).toISOString() },
+  };
+  const h = harness("vi", status);
+  try {
+    h.doctorPresence({ doctor_ref: assignedDoctor.id, status: "offline", expires_at: null });
+    const onDuty = h.t("doctorConsultationExpertOnDuty");
+    const online = h.t("doctorConsultationExpertOnline");
+    assert.ok(h.texts(await h.settle()).includes(onDuty));
+    await h.socketOpen();
+    const availableUntil = new Date(Date.now() + 45_000).toISOString();
+    let tree = await h.presenceEvent({ doctor_ref: assignedDoctor.id, status: "online", expires_at: availableUntil });
+    assert.ok(h.texts(tree).includes(online));
+    tree = await h.advanceTime(46_000);
+    assert.ok(h.texts(tree).includes(onDuty));
+    assert.ok(!h.texts(tree).includes(online));
+
+    h.status({ ...status, doctor: { ...assignedDoctor, on_duty_expires_at: null } });
+    tree = await h.advanceTime(15_000);
+    assert.ok(h.texts(tree).includes(h.t("doctorConsultationExpertOffline")));
+    assert.ok(!h.texts(tree).includes(onDuty));
   } finally {
     h.cleanup();
   }
