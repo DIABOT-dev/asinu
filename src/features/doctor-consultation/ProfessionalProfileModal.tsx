@@ -14,6 +14,7 @@ import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { ScaledText as Text } from '../../components/ScaledText';
 import { useThemeColors } from '../../hooks/useThemeColors';
 import { apiClient } from '../../lib/apiClient';
+import { isExpertConsultationEnabled } from '../../lib/appEnv';
 
 type DoctorCareerRecord = {
   title: string;
@@ -127,6 +128,9 @@ export function ProfessionalProfileModal({
   const [reviews, setReviews] = useState<Reviews | null | 'error'>(null);
 
   useEffect(() => {
+    if (!isExpertConsultationEnabled) {
+      return;
+    }
     const controller = new AbortController();
     apiClient<{ ok: boolean; data?: Reviews }>(
       `/api/doctor/specialists/${encodeURIComponent(doctor.id)}/reviews`,
@@ -145,6 +149,10 @@ export function ProfessionalProfileModal({
     );
     return () => controller.abort();
   }, [doctor.id, retry]);
+
+  if (!isExpertConsultationEnabled) {
+    return null;
+  }
 
   const rating =
     reviews && reviews !== 'error'

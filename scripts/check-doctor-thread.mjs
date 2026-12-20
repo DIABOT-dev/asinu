@@ -1390,6 +1390,7 @@ await test("the profile displays separate career titles, organizations and years
     "../../components/ScaledText": { ScaledText: "Text" },
     "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: {}, isDark: false }) },
     "../../lib/apiClient": { apiClient: async () => ({ ok: true, data: { items: [] } }) },
+    "../../lib/appEnv": { isExpertConsultationEnabled: true },
   });
   const tree = runtime.render(() => ProfessionalProfileModal({
     doctor: {
