@@ -922,8 +922,8 @@ await test('a local position draft exposes Continue before a session is created'
 });
 
 const homeAst = ts.createSourceFile('home.tsx', read('app/(tabs)/home/index.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-await test('Home reset is development-only and sends only the confirmed session for the current account', async () => {
-  assert.match(homeAst.text, /\{__DEV__ && <HomeCheckinReset/);
+await test('Home reset is temporarily hidden and the saved control still confirms the session and account', async () => {
+  assert.match(homeAst.text, /\{\/\*\s*\{__DEV__ && <HomeCheckinReset[\s\S]*?\*\/\}/);
   const catalog = JSON.parse(read('src/i18n/locales/vi/home.json'));
   const session = { id: 123, user_id: 7 };
   const events = [];
