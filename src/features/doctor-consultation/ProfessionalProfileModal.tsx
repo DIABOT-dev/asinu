@@ -55,15 +55,17 @@ type Reviews = {
 };
 
 const careerSections = [
-  ['experience', 'doctorProfileWorkHistory'],
-  ['education', 'doctorProfileEducation'],
-  ['credentials', 'doctorProfileCredentials'],
-  ['memberships', 'doctorProfileMemberships'],
-  ['honors', 'doctorProfileHonors'],
-  ['publications', 'doctorProfilePublications'],
+  ['experience', 'doctorProfileWorkHistory', 'briefcase-outline'],
+  ['education', 'doctorProfileEducation', 'school-outline'],
+  ['credentials', 'doctorProfileCredentials', 'file-certificate-outline'],
+  ['memberships', 'doctorProfileMemberships', 'account-group-outline'],
+  ['honors', 'doctorProfileHonors', 'medal-outline'],
+  ['publications', 'doctorProfilePublications', 'book-open-variant-outline'],
 ] as const;
 
 type CareerSection = (typeof careerSections)[number][0];
+type ProfileSection = CareerSection | 'reviews';
+type SectionIcon = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 function cleanEntries(entries?: string[]) {
   return Array.isArray(entries)
@@ -90,9 +92,10 @@ export function ProfessionalProfileModal({
   const { colors, isDark } = useThemeColors();
   const reducedMotion = useReducedMotion();
   const profile = doctor.professionalProfile;
-  const sections = careerSections.map(([key, label]) => ({
+  const sections = careerSections.map(([key, label, icon]) => ({
     key,
     label,
+    icon,
     entries: (
       profile?.careerRecords?.[key] ?? cleanEntries(profile?.[key])
     ).map((entry) =>
@@ -118,7 +121,12 @@ export function ProfessionalProfileModal({
   const scroll = useRef<ScrollView>(null);
   const reviewsFrame = useRef({ y: 0, height: 0 });
   const viewport = useRef({ y: 0, height: 0 });
-  const openedReviews = useRef(false);
+  const modalShown = useRef(false);
+  const pendingReviewScroll = useRef(openReviews);
+  const [expandedSections, setExpandedSections] = useState<Partial<Record<ProfileSection, boolean>>>(
+    { experience: !openReviews, reviews: openReviews },
+  );
+  const reviewsExpanded = Boolean(expandedSections.reviews);
   const [reviewsInView, setReviewsInView] = useState(false);
   const [retry, setRetry] = useState(0);
   const [reviews, setReviews] = useState<Reviews | null | 'error'>(null);
@@ -158,8 +166,27 @@ export function ProfessionalProfileModal({
     reviews && reviews !== 'error'
       ? (reviews.summary?.ratingCount ?? doctor.ratingCount)
       : doctor.ratingCount;
-  const scrollToReviews = () =>
-    scroll.current?.scrollTo({ y: reviewsFrame.current.y, animated: !reducedMotion });
+  const scrollToReviewsWhenReady = () => {
+    if (
+      !modalShown.current ||
+      !pendingReviewScroll.current ||
+      !reviewsExpanded ||
+      !reviewsFrame.current.height ||
+      !scroll.current
+    ) {
+      return;
+    }
+    scroll.current.scrollTo({ y: reviewsFrame.current.y, animated: !openReviews && !reducedMotion });
+    pendingReviewScroll.current = false;
+  };
+  const openReviewSection = () => {
+    pendingReviewScroll.current = true;
+    if (reviewsExpanded) {
+      scrollToReviewsWhenReady();
+    } else {
+      setExpandedSections((previous) => ({ ...previous, reviews: true }));
+    }
+  };
   const updateReviewsVisibility = () => {
     const frame = reviewsFrame.current;
     const visible = viewport.current;
@@ -169,29 +196,45 @@ export function ProfessionalProfileModal({
       visible.y < frame.y + frame.height,
     );
   };
-  const openReviewsWhenReady = () => {
-    if (
-      !openReviews ||
-      openedReviews.current ||
-      !scroll.current ||
-      !reviewsFrame.current.height
-    ) {
-      return;
-    }
-    scroll.current.scrollTo({ y: reviewsFrame.current.y, animated: false });
-    openedReviews.current = true;
-  };
-  const section = (label: string, content: ReactNode) => (
-    <View style={[styles.section, { borderTopColor: colors.border }]}>
+  const heading = (label: string, icon: SectionIcon, expanded?: boolean) => (
+    <>
+      <MaterialCommunityIcons name={icon} size={25} color={colors.primaryText} accessible={false} />
       <Text
-        accessibilityRole="header"
+        accessibilityRole={expanded === undefined ? 'header' : undefined}
         style={[styles.sectionTitle, { color: colors.textPrimary }]}
       >
         {label}
       </Text>
+      {expanded !== undefined ? (
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color={colors.primaryText} accessible={false} />
+      ) : null}
+    </>
+  );
+  const section = (label: string, icon: SectionIcon, content: ReactNode) => (
+    <View style={styles.section}>
+      <View style={styles.sectionHeading}>{heading(label, icon)}</View>
       {content}
     </View>
   );
+  const accordionHeading = (key: ProfileSection, label: string, icon: SectionIcon) => {
+    const expanded = Boolean(expandedSections[key]);
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded }}
+        onPress={() => {
+          if (key === 'reviews') {
+            pendingReviewScroll.current = false;
+          }
+          setExpandedSections((previous) => ({ ...previous, [key]: !previous[key] }));
+        }}
+        style={({ pressed }) => [styles.sectionHeading, styles.accordionHeading, pressed && styles.pressed]}
+      >
+        {heading(label, icon, expanded)}
+      </Pressable>
+    );
+  };
 
   return (
     <Modal
@@ -200,12 +243,15 @@ export function ProfessionalProfileModal({
       statusBarTranslucent
       navigationBarTranslucent
       visible
-      onShow={openReviewsWhenReady}
+      onShow={() => {
+        modalShown.current = true;
+        scrollToReviewsWhenReady();
+      }}
       onRequestClose={onClose}
     >
       <SafeAreaProvider style={styles.screen}>
         <SafeAreaView
-          style={[styles.screen, { backgroundColor: isDark ? colors.background : '#f2f8f7' }]}
+          style={[styles.screen, { backgroundColor: isDark ? colors.background : colors.surface }]}
           accessibilityViewIsModal
         >
           <View style={styles.header}>
@@ -238,7 +284,7 @@ export function ProfessionalProfileModal({
           >
             <DoctorIdentityCard
               doctor={{ ...doctor, averageRating: rating, ratingCount: count }}
-              onOpenReviews={scrollToReviews}
+              onOpenReviews={openReviewSection}
             />
             {hasProfile ? (
               <Text style={[styles.attribution, { color: colors.textSecondary }]}>
@@ -248,6 +294,7 @@ export function ProfessionalProfileModal({
             {profile?.biography
               ? section(
                   t('doctorProfileAbout'),
+                  'account-outline',
                   <Text style={[styles.body, { color: colors.textSecondary }]}>
                     {profile.biography}
                   </Text>,
@@ -256,7 +303,8 @@ export function ProfessionalProfileModal({
             {languages.length
               ? section(
                   t('doctorProfileLanguages'),
-                  <Text style={[styles.body, { color: colors.textSecondary }]}>
+                  'web',
+                  <Text style={[styles.body, styles.languages, { color: colors.textSecondary }]}>
                     {languages.join(' · ')}
                   </Text>,
                 )
@@ -264,6 +312,7 @@ export function ProfessionalProfileModal({
             {expertise.length
               ? section(
                   t('doctorProfileExpertise'),
+                  'stethoscope',
                   <View style={styles.tags}>
                     {expertise.map((name, index) => (
                       <Text
@@ -282,98 +331,74 @@ export function ProfessionalProfileModal({
                   </View>,
                 )
               : null}
-            {sections.map(({ key, label, entries }) =>
-              entries.length ? (
-                <View key={key}>
-                  {section(
-                    t(label),
+            <View style={styles.accordions}>
+              {sections.filter(({ entries }) => entries.length > 0).map(({ key, label, icon, entries }) => (
+                <View key={key} style={[styles.accordionSection, { borderBottomColor: colors.border }]}>
+                  {accordionHeading(key, t(label), icon)}
+                  {expandedSections[key] ? (
                     <View style={styles.entries}>
-                      {entries.map(
-                        ({ title, detail, startYear, endYear }, index) => {
-                          const recordYears =
-                            startYear && endYear && startYear !== endYear
-                              ? `${startYear}–${endYear}`
-                              : (startYear ?? endYear);
-                          const caption = [detail, recordYears]
-                            .filter(Boolean)
-                            .join(' · ');
-                          return (
-                            <View key={`${index}-${title}`} style={styles.entry}>
-                              <View
-                                style={[
-                                  styles.entryMark,
-                                  { backgroundColor: colors.primaryText },
-                                ]}
-                              />
-                              <View style={styles.entryText}>
-                                <Text
-                                  style={[
-                                    styles.entryTitle,
-                                    { color: colors.textPrimary },
-                                  ]}
-                                >
-                                  {title}
-                                </Text>
-                                {caption ? (
-                                  <Text
-                                    style={[
-                                      styles.body,
-                                      { color: colors.textSecondary },
-                                    ]}
-                                  >
-                                    {caption}
-                                  </Text>
-                                ) : null}
-                              </View>
-                            </View>
-                          );
-                        },
-                      )}
-                    </View>,
-                  )}
+                      {entries.map(({ title, detail, startYear, endYear }, index) => {
+                        const recordYears = startYear && endYear && startYear !== endYear
+                          ? `${startYear}–${endYear}`
+                          : (startYear ?? endYear);
+                        const caption = [detail, recordYears].filter(Boolean).join(' · ');
+                        return (
+                          <View key={`${index}-${title}`}>
+                            <Text style={[styles.entryTitle, { color: colors.textPrimary }]}>
+                              {title}
+                            </Text>
+                            {caption ? (
+                              <Text style={[styles.body, { color: colors.textSecondary }]}>
+                                {caption}
+                              </Text>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : null}
                 </View>
-              ) : null,
-            )}
+              ))}
+            </View>
             <View
               style={styles.reviewSection}
               onLayout={({ nativeEvent }) => {
                 reviewsFrame.current = nativeEvent.layout;
                 updateReviewsVisibility();
-                openReviewsWhenReady();
+                scrollToReviewsWhenReady();
               }}
             >
-              <View style={styles.reviewHeading}>
-                <MaterialCommunityIcons name="message-star-outline" size={25} color={colors.primaryText} accessible={false} />
-                <Text accessibilityRole="header" style={[styles.reviewTitle, { color: colors.textPrimary }]}>
-                  {t('doctorProfileReviews')}
-                </Text>
-              </View>
-              {reviews === null ? (
-                <LoadingIndicator color={colors.primaryText} />
-              ) : reviews === 'error' ? (
-                <View style={styles.entries}>
-                  <Text style={[styles.body, { color: colors.textSecondary }]}>
-                    {t('doctorConsultationReviewsError')}
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setReviews(null);
-                      setRetry((attempt) => attempt + 1);
-                    }}
-                  >
-                    <Text style={[styles.retryLabel, { color: colors.primaryText }]}>
-                      {t('doctorProfileRetry')}
+              {accordionHeading('reviews', t('doctorProfileReviews'), 'message-star-outline')}
+              {reviewsExpanded ? (
+                <View style={styles.reviewBody}>
+                  {reviews === null ? (
+                    <LoadingIndicator color={colors.primaryText} />
+                  ) : reviews === 'error' ? (
+                    <View style={styles.reviewError}>
+                      <Text style={[styles.body, { color: colors.textSecondary }]}>
+                        {t('doctorConsultationReviewsError')}
+                      </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setReviews(null);
+                          setRetry((attempt) => attempt + 1);
+                        }}
+                      >
+                        <Text style={[styles.retryLabel, { color: colors.primaryText }]}>
+                          {t('doctorProfileRetry')}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : reviews.items.length ? (
+                    <DoctorReviewCarousel reviews={reviews.items} inView={reviewsInView} />
+                  ) : (
+                    <Text style={[styles.body, { color: colors.textSecondary }]}>
+                      {t('doctorConsultationNoReviews')}
                     </Text>
-                  </Pressable>
+                  )}
                 </View>
-              ) : reviews.items.length ? (
-                <DoctorReviewCarousel reviews={reviews.items} inView={reviewsInView} />
-              ) : (
-                <Text style={[styles.body, { color: colors.textSecondary }]}>
-                  {t('doctorConsultationNoReviews')}
-                </Text>
-              )}
+              ) : null}
             </View>
           </ScrollView>
           {onSelect ? (
@@ -425,7 +450,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 10,
   },
   back: { backgroundColor: 'transparent' },
@@ -436,34 +461,32 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 680,
     alignSelf: 'center',
-    paddingHorizontal: 18,
-    paddingTop: 16,
+    paddingHorizontal: 16,
+    paddingTop: 8,
     paddingBottom: 16,
   },
-  attribution: { paddingTop: 12, fontSize: 13, lineHeight: 19 },
-  section: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    gap: 8,
-    paddingVertical: 16,
-    marginTop: 6,
-  },
-  sectionTitle: { fontSize: 17, fontWeight: '700', lineHeight: 24 },
+  attribution: { paddingHorizontal: 4, paddingTop: 10, fontSize: 13, lineHeight: 19 },
+  section: { gap: 8, paddingHorizontal: 4, marginTop: 22 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sectionTitle: { flex: 1, fontSize: 17, fontWeight: '700', lineHeight: 24 },
+  accordions: { marginTop: 18, paddingHorizontal: 4 },
+  accordionSection: { borderBottomWidth: StyleSheet.hairlineWidth },
+  accordionHeading: { minHeight: 52, paddingVertical: 12 },
+  pressed: { opacity: 0.72 },
   body: { fontSize: 15, lineHeight: 23 },
-  entries: { gap: 9 },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  entries: { gap: 12, paddingLeft: 16, paddingBottom: 14 },
+  languages: { paddingLeft: 37 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 6, paddingLeft: 16 },
   tag: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
     fontSize: 13,
   },
-  entryText: { flex: 1, minWidth: 0 },
-  entryTitle: { fontSize: 15, fontWeight: '600', lineHeight: 23 },
-  entry: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  entryMark: { width: 6, height: 6, borderRadius: 3, marginTop: 9 },
-  reviewSection: { paddingTop: 22, paddingBottom: 12, gap: 16 },
-  reviewHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  reviewTitle: { fontSize: 19, fontWeight: '700', lineHeight: 26, flex: 1 },
+  entryTitle: { fontSize: 15, fontWeight: '700', lineHeight: 23 },
+  reviewSection: { paddingHorizontal: 4 },
+  reviewBody: { paddingBottom: 8 },
+  reviewError: { gap: 8 },
   retryLabel: { fontSize: 13, lineHeight: 19, fontWeight: '500' },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,

@@ -1458,9 +1458,10 @@ await test("each specialist message shows its author, including after a removed 
   h.cleanup();
 });
 
-await test("the profile displays separate career titles, organizations and years while keeping older text entries", () => {
+await test("the profile folds career details and opens patient reviews from the rating", async () => {
   const runtime = hooks();
   let closed = 0;
+  const scrolls = [];
   const { ProfessionalProfileModal } = evaluate("src/features/doctor-consultation/ProfessionalProfileModal.tsx", {
     react: runtime,
     "@expo/vector-icons": { Ionicons: "Icon", MaterialCommunityIcons: "Icon" },
@@ -1473,12 +1474,14 @@ await test("the profile displays separate career titles, organizations and years
     "../../components/ScaledText": { ScaledText: "Text" },
     "../../components/ScreenHeaderButton": { ScreenBackButton: "Back" },
     "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: {}, isDark: false }) },
-    "../../lib/apiClient": { apiClient: async () => ({ ok: true, data: { items: [] } }) },
+    "../../lib/apiClient": { apiClient: async () => ({ ok: true, data: {
+      items: [{ score: 5, comment: "Thoughtful consultation", createdAt: "2026-11-19T01:00:00Z" }],
+    } }) },
     "../../lib/appEnv": { isExpertConsultationEnabled: true },
     "./DoctorIdentityCard": { DoctorIdentityCard: "DoctorIdentityCard" },
     "./DoctorReviewCarousel": { DoctorReviewCarousel: "DoctorReviewCarousel" },
   });
-  const tree = runtime.render(() => ProfessionalProfileModal({
+  const render = () => runtime.render(() => ProfessionalProfileModal({
     doctor: {
       id: "doctor-demo",
       name: "Demo doctor",
@@ -1493,6 +1496,11 @@ await test("the profile displays separate career titles, organizations and years
     },
     onClose() { closed += 1; },
   }));
+  const tree = render();
+  const section = (profile, label) => nodes(profile).find(({ type, props }) =>
+    type === "Button" && props.accessibilityLabel === label
+  );
+  const text = (profile) => nodes(profile).filter(({ type }) => type === "Text").map(({ props }) => props.children);
   assert.equal(tree.props.animationType, "slide");
   assert.equal(tree.props.children.type, "SafeAreaProvider");
   const header = tree.props.children.props.children.props.children[0];
@@ -1501,11 +1509,33 @@ await test("the profile displays separate career titles, organizations and years
   assert.equal(closed, 1);
   assert.deepEqual(nodes(tree).find(({ type }) => type === "DoctorIdentityCard").props.doctor.specialties, ["General practice"]);
   assert.ok(nodes(tree).some(({ type, props }) => type === "Icon" && props.name === "message-star-outline"));
-  const text = nodes(tree).filter(({ type }) => type === "Text").map(({ props }) => props.children);
-  assert.ok(text.includes("Demo university"));
-  assert.ok(text.includes("Demo consultant"));
-  assert.ok(text.includes("Demo clinic · 2020–2024"));
-  assert.ok(!text.includes("Demo consultant · Demo clinic · 2020–2024"));
+  assert.equal(section(tree, "doctorProfileWorkHistory").props.accessibilityState.expanded, true);
+  assert.equal(section(tree, "doctorProfileEducation").props.accessibilityState.expanded, false);
+  assert.equal(section(tree, "doctorProfileReviews").props.accessibilityState.expanded, false);
+  assert.ok(!text(tree).includes("Demo university"));
+  assert.ok(text(tree).includes("Demo consultant"));
+  assert.ok(text(tree).includes("Demo clinic · 2020–2024"));
+  assert.ok(!text(tree).includes("Demo consultant · Demo clinic · 2020–2024"));
+  section(tree, "doctorProfileEducation").props.onPress();
+  assert.ok(text(render()).includes("Demo university"));
+  section(render(), "doctorProfileWorkHistory").props.onPress();
+  assert.ok(!text(render()).includes("Demo consultant"));
+
+  const scroll = nodes(tree).find(({ type }) => type === "Scroll");
+  scroll.props.ref.current = { scrollTo: (options) => scrolls.push(options) };
+  tree.props.onShow();
+  nodes(tree).find(({ type }) => type === "DoctorIdentityCard").props.onOpenReviews();
+  await tick();
+  const opened = render();
+  const reviewRow = section(opened, "doctorProfileReviews");
+  assert.equal(reviewRow.props.accessibilityState.expanded, true);
+  assert.deepEqual(scrolls, []);
+  const reviewSection = nodes(opened).find(({ props }) => props.children?.[0] === reviewRow);
+  reviewSection.props.onLayout({ nativeEvent: { layout: { y: 480, height: 190 } } });
+  assert.deepEqual(scrolls, [{ y: 480, animated: true }]);
+  assert.equal(nodes(opened).find(({ type }) => type === "DoctorReviewCarousel").props.reviews[0].score, 5);
+  reviewRow.props.onPress();
+  assert.ok(!nodes(render()).some(({ type }) => type === "DoctorReviewCarousel"));
   runtime.unmount();
 });
 

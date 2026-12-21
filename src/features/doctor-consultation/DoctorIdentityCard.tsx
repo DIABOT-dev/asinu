@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
@@ -40,7 +40,7 @@ export function DoctorIdentityCard({
   const hasRating = typeof averageRating === 'number' && Number.isFinite(averageRating) &&
     averageRating > 0 && ratingCount > 0;
   const showReviewsLink = hasRating && !onOpenProfile && Boolean(onOpenReviews);
-  const cardStyle = [styles.card, { backgroundColor: isDark ? colors.primaryLight : '#dff1ec' }];
+  const cardStyle = [styles.card, { backgroundColor: isDark ? colors.primaryLight : '#e6f4f0' }];
   const rating = (
     <>
       <View style={styles.ratingSummary}>
@@ -79,10 +79,23 @@ export function DoctorIdentityCard({
             {name}
           </Text>
           <DoctorSpecialtyList specialties={doctor.specialties} />
-          {workplace ? <Text style={[styles.identityDetail, { color: colors.textSecondary }]}>{workplace}</Text> : null}
+          {workplace ? (
+            <View style={styles.identityFact}>
+              <MaterialCommunityIcons name="hospital-building" size={18} color={colors.primaryText} accessible={false} />
+              <Text style={[styles.identityDetail, { color: colors.textSecondary }]}>{workplace}</Text>
+            </View>
+          ) : null}
+          {showYears ? (
+            <View style={styles.identityFact}>
+              <Ionicons name="briefcase-outline" size={18} color={colors.primaryText} accessible={false} />
+              <Text style={[styles.identityDetail, { color: colors.textSecondary }]}>
+                {t('doctorProfileExperienceYears', { years })}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
-      {availabilityLabel || showYears || wait > 0 ? (
+      {availabilityLabel || wait > 0 ? (
         <View style={styles.facts}>
           {availabilityLabel ? (
             <View style={styles.fact}>
@@ -91,9 +104,6 @@ export function DoctorIdentityCard({
                 {availabilityLabel}
               </Text>
             </View>
-          ) : null}
-          {showYears ? (
-            <Text style={[styles.detail, { color: colors.textSecondary }]}>{t('doctorProfileExperienceYears', { years })}</Text>
           ) : null}
           {wait > 0 ? (
             <View style={styles.fact}>
@@ -131,8 +141,8 @@ export function DoctorIdentityCard({
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 18, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, gap: 10 },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  card: { borderRadius: 18, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8, gap: 10 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatar: {
     width: 86,
     height: 103,
@@ -146,7 +156,8 @@ const styles = StyleSheet.create({
   identityText: { flex: 1, minWidth: 0, gap: 6 },
   professionalTitle: { fontSize: 13, fontWeight: '600', lineHeight: 19 },
   name: { fontSize: 23, fontWeight: '700', lineHeight: 29 },
-  identityDetail: { fontSize: 15, lineHeight: 21, flexShrink: 1 },
+  identityFact: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  identityDetail: { fontSize: 14, lineHeight: 20, flex: 1 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
   dot: { width: 7, height: 7, borderRadius: 4, flexShrink: 0 },
