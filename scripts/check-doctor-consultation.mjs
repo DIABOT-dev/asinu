@@ -443,27 +443,11 @@ function harness(language = "vi", platform = "ios") {
   let owner = "A",
     token = "token-A",
     generation = 0,
-    failGet = false,
     failPost = false,
     failDraftRemoval = false,
     holdRead,
     holdWrite;
-  let options = [
-    { code: "general", name: "General" },
-    { code: "internal_medicine", name: "Internal medicine" },
-  ];
-  const doctor = (id, specialty = "general") => ({
-    doctorId: id,
-    fullName: id,
-    specialties: [specialty],
-    reputation: 4,
-    preferred: false,
-    estimatedWaitMinutes: 0,
-    routingTenantId: "clinic-demo",
-    availability: "online",
-  });
-  let doctors = [doctor("expert-A")],
-    responder;
+  let responder;
   const secureStorage = {
     async getItem(key) {
       const value = secure.get(key) ?? null;
@@ -499,17 +483,6 @@ function harness(language = "vi", platform = "ios") {
       return {
         data: evaluateConsultationScreening(input.body, { birth_year: 1992 }),
       };
-    if (url === "/api/doctor/specialty-options") {
-      if (failGet) throw new Error("Offline");
-      return { data: { items: options } };
-    }
-    if (url === "/api/doctor/specialists")
-      return {
-        data: {
-          items: doctors,
-          estimatedWaitMinutes: doctors.length ? 0 : null,
-        },
-      };
     if (input?.method === "POST" && url === "/api/doctor/tasks") {
       if (failPost) throw new Error("Save failed");
       return { data: { task_id: "saved-task" } };
@@ -519,14 +492,6 @@ function harness(language = "vi", platform = "ios") {
   const draftHook = load(
     "src/features/doctor-consultation/useConsultationDraft.ts",
     { react: runtime, "../../lib/healthStoreSession": healthModule }
-  );
-  const directoryHook = load(
-    "src/features/doctor-consultation/useConsultationDirectory.ts",
-    {
-      react: runtime,
-      "../../lib/apiClient": { apiClient },
-      "../../lib/appEnv": { isExpertConsultationEnabled: true },
-    }
   );
   const screeningHook = load(
     "src/features/doctor-consultation/useConsultationScreening.ts",
@@ -643,9 +608,6 @@ function harness(language = "vi", platform = "ios") {
     "../src/features/doctor-consultation/ConsultationPaymentPanel": {
       ConsultationPaymentPanel: "PaymentPanel",
     },
-    "../src/features/doctor-consultation/ProfessionalProfileModal": {
-      ProfessionalProfileModal: "ProfessionalProfile",
-    },
     "../src/features/doctor-consultation/consultation-tasks": load("src/features/doctor-consultation/consultation-tasks.ts", {
       "../../lib/apiClient": { apiClient },
       "../../lib/appEnv": { isExpertConsultationEnabled: true },
@@ -655,8 +617,6 @@ function harness(language = "vi", platform = "ios") {
     "../src/features/doctor-consultation/useConsultationDraft": draftHook,
     "../src/features/doctor-consultation/useConsultationScreening":
       screeningHook,
-    "../src/features/doctor-consultation/useConsultationDirectory":
-      directoryHook,
     "../src/lib/native-permissions": { runNativePermission: (run) => run() },
     "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
     "../src/components/LabeledRefreshControl": { LabeledRefreshControl: "Refresh" },
@@ -744,18 +704,8 @@ function harness(language = "vi", platform = "ios") {
     );
     return complete();
   };
-  const chooseSpecialist = async (tree) => {
+  const openReview = async (tree) => {
     get(tree, "Intake").props.onContinue();
-    tree = await settle();
-    const seeSpecialists = button(tree, t("doctorConsultationSeeSpecialists"));
-    if (!seeSpecialists) return tree;
-    if (seeSpecialists.props.disabled) {
-      const option = nodes(tree).find((node) => node.props.accessibilityRole === "checkbox");
-      if (!option) return tree;
-      option.props.onPress();
-      tree = await settle();
-    }
-    button(tree, t("doctorConsultationSeeSpecialists")).props.onPress();
     return settle();
   };
   const cancelDraft = async (tree) => {
@@ -766,10 +716,6 @@ function harness(language = "vi", platform = "ios") {
     );
     alert.props.onDismiss();
     await alert.props.buttons.find((item) => item.style === "destructive").onPress();
-    return settle();
-  };
-  const review = async (tree) => {
-    button(tree, t("common:continue")).props.onPress();
     return settle();
   };
   return {
@@ -786,9 +732,8 @@ function harness(language = "vi", platform = "ios") {
     button,
     fill,
     complete,
-    chooseSpecialist,
+    openReview,
     cancelDraft,
-    review,
     pressHardwareBack: () => hardwareBack?.() ?? false,
     notifyPayment: () => paymentListeners.forEach((listener) => listener()),
     setAppState(state) {
@@ -814,16 +759,6 @@ function harness(language = "vi", platform = "ios") {
       token = `token-${value}`;
       generation++;
       session.healthStoreSession.setOwner(value);
-    },
-    setOptions(value) {
-      options = value;
-    },
-    setDoctors(value) {
-      doctors = value;
-    },
-    doctor,
-    failGet(value) {
-      failGet = value;
     },
     failPost(value) {
       failPost = value;
@@ -856,12 +791,7 @@ await test("an uncertain check-in answer can be sent after explicit record shari
   let tree = await h.settle();
   assert.equal(h.get(tree, "Intake"), undefined);
   const stepper = nodes(tree).find(n => n.props.accessibilityRole === "progressbar");
-  assert.deepEqual(stepper.props.accessibilityValue, { min: 1, max: 2, now: 1 });
-  const specialty = nodes(tree).find(n => n.props.accessibilityRole === "checkbox");
-  specialty.props.onPress();
-  tree = await h.settle();
-  h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
-  tree = await h.review(await h.settle());
+  assert.deepEqual(stepper.props.accessibilityValue, { min: 1, max: 1, now: 1 });
   const consent = nodes(tree).filter(n => n.props.accessibilityRole === "checkbox");
   assert.equal(consent.length, 1);
   assert.equal(consent[0].props.accessibilityState.checked, false);
@@ -885,7 +815,7 @@ await test("an uncertain check-in answer can be sent after explicit record shari
   assert.equal(h.calls.some(c => c.url === "/api/doctor/screening"), false);
 });
 
-await test("an unavailable check-in allows browsing specialists and blocks submission without the result", async () => {
+await test("an unavailable check-in offers return and blocks automatic assignment", async () => {
   const h = harness();
   h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
   h.respond((url) => {
@@ -900,17 +830,6 @@ await test("an unavailable check-in allows browsing specialists and blocks submi
   assert.ok(h.button(notice, returnLabel));
   assert.equal(h.button(notice, h.t("common:retry")), undefined);
 
-  nodes(tree).find(n => n.props.accessibilityRole === "checkbox").props.onPress();
-  tree = await h.settle();
-  const browse = h.button(tree, h.t("doctorConsultationSeeSpecialists"));
-  assert.equal(browse.props.disabled, false);
-  browse.props.onPress();
-  tree = await h.settle();
-  assert.ok(h.button(tree, "expert-A"));
-  const next = h.button(tree, h.t("common:continue"));
-  assert.equal(next.props.disabled, true);
-  next.props.onPress();
-  tree = await h.settle();
   assert.equal(h.button(tree, h.t("doctorConsultationSubmit")), undefined);
   assert.equal(h.calls.some(c => c.url === "/api/doctor/tasks" && c.input?.method === "POST"), false);
   h.button(tree, returnLabel).props.onPress();
@@ -946,7 +865,7 @@ await test("consultation progress is read-only and Back cannot reopen completed 
   const h = harness("vi", "android");
   let tree = await h.settle();
   const progress = () => nodes(tree).find((node) => node.props.accessibilityRole === "progressbar");
-  assert.deepEqual(progress().props.accessibilityValue, { min: 1, max: 4, now: 1 });
+  assert.deepEqual(progress().props.accessibilityValue, { min: 1, max: 3, now: 1 });
   assert.ok(h.get(tree, "Back"));
   assert.equal(h.pressHardwareBack(), false);
   h.get(tree, "Intake").props.onSummaryChange("Tôi bị đau bụng");
@@ -964,12 +883,9 @@ await test("consultation progress is read-only and Back cannot reopen completed 
   assert.equal(h.pressHardwareBack(), true);
   assert.equal(screening.screening.result.question.step, "red_flags");
 
-  tree = await h.chooseSpecialist(await h.complete());
+  tree = await h.openReview(await h.complete());
   assert.equal(progress().props.accessibilityValue.now, 3);
-  assert.equal(h.get(tree, "Scroll").key, "consultation-experts");
   assert.equal(h.button(tree, h.t("doctorConsultationSpecialty_general")), undefined);
-  tree = await h.review(tree);
-  assert.equal(progress().props.accessibilityValue.now, 4);
   assert.equal(h.button(tree, h.t("common:back")), undefined);
   assert.equal(h.pressHardwareBack(), true);
   tree = await h.cancelDraft(tree);
@@ -992,12 +908,10 @@ await test("a new description after cancellation starts screening from its first
 
 await test("cancel keeps the draft until confirmed and clears its secure copy and retry ID", async () => {
   const h = harness();
-  let tree = await h.chooseSpecialist(await h.fill());
+  let tree = await h.openReview(await h.fill());
   const draftKey = [...h.secure.keys()][0];
   const requestKey = "@asinu/doctor-consultation/pending-task-id:A:new";
   h.plain.set(requestKey, "retry-keep");
-  h.button(tree, "expert-A").props.onPress();
-  tree = await h.settle();
   const openConfirmation = async () => {
     h.button(tree, h.t("doctorConsultationDiscardAction")).props.onPress();
     tree = await h.settle();
@@ -1018,7 +932,7 @@ await test("cancel keeps the draft until confirmed and clears its secure copy an
   assert.ok(h.secure.has(draftKey));
   assert.equal(h.plain.get(requestKey), "retry-keep");
   assert.equal(h.toasts.at(-1).message, h.t("doctorConsultationDiscardError"));
-  assert.equal(h.button(tree, "expert-A").props.accessibilityState.selected, true);
+  assert.ok(h.button(tree, h.t("doctorConsultationSubmit")));
 
   h.failDraftRemoval(false);
   await (await openConfirmation()).onPress();
@@ -1029,149 +943,33 @@ await test("cancel keeps the draft until confirmed and clears its secure copy an
   assert.equal(h.get(tree, "Intake").props.summary, "");
   assert.equal(h.toasts.at(-1).message, h.t("doctorConsultationDiscarded"));
   assert.ok(!h.calls.some(({ input }) => ["DELETE", "PATCH"].includes(input?.method)));
-  tree = await h.chooseSpecialist(await h.fill());
-  assert.equal(h.button(tree, "expert-A").props.accessibilityState.selected, false);
+  tree = await h.openReview(await h.fill());
+  assert.ok(h.button(tree, h.t("doctorConsultationSubmit")));
 });
 
-await test("the expert carousel snaps horizontally and presents ratings, availability, and wait from the directory", async () => {
+await test("find a specialist uses automated routing and opens the server-selected clinic", async () => {
   const h = harness();
-  h.setDoctors([
-    { ...h.doctor("expert-A"), specialties: ["Nội khoa", "internal-medicine", "staff-only"],
-      reputation: 4.17, averageRating: 5, ratingCount: 1 },
-    { ...h.doctor("expert-B"), availability: "busy", estimatedWaitMinutes: 12 },
-  ]);
-  let tree = await h.chooseSpecialist(await h.fill());
-  const carousel = nodes(tree).find(({ type, props }) => type === "Scroll" && props.horizontal);
-  assert.ok(carousel.props.scrollEnabled);
-  assert.ok(carousel.props.snapToInterval > 0);
-  const text = nodes(carousel).filter((node) => node.type === "Text").map(({ props }) => props.children);
-  assert.equal(text.filter((value) => value === "Nội khoa").length, 1);
-  assert.ok(!text.some((value) => /staff-only|internal-medicine|0 phút/.test(value)));
-  assert.ok(text.includes(h.t("doctorConsultationSpecialistBusy")));
-  assert.ok(text.includes(h.t("doctorConsultationDoctorRating", { rating: "5.0", count: 1 })));
-  assert.ok(text.includes(h.t("doctorConsultationDoctorWait", { minutes: 12 })));
-  h.button(tree, "expert-B").props.onPress();
+  h.respond((url, input) => url === "/api/doctor/tasks" && input?.method === "POST"
+    ? { data: { task_id: "routed-task", tenant_id: "clinic-on-duty" } }
+    : undefined);
+  let tree = await h.openReview(await h.fill());
+  assert.ok(h.button(tree, "Tìm chuyên gia"));
+  assert.equal(h.get(tree, "ProfessionalProfile"), undefined);
+  assert.ok(!h.calls.some(({ url }) => ["/api/doctor/specialty-options", "/api/doctor/specialists"].includes(url)));
+  nodes(tree).filter((node) => node.props.accessibilityRole === "checkbox").forEach((node) => node.props.onPress());
   tree = await h.settle();
-  assert.equal(h.button(tree, "expert-B").props.accessibilityState.checked, true);
-  assert.equal(h.button(tree, h.t("doctorConsultationAutoAssign")).props.accessibilityState.checked, false);
+  h.button(tree, "Tìm chuyên gia").props.onPress();
+  await h.settle();
+  const request = h.calls.find(({ url }) => url === "/api/doctor/tasks");
+  assert.equal(request.input.body.auto_assign, true);
+  assert.equal(request.input.body.preferred_doctor_id, undefined);
+  assert.deepEqual(h.navigation, [{
+    pathname: "/doctor-consultation/[taskId]",
+    params: { taskId: "routed-task", tenantId: "clinic-on-duty" },
+  }]);
 });
 
-await test("patients can open the doctor's published information and select the same specialist from the profile", async () => {
-  const h = harness();
-  const professionalProfile = { biography: "Demo professional biography", education: ["Demo training"] };
-  h.setDoctors([{ ...h.doctor("expert-A"), professionalProfile, averageRating: 5, ratingCount: 1 }]);
-  let tree = await h.chooseSpecialist(await h.fill());
-  h.button(tree, h.t("doctorProfileOpenNamed", { name: "expert-A" })).props.onPress();
-  tree = await h.settle();
-  const profile = h.get(tree, "ProfessionalProfile");
-  assert.equal(profile.props.doctor.id, "expert-A");
-  assert.deepEqual(profile.props.doctor.professionalProfile, professionalProfile);
-  profile.props.onSelect();
-  tree = await h.settle();
-  assert.equal(h.button(tree, "expert-A").props.accessibilityState.checked, true);
-  assert.ok(!nodes(tree).some(({ type }) => type === "ProfessionalProfile"));
-  const rating = nodes(tree).find(({ props }) => props.accessibilityHint === h.t("doctorConsultationViewReviews"));
-  rating.props.onPress();
-  assert.equal(h.get(await h.settle(), "ProfessionalProfile").props.openReviews, true);
-});
-
-await test("confirmation shows specialist availability for zero wait and keeps positive estimates in minutes", async () => {
-  for (const language of ["vi", "en"]) {
-    for (const minutes of [0, 12]) {
-      const h = harness(language);
-      h.setDoctors([{ ...h.doctor("expert-A"), estimatedWaitMinutes: minutes }]);
-      const experts = await h.chooseSpecialist(await h.fill());
-      h.button(experts, "expert-A").props.onPress();
-      const tree = await h.review(await h.settle());
-      const text = nodes(tree).filter((node) => node.type === "Text").map((node) => node.props.children);
-      const expected = minutes === 0
-        ? h.t("doctorConsultationEtaAvailable")
-        : h.t("doctorConsultationEta", { minutes });
-      assert.ok(text.includes(expected));
-      assert.ok(!text.includes(h.t("doctorConsultationEta", { minutes: 0 })));
-    }
-  }
-});
-
-await test("a configured specialty can be chosen and routed for auto-assignment even without an online expert", async () => {
-  const h = harness();
-  h.setOptions([
-    { code: "general", name: "General", routingTenantId: "clinic-demo" },
-    { code: "dermatology", name: "Dermatology", routingTenantId: "clinic-skin" },
-  ]);
-  h.setDoctors([]);
-  let tree = await h.fill();
-  h.get(tree, "Intake").props.onContinue();
-  tree = await h.settle();
-  assert.equal(h.get(tree, "Scroll").key, "consultation-specialty");
-  assert.ok(!h.calls.some(({ url }) => url === "/api/doctor/specialists"));
-  assert.ok(h.button(tree, h.t("doctorConsultationSpecialty_general")));
-  h.button(tree, h.t("doctorConsultationSpecialty_dermatology")).props.onPress();
-  tree = await h.settle();
-  h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
-  tree = await h.settle();
-  assert.equal(h.get(tree, "Scroll").key, "consultation-experts");
-  assert.ok(nodes(tree).some((node) =>
-    node.type === "Text" && node.props.children === h.t("doctorConsultationNoSpecialists")
-  ));
-  assert.ok(h.button(tree, h.t("doctorConsultationAutoAssign")).props.accessibilityState.checked);
-  tree = await h.review(tree);
-  assert.ok(nodes(tree).some((node) => node.type === "Text" && node.props.children === h.t("doctorConsultationEtaUnavailable")));
-  nodes(tree).filter((node) => node.props.accessibilityRole === "checkbox")
-    .forEach((node) => node.props.onPress());
-  tree = await h.settle();
-  await h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
-  const request = h.calls.find(({ url, input }) => url === "/api/doctor/tasks" && input?.method === "POST");
-  assert.equal(request.input.body.specialty, "dermatology");
-  assert.equal(request.input.body.tenant_id, "clinic-skin");
-  assert.equal(request.input.body.preferred_doctor_id, null);
-});
-
-await test("multiple specialties share one deduplicated expert list and keep the chosen expert's routing", async () => {
-  const h = harness();
-  h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
-  h.respond((url, input) => {
-    if (url === "/api/doctor/checkin-preview") {
-      return { data: { checkin_id: 12, phase_id: "phase-12", symptoms: [], conclusion: "Test" } };
-    }
-    if (url === "/api/doctor/specialists") {
-      const code = input.body.specialty;
-      const shared = h.doctor("shared-expert", code);
-      const specialist = { ...h.doctor(`doctor-${code}`, code), routingTenantId: `tenant-${code}` };
-      return { data: { items: [shared, specialist], estimatedWaitMinutes: 0 } };
-    }
-  });
-  let tree = await h.settle();
-  const general = h.t("doctorConsultationSpecialty_general");
-  const internal = h.t("doctorConsultationSpecialty_internal_medicine");
-  h.button(tree, general).props.onPress();
-  tree = await h.settle();
-  h.button(tree, internal).props.onPress();
-  tree = await h.settle();
-  assert.ok(h.button(tree, general).props.accessibilityState.checked);
-  assert.ok(h.button(tree, internal).props.accessibilityState.checked);
-  h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
-  tree = await h.settle();
-  assert.ok(h.button(tree, "doctor-general"));
-  assert.ok(h.button(tree, "doctor-internal_medicine"));
-  assert.equal(nodes(tree).filter(n => n.props.accessibilityLabel === "shared-expert").length, 1);
-  assert.equal(h.button(tree, h.t("common:continue")).props.disabled, true);
-  const autoInternal = h.t("doctorConsultationAutoAssignSpecialty", { specialty: internal });
-  h.button(tree, autoInternal).props.onPress();
-  tree = await h.settle();
-  assert.equal(h.button(tree, h.t("common:continue")).props.disabled, false);
-  h.button(tree, "doctor-internal_medicine").props.onPress();
-  tree = await h.review(await h.settle());
-  nodes(tree).find(n => n.props.accessibilityRole === "checkbox").props.onPress();
-  tree = await h.settle();
-  await h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
-  const request = h.calls.find(({ url, input }) => url === "/api/doctor/tasks" && input?.method === "POST");
-  assert.equal(request.input.body.specialty, "internal_medicine");
-  assert.equal(request.input.body.tenant_id, "tenant-internal_medicine");
-  assert.equal(request.input.body.preferred_doctor_id, "doctor-internal_medicine");
-});
-
-await test("re-entry resumes confirmed screening at the specialty step after revalidation", async () => {
+await test("re-entry resumes confirmed screening at review after revalidation", async () => {
   const h = harness();
   let tree = await h.fill();
   const original = h.get(tree, "Intake").props;
@@ -1205,8 +1003,7 @@ await test("re-entry resumes confirmed screening at the specialty step after rev
   h.runtime.remount();
   tree = await h.settle();
   assert.equal(h.get(tree, "Intake").props.screening.result?.status, "ready");
-  tree = await h.chooseSpecialist(tree);
-  tree = await h.review(tree);
+  tree = await h.openReview(tree);
   nodes(tree)
     .filter((n) => n.props.accessibilityRole === "checkbox")
     .forEach((n) => n.props.onPress());
@@ -1226,11 +1023,6 @@ await test("re-entry resumes confirmed screening at the specialty step after rev
   tree = await h.settle();
   assert.deepEqual(h.toasts, [notice]);
   assert.equal(h.get(tree, "Intake"), undefined);
-  h.button(tree, h.t("doctorConsultationSpecialty_general")).props.onPress();
-  tree = await h.settle();
-  h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
-  tree = await h.settle();
-  tree = await h.review(tree);
   assert.ok(
     nodes(tree)
       .filter((n) => n.props.accessibilityRole === "checkbox")
@@ -1254,7 +1046,7 @@ await test("a resumed screening cannot advance after a blocked result or a langu
   h.runtime.remount();
   tree = await h.settle();
   assert.equal(h.get(tree, "Intake").props.screening.result?.status, "needs_in_person");
-  assert.equal(h.button(tree, h.t("doctorConsultationSeeSpecialists")), undefined);
+  assert.equal(h.button(tree, h.t("doctorConsultationSubmit")), undefined);
 
   h.changeLanguage("en");
   h.runtime.remount();
@@ -1295,140 +1087,12 @@ await test("a completed consultation with follow-up does not trigger the active 
   assert.equal(warning(await h.settle()).props.visible, true);
 });
 
-await test("refresh reloads specialties, online experts and tasks without losing condition or preferred expert", async () => {
-  const h = harness();
-  let tree = await h.fill();
-  tree = await h.chooseSpecialist(tree);
-  h.button(tree, "expert-A").props.onPress();
-  tree = await h.settle();
-  const before = h.calls.length;
-  const refresh = h.get(tree, "Scroll").props.refreshControl;
-  const request = refresh.props.onRefresh();
-  tree = await h.settle();
-  await request;
-  assert.ok(
-    h.calls.slice(before).some((c) => c.url === "/api/doctor/specialty-options")
-  );
-  assert.ok(
-    h.calls.slice(before).some((c) => c.url === "/api/doctor/specialists")
-  );
-  assert.ok(
-    h.calls.slice(before).some((c) => c.url.startsWith("/api/doctor/tasks?"))
-  );
-  assert.equal(
-    h.button(tree, "expert-A").props.accessibilityState.selected,
-    true
-  );
-  assert.equal(h.get(tree, "Scroll").key, "consultation-experts");
-  assert.equal(
-    JSON.parse([...h.secure.values()][0]).summary,
-    "Ca kiểm thử: đau mỏi cổ vai sau khi làm việc."
-  );
-});
-
-await test("refresh discovers newly configured specialties without leaving the screen", async () => {
-  const h = harness();
-  h.setOptions([]);
-  let tree = await h.fill();
-  tree = await h.chooseSpecialist(tree);
-  assert.equal(h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.disabled, true);
-  h.setOptions([{ code: "general", name: "General" }]);
-  await h.get(tree, "Scroll").props.refreshControl.props.onRefresh();
-  tree = await h.settle();
-  h.button(tree, h.t("doctorConsultationSpecialty_general")).props.onPress();
-  tree = await h.settle();
-  h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
-  tree = await h.settle();
-  assert.ok(h.button(tree, "expert-A"));
-  assert.equal(h.button(tree, h.t("common:continue")).props.disabled, false);
-});
-
-for (const language of ["vi", "en"])
-  await test(`${language}: failed refresh preserves inputs and cached selection, shows Retry, then recovers`, async () => {
-    const h = harness(language);
-    let tree = await h.fill();
-    tree = await h.chooseSpecialist(tree);
-    h.button(tree, "expert-A").props.onPress();
-    tree = await h.settle();
-    h.failGet(true);
-    await h.get(tree, "Scroll").props.refreshControl.props.onRefresh();
-    tree = await h.settle();
-    assert.ok(
-      nodes(tree).some(
-        (n) =>
-          n.props.accessibilityRole === "alert" &&
-          n.props.children === h.t("doctorConsultationDirectoryError")
-      )
-    );
-    assert.equal(
-      h.button(tree, "expert-A").props.accessibilityState.selected,
-      true
-    );
-    assert.equal(
-      h.get(tree, "Scroll").props.refreshControl.props.refreshing,
-      false
-    );
-    h.failGet(false);
-    await h.button(tree, h.t("common:retry")).props.onPress();
-    tree = await h.settle();
-    assert.ok(!nodes(tree).some((n) => n.props.accessibilityRole === "alert"));
-    const { answers } = JSON.parse([...h.secure.values()][0]);
-    assert.deepEqual(answers.find((answer) => answer.step === "impact")?.values, ["mild"]);
-  });
-
-await test("an expert going offline is unselected without losing the condition or specialty", async () => {
-  const h = harness();
-  let tree = await h.fill();
-  tree = await h.chooseSpecialist(tree);
-  h.button(tree, "expert-A").props.onPress();
-  tree = await h.settle();
-  h.setDoctors([]);
-  await h.get(tree, "Scroll").props.refreshControl.props.onRefresh();
-  tree = await h.settle();
-  assert.equal(
-    h.button(tree, h.t("doctorConsultationAutoAssign")).props.accessibilityState
-      .selected,
-    true
-  );
-  assert.ok(nodes(tree).some((node) =>
-    node.type === "Text" && node.props.children === h.t("doctorConsultationSpecialty_general")
-  ));
-});
-
-await test("late specialist results cannot overwrite a newer choice before the specialty is confirmed", async () => {
-  const h = harness();
-  let tree = await h.fill();
-  h.get(tree, "Intake").props.onContinue();
-  tree = await h.settle();
-  const held = deferred();
-  h.respond((url, input) =>
-    url === "/api/doctor/specialists" && input?.body.specialty === "general"
-      ? held.promise
-      : undefined
-  );
-  h.button(tree, h.t("doctorConsultationSpecialty_general")).props.onPress();
-  tree = await h.settle();
-  h.setDoctors([h.doctor("expert-B", "internal_medicine")]);
-  h.button(tree, h.t("doctorConsultationSpecialty_internal_medicine")).props.onPress();
-  tree = await h.settle();
-  h.button(tree, h.t("doctorConsultationSpecialty_general")).props.onPress();
-  tree = await h.settle();
-  h.button(tree, h.t("doctorConsultationSeeSpecialists")).props.onPress();
-  tree = await h.settle();
-  held.resolve({
-    data: { items: [h.doctor("stale-expert-A")], estimatedWaitMinutes: 30 },
-  });
-  tree = await h.settle();
-  assert.ok(h.button(tree, "expert-B"));
-  assert.equal(h.button(tree, "stale-expert-A"), undefined);
-});
-
 await test("duplicate refresh gestures share the in-flight request", async () => {
   const h = harness();
   let tree = await h.fill();
   const held = deferred();
   h.respond((url) =>
-    url === "/api/doctor/specialty-options" ? held.promise : undefined
+    url === "/api/doctor/clinics" ? held.promise : undefined
   );
   const before = h.calls.length,
     refresh = h.get(tree, "Scroll").props.refreshControl.props.onRefresh;
@@ -1438,16 +1102,16 @@ await test("duplicate refresh gestures share the in-flight request", async () =>
   assert.equal(
     h.calls
       .slice(before)
-      .filter((c) => c.url === "/api/doctor/specialty-options").length,
+      .filter((c) => c.url === "/api/doctor/clinics").length,
     1
   );
-  held.resolve({ data: { items: [{ code: "general", name: "General" }] } });
+  held.resolve({ data: { items: [{ tenant_id: "clinic-demo" }] } });
   await pending;
 });
 
 await test("intake accepts five images and one PDF, then retries only the unsent attachment", async () => {
   const h = harness();
-  let tree = await h.chooseSpecialist(await h.fill());
+  let tree = await h.openReview(await h.fill());
   const imageLabel = (count) => h.t("doctorConsultationAttachImages", { count, limit: 5 });
   const documentLabel = (count) => h.t("doctorConsultationAttachDocument", { count });
   const image = (number) => ({ uri: `file://photo-${number}.jpg`, fileName: `photo-${number}.jpg` });
@@ -1470,7 +1134,6 @@ await test("intake accepts five images and one PDF, then retries only the unsent
   assert.equal(h.button(tree, documentLabel(1)).props.disabled, true);
   assert.equal(h.button(tree, h.t("doctorConsultationRemoveAttachment", { name: "extra.pdf" })), undefined);
 
-  tree = await h.review(tree);
   nodes(tree).filter((node) => node.props.accessibilityRole === "checkbox")
     .forEach((node) => node.props.onPress());
   tree = await h.settle();
@@ -1504,8 +1167,7 @@ await test("intake accepts five images and one PDF, then retries only the unsent
 await test("failed submission keeps the draft; successful submission clears it after the existing consent gates", async () => {
   const h = harness();
   let tree = await h.fill();
-  tree = await h.chooseSpecialist(tree);
-  tree = await h.review(tree);
+  tree = await h.openReview(tree);
   await h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
   await h.settle();
   assert.equal(
@@ -1554,8 +1216,7 @@ await test("a pending secure write cannot recreate a successfully submitted draf
     "Ca kiểm thử có lượt ghi nháp đang chờ."
   );
   tree = await h.complete();
-  tree = await h.chooseSpecialist(tree);
-  tree = await h.review(tree);
+  tree = await h.openReview(tree);
   nodes(tree)
     .filter((n) => n.props.accessibilityRole === "checkbox")
     .forEach((n) => n.props.onPress());
@@ -1901,7 +1562,7 @@ for (const language of ["vi", "en"])
       });
       tree = await h.settle();
       assert.ok(!h.toasts.some(({ message }) => message === h.t("doctorScreeningRecorded")));
-      tree = await h.chooseSpecialist(tree);
+      tree = await h.openReview(tree);
       assert.ok(h.get(tree, "Intake"));
       assert.equal(
         h.get(tree, "Intake").props.screening.result.suitable_for_remote_care,
@@ -2023,8 +1684,8 @@ await test("late screening responses cannot approve a fresh draft or leak across
 await test("changing language restarts screening rather than reinterpreting old option values", async () => {
   const h = harness();
   const completed = await h.fill();
-  const specialist = await h.chooseSpecialist(completed);
-  assert.ok(h.button(specialist, "expert-A"));
+  const review = await h.openReview(completed);
+  assert.ok(h.button(review, h.t("doctorConsultationSubmit")));
   h.changeLanguage("en");
   const tree = await h.settle();
   assert.equal(h.get(tree, "Intake").props.stage, "screening");
@@ -2105,18 +1766,17 @@ await test("a malformed screening response cannot unlock the specialist step", a
   await h.get(tree, "Intake").props.onStartScreening();
   tree = await h.settle();
   assert.equal(h.get(tree, "Intake").props.screening.error, true);
-  tree = await h.chooseSpecialist(tree);
+  tree = await h.openReview(tree);
   assert.ok(h.get(tree, "Intake"));
 });
 
 async function openCheckout(h, status, withAttachment = false) {
-  let tree = await h.chooseSpecialist(await h.fill());
+  let tree = await h.openReview(await h.fill());
   if (withAttachment) {
     h.setPickedImages([{ uri: "file://consultation-photo.jpg", fileName: "consultation-photo.jpg" }]);
     h.button(tree, h.t("doctorConsultationAttachImages", { count: 0, limit: 5 })).props.onPress();
     tree = await h.settle();
   }
-  tree = await h.review(tree);
   for (const node of nodes(tree).filter((item) => item.props.accessibilityRole === "checkbox")) {
     node.props.onPress();
   }
@@ -2124,7 +1784,7 @@ async function openCheckout(h, status, withAttachment = false) {
     amount: 100000, order_code: "ASINUDRTEST", qr_url: "https://qr.sepay.vn/img?des=ASINUDRTEST",
   };
   h.respond((url, input) => {
-    if (url === "/api/doctor/tasks" && input?.method === "POST") return { data: { payment } };
+    if (url === "/api/doctor/tasks" && input?.method === "POST") return { data: { payment, tenant_id: "clinic-on-duty" } };
     if (url.includes("/payment?tenant_id=")) return status();
   });
   tree = await h.settle();
@@ -2141,7 +1801,7 @@ for (const trigger of ["push", "return from the bank app", "scheduled check"]) {
     const h = harness();
     let status = { ok: true, data: { confirmed: false } };
     const { taskId, tree } = await openCheckout(h, () => status);
-    const url = `/api/doctor/tasks/${encodeURIComponent(taskId)}/payment?tenant_id=clinic-demo`;
+    const url = `/api/doctor/tasks/${encodeURIComponent(taskId)}/payment?tenant_id=clinic-on-duty`;
     const reads = () => h.calls.filter((call) => call.url === url);
     h.get(tree, "PaymentPanel").props.check();
     assert.ok(h.get(await h.settle(), "PaymentPanel"));
@@ -2167,7 +1827,7 @@ for (const trigger of ["push", "return from the bank app", "scheduled check"]) {
     assert.equal(h.get(await h.settle(), "PaymentPanel"), undefined);
     assert.deepEqual(h.navigation, [{
       pathname: "/doctor-consultation/[taskId]",
-      params: { taskId, tenantId: "clinic-demo" },
+      params: { taskId, tenantId: "clinic-on-duty" },
     }]);
     assert.deepEqual(h.toasts.filter(({ message }) => message === h.t("doctorPaymentSuccess")), [
       { message: "Thanh toán thành công", type: "success" },
@@ -2281,8 +1941,7 @@ await test("linked reconsultation keeps the unsent original draft and requires n
   let tree = await h.settle();
   assert.equal(h.get(tree, "Intake").props.summary, "");
   tree = await h.fill();
-  tree = await h.chooseSpecialist(tree);
-  tree = await h.review(tree);
+  tree = await h.openReview(tree);
   await h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
   await h.settle();
   assert.equal(h.calls.filter((c) => c.url === "/api/doctor/tasks").length, 0);
@@ -2305,8 +1964,7 @@ await test("linked reconsultation keeps the unsent original draft and requires n
 await test("a closed request id is cleared before the patient explicitly submits a new consultation", async () => {
   const h = harness();
   let tree = await h.fill();
-  tree = await h.chooseSpecialist(tree);
-  tree = await h.review(tree);
+  tree = await h.openReview(tree);
   nodes(tree)
     .filter((n) => n.props.accessibilityRole === "checkbox")
     .forEach((n) => n.props.onPress());
