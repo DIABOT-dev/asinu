@@ -190,12 +190,14 @@ await test('a disabled consultation feature removes the entire empty group', () 
   const h = featureGridHarness({ expertEnabled: false });
   assert.ok(!h.nodes(h.render()).some(n => n.props?.testID === 'operations-group-consultation'));
 });
-await test('the consultation uses a chat icon and the specialist directory uses a doctor icon', () => {
+await test('the consultation uses a doctor with a chat icon and the directory uses a doctor icon', () => {
   const h = featureGridHarness({ medicationEnabled: false, coinsEnabled: false });
   const group = h.nodes(h.render()).find(n => n.props?.testID === 'operations-group-consultation');
   const nodes = h.nodes(group);
   const expert = nodes.find(n => n.props?.testID === 'home-feature-expert');
   const directory = nodes.find(n => n.props?.testID === 'home-feature-specialistDirectory');
+  assert.equal(expert.props.accessibilityLabel, 'Tư vấn chuyên gia');
+  assert.ok(h.nodes(expert).some(n => n.type === 'Icon' && n.props.name === 'doctor'));
   assert.ok(h.nodes(expert).some(n => n.type === 'Icon' && n.props.name === 'chatbubble-ellipses-outline'));
   assert.ok(h.nodes(directory).some(n => n.type === 'Icon' && n.props.name === 'doctor'));
   expert.props.onPress();

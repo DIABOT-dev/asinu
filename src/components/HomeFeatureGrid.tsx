@@ -33,7 +33,6 @@ const actions = [
   {
     id: 'expert',
     route: '/doctor-consultation',
-    icon: 'chatbubble-ellipses-outline',
     expertOnly: true,
   },
   {
@@ -194,7 +193,14 @@ export function HomeFeatureGrid({
                   }
                   style={{ width: tileWidth }}
                   icon={
-                    action.id === 'specialistDirectory' ? (
+                    action.id === 'expert' ? (
+                      <View style={styles.consultationIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                        <MaterialCommunityIcons name="doctor" size={36} color={colors.primaryText} accessible={false} />
+                        <View style={[styles.consultationBubble, { backgroundColor: colors.primaryText, borderColor: colors.surface }]}>
+                          <Ionicons name="chatbubble-ellipses-outline" size={12} color={colors.surface} accessible={false} />
+                        </View>
+                      </View>
+                    ) : action.id === 'specialistDirectory' ? (
                       <MaterialCommunityIcons name="doctor" size={36} color={colors.primaryText} accessible={false} />
                     ) : 'image' in action ? (
                       <Image
@@ -237,4 +243,9 @@ const styles = StyleSheet.create({
   heading: { fontSize: 19, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 20 },
   image: { width: 60, height: 60 },
+  consultationIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  consultationBubble: {
+    position: 'absolute', right: -2, bottom: -1, width: 20, height: 20,
+    borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+  },
 });
