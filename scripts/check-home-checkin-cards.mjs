@@ -78,7 +78,7 @@ function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, font
     react: hooks,
     'react-native': { Image: 'Image', Pressable: 'Pressable', ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value },
       useWindowDimensions: () => viewport },
-    '@expo/vector-icons': { Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' }, './ScaledText': { ScaledText: 'Text' },
+    '@expo/vector-icons': { Ionicons: 'Icon' }, './ScaledText': { ScaledText: 'Text' },
     './QuickActionTile': { QuickActionTile },
     'react-i18next': { useTranslation: () => ({ t: (key, values = {}) => {
       const label = catalog[key.split('.')[1]]; assert.ok(label, `${language}/${key}`);
@@ -190,16 +190,20 @@ await test('a disabled consultation feature removes the entire empty group', () 
   const h = featureGridHarness({ expertEnabled: false });
   assert.ok(!h.nodes(h.render()).some(n => n.props?.testID === 'operations-group-consultation'));
 });
-await test('the consultation uses a doctor with a chat icon and the directory uses a doctor icon', () => {
+await test('consultation uses an encounter photo and directory uses a distinct portrait', () => {
   const h = featureGridHarness({ medicationEnabled: false, coinsEnabled: false });
   const group = h.nodes(h.render()).find(n => n.props?.testID === 'operations-group-consultation');
   const nodes = h.nodes(group);
   const expert = nodes.find(n => n.props?.testID === 'home-feature-expert');
   const directory = nodes.find(n => n.props?.testID === 'home-feature-specialistDirectory');
   assert.equal(expert.props.accessibilityLabel, 'Tư vấn chuyên gia');
-  assert.ok(h.nodes(expert).some(n => n.type === 'Icon' && n.props.name === 'doctor'));
-  assert.ok(h.nodes(expert).some(n => n.type === 'Icon' && n.props.name === 'chatbubble-ellipses-outline'));
-  assert.ok(h.nodes(directory).some(n => n.type === 'Icon' && n.props.name === 'doctor'));
+  const consultationImage = h.nodes(expert).find(n => n.type === 'Image');
+  assert.ok(consultationImage.props.source.endsWith('expert-consultation-scene-v1.png'));
+  assert.equal(flatten(expert.props.children({ pressed: false }).props.children[0].props.style).borderWidth, undefined);
+  assert.equal(directory.props.accessibilityLabel, 'Danh sách chuyên gia');
+  const directoryPortrait = h.nodes(directory).find(n => n.type === 'Image');
+  assert.ok(directoryPortrait.props.source.endsWith('specialist-directory-portrait.png'));
+  assert.equal(flatten(directory.props.children({ pressed: false }).props.children[0].props.style).borderWidth, undefined);
   expert.props.onPress();
   assert.equal(h.pushes.at(-1), '/doctor-consultation');
   directory.props.onPress();

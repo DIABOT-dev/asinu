@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { ScaledText as Text } from './ScaledText';
 import { useGuardedRouter } from '../hooks/useGuardedRouter';
@@ -33,6 +33,7 @@ const actions = [
   {
     id: 'expert',
     route: '/doctor-consultation',
+    image: require('../../assets/images/care-circle/expert-consultation-scene-v1.png'),
     expertOnly: true,
   },
   {
@@ -44,6 +45,7 @@ const actions = [
   {
     id: 'specialistDirectory',
     route: '/doctor-specialists',
+    image: require('../../assets/images/care-circle/specialist-directory-portrait.png'),
     expertOnly: true,
   },
   {
@@ -186,6 +188,7 @@ export function HomeFeatureGrid({
                   key={action.id}
                   testID={`home-feature-${action.id}`}
                   label={t(`quickActions.${action.id}`)}
+                  framed={action.id !== 'expert' && action.id !== 'specialistDirectory'}
                   onPress={() =>
                     'route' in action
                       ? router.push(action.route)
@@ -193,16 +196,7 @@ export function HomeFeatureGrid({
                   }
                   style={{ width: tileWidth }}
                   icon={
-                    action.id === 'expert' ? (
-                      <View style={styles.consultationIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                        <MaterialCommunityIcons name="doctor" size={36} color={colors.primaryText} accessible={false} />
-                        <View style={[styles.consultationBubble, { backgroundColor: colors.primaryText, borderColor: colors.surface }]}>
-                          <Ionicons name="chatbubble-ellipses-outline" size={12} color={colors.surface} accessible={false} />
-                        </View>
-                      </View>
-                    ) : action.id === 'specialistDirectory' ? (
-                      <MaterialCommunityIcons name="doctor" size={36} color={colors.primaryText} accessible={false} />
-                    ) : 'image' in action ? (
+                    'image' in action ? (
                       <Image
                         source={action.image}
                         accessible={false}
@@ -243,9 +237,4 @@ const styles = StyleSheet.create({
   heading: { fontSize: 19, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 20 },
   image: { width: 60, height: 60 },
-  consultationIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  consultationBubble: {
-    position: 'absolute', right: -2, bottom: -1, width: 20, height: 20,
-    borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
-  },
 });
