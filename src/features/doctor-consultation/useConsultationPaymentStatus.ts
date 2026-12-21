@@ -8,18 +8,20 @@ import { subscribeRealtimeRefresh } from "../../lib/realtimeSync";
 type Checkout = { taskId: string; tenantId: string };
 
 export function useConsultationPaymentStatus(checkout: Checkout | null, callbacks: {
-  onConfirmed: (isFocused: () => boolean) => Promise<void>;
+  onConfirmed: (isFocused: () => boolean, tenantId: string) => Promise<void>;
   onPending: () => void;
   onError: (error: unknown) => void;
 }) {
   const [checking, setChecking] = useState(false);
+  const [waitingCheckout, setWaitingCheckout] = useState<Checkout | null>(null);
   const checkNow = useRef<() => void>(() => {});
   const latest = useRef(callbacks);
   latest.current = callbacks;
 
   useFocusEffect(useCallback(() => {
     if (!checkout || !isExpertConsultationEnabled) return;
-    const url = `/api/doctor/tasks/${encodeURIComponent(checkout.taskId)}/payment?tenant_id=${encodeURIComponent(checkout.tenantId)}`;
+    const { taskId, tenantId } = checkout;
+    const url = `/api/doctor/tasks/${encodeURIComponent(taskId)}/payment?tenant_id=${encodeURIComponent(tenantId)}`;
     let focused = true;
     let foreground = !AppState.currentState || AppState.currentState === "active";
     let request: AbortController | null = null;
@@ -48,14 +50,18 @@ export function useConsultationPaymentStatus(checkout: Checkout | null, callback
       const controller = new AbortController();
       request = controller;
       try {
-        const reply = await apiClient<{ ok: boolean; data?: { confirmed: boolean } }>(url, {
+        const reply = await apiClient<{
+          ok: boolean; data?: { confirmed: boolean; waiting_for_doctor?: boolean; tenant_id?: string | null };
+        }>(url, {
           signal: controller.signal,
           timeoutMs: 6000,
         });
         if (!focused || controller.signal.aborted) return;
         if (reply.ok && reply.data?.confirmed === true) {
           confirmed = true;
-          await latest.current.onConfirmed(() => focused);
+          await latest.current.onConfirmed(() => focused, reply.data.tenant_id ?? tenantId);
+        } else if (reply.ok && reply.data?.waiting_for_doctor === true) {
+          setWaitingCheckout(checkout);
         } else if (manual) {
           latest.current.onPending();
         }
@@ -97,5 +103,5 @@ export function useConsultationPaymentStatus(checkout: Checkout | null, callback
     };
   }, [checkout]));
 
-  return { checking, check: () => checkNow.current() };
+  return { checking, waitingForDoctor: Boolean(checkout && waitingCheckout === checkout), check: () => checkNow.current() };
 }

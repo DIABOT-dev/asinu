@@ -152,6 +152,7 @@ export interface NotificationData {
     | "doctor_consultation_accepted"
     | "doctor_consultation_completed"
     | "doctor_consultation_payment_confirmed"
+    | "doctor_consultation_retry_ready"
     | "doctor_ivr_session"
     | "doctor_ivr_reply";
   invitationId?: string;
@@ -736,6 +737,7 @@ export function routeFromNotificationData(
     type === "doctor_message" ||
     type === "doctor_consultation_accepted" ||
     type === "doctor_consultation_completed" ||
+    type === "doctor_consultation_retry_ready" ||
     type === "doctor_consultation_payment_confirmed"
   ) {
     if (!isExpertConsultationEnabled) return "/(tabs)/home";

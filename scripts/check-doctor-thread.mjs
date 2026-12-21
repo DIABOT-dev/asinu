@@ -132,6 +132,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
   };
   const apiClient = async (url, input) => {
     calls.push({ url, input });
+    if (url.endsWith("/retry")) return { ok: true, data: media.retryResponse?.() ?? { unpaid: true } };
     if (url.endsWith("/call-requests")) {
       const { action, mode, request_id } = input.body;
       if (action === "request") callMode = mode;
@@ -265,7 +266,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       "../../src/hooks/useGuardedRouter": {
         useGuardedRouter: () => ({
           back() {},
-          replace() {},
+          replace: (value) => navigation.push(value),
           push: (value) => navigation.push(value),
         }),
       },
@@ -1092,10 +1093,48 @@ for (const status of [
       assert.ok(
         h.texts(tree).includes(h.t("doctorConsultationConversationClosed"))
       );
+      const continueSearch = nodes(tree).find(({ props }) =>
+        props.accessibilityLabel === h.t("doctorConsultationContinueFindingDoctor")
+      );
+      assert.equal(Boolean(continueSearch), status === "expired");
+      if (continueSearch) {
+        continueSearch.props.onPress();
+        await h.settle();
+        assert.deepEqual(h.navigation, ["/doctor-consultation"]);
+      }
     } finally {
       h.cleanup();
     }
   });
+
+await test("expired paid consultations find a doctor directly from the thread", async () => {
+  let waiting = true;
+  const h = harness("vi", { status: "expired", rateable: false }, {
+    retryResponse: () => ({ task_id: "retry-task", tenant_id: "fixture-clinic", waiting_for_doctor: waiting }),
+  });
+  try {
+    const findAction = (tree) => nodes(tree).find(({ props }) =>
+      props.accessibilityLabel === h.t("doctorConsultationContinueFindingDoctor")
+    );
+    const action = findAction(await h.settle());
+    action.props.onPress();
+    action.props.onPress();
+    let tree = await h.settle();
+    assert.equal(h.calls.filter(({ url }) => url.endsWith("/retry")).length, 1);
+    assert.ok(h.texts(tree).includes(h.t("doctorConsultationPaidRetryWaiting")));
+    assert.deepEqual(h.navigation, []);
+    waiting = false;
+    findAction(tree).props.onPress();
+    await h.settle();
+    assert.deepEqual(h.navigation, [{
+      pathname: "/doctor-consultation/[taskId]",
+      params: { taskId: "retry-task", tenantId: "fixture-clinic" },
+    }]);
+    assert.ok(h.calls.every(({ input, url }) => input?.method !== "POST" || url.endsWith("/retry")));
+  } finally {
+    h.cleanup();
+  }
+});
 
 await test("closed conversations omit repeated status labels in both themes", async () => {
   for (const isDark of [false, true]) {
@@ -1421,23 +1460,29 @@ await test("each specialist message shows its author, including after a removed 
 
 await test("the profile displays separate career titles, organizations and years while keeping older text entries", () => {
   const runtime = hooks();
+  let closed = 0;
   const { ProfessionalProfileModal } = evaluate("src/features/doctor-consultation/ProfessionalProfileModal.tsx", {
     react: runtime,
-    "@expo/vector-icons": { Ionicons: "Icon" },
+    "@expo/vector-icons": { Ionicons: "Icon", MaterialCommunityIcons: "Icon" },
     "react-native": { Image: "Image", Modal: "Modal", Pressable: "Button", ScrollView: "Scroll",
       StyleSheet: { create: (style) => style }, View: "View" },
     "react-i18next": { useTranslation: () => ({ t: (key) => key, i18n: { language: "en" } }) },
-    "react-native-safe-area-context": { SafeAreaView: "SafeArea" },
+    "react-native-safe-area-context": { SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeArea" },
+    "react-native-reanimated": { useReducedMotion: () => false },
     "../../components/LoadingIndicator": { LoadingIndicator: "Spinner" },
     "../../components/ScaledText": { ScaledText: "Text" },
+    "../../components/ScreenHeaderButton": { ScreenBackButton: "Back" },
     "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: {}, isDark: false }) },
     "../../lib/apiClient": { apiClient: async () => ({ ok: true, data: { items: [] } }) },
     "../../lib/appEnv": { isExpertConsultationEnabled: true },
+    "./DoctorIdentityCard": { DoctorIdentityCard: "DoctorIdentityCard" },
+    "./DoctorReviewCarousel": { DoctorReviewCarousel: "DoctorReviewCarousel" },
   });
   const tree = runtime.render(() => ProfessionalProfileModal({
     doctor: {
       id: "doctor-demo",
       name: "Demo doctor",
+      specialties: ["General practice"],
       professionalProfile: {
         education: ["Demo university"],
         experience: ["Demo consultant · Demo clinic · 2020–2024"],
@@ -1446,13 +1491,91 @@ await test("the profile displays separate career titles, organizations and years
         ] },
       },
     },
-    onClose() {},
+    onClose() { closed += 1; },
   }));
+  assert.equal(tree.props.animationType, "slide");
+  assert.equal(tree.props.children.type, "SafeAreaProvider");
+  const header = tree.props.children.props.children.props.children[0];
+  assert.equal(header.props.children[0].type, "Back");
+  header.props.children[0].props.onPress();
+  assert.equal(closed, 1);
+  assert.deepEqual(nodes(tree).find(({ type }) => type === "DoctorIdentityCard").props.doctor.specialties, ["General practice"]);
+  assert.ok(nodes(tree).some(({ type, props }) => type === "Icon" && props.name === "message-star-outline"));
   const text = nodes(tree).filter(({ type }) => type === "Text").map(({ props }) => props.children);
   assert.ok(text.includes("Demo university"));
   assert.ok(text.includes("Demo consultant"));
   assert.ok(text.includes("Demo clinic · 2020–2024"));
   assert.ok(!text.includes("Demo consultant · Demo clinic · 2020–2024"));
+  runtime.unmount();
+});
+
+await test("doctor ratings always render five stars and fill only the scored portion", () => {
+  const { DoctorRatingStars } = evaluate("src/features/doctor-consultation/DoctorRatingStars.tsx", {
+    react: {},
+    "@expo/vector-icons": { Ionicons: "Icon" },
+    "react-native": { StyleSheet: { create: (style) => style }, View: "View" },
+    "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
+  });
+  for (const [rating, expectedWidths] of [[3, [20, 20, 20]], [4.5, [20, 20, 20, 20, 10]], [5, [20, 20, 20, 20, 20]]]) {
+    const stars = DoctorRatingStars({ rating, size: 20 }).props.children;
+    assert.equal(stars.length, 5);
+    const fills = stars.flatMap((star) => {
+      const [unfilled, fill] = star.props.children;
+      assert.equal(unfilled.props.name, "star");
+      assert.ok(unfilled.props.style.opacity < 1);
+      return fill ? [fill.props.style[1].width] : [];
+    });
+    assert.deepEqual(fills, expectedWidths);
+  }
+});
+
+await test("review slides run without buttons and resume automatically after a swipe", () => {
+  const runtime = hooks();
+  const moves = [];
+  let onAdvance;
+  const { DoctorReviewCarousel } = evaluate("src/features/doctor-consultation/DoctorReviewCarousel.tsx", {
+    react: runtime,
+    "@expo/vector-icons": { Ionicons: "Icon" },
+    "react-native": { AppState: { currentState: "active" }, ScrollView: "Scroll",
+      AccessibilityInfo: {
+        addEventListener: () => ({ remove() {} }),
+        isScreenReaderEnabled: async () => false,
+      },
+      StyleSheet: { create: (style) => style }, View: "View" },
+    "react-i18next": { useTranslation: () => ({ t: (key) => key, i18n: { language: "vi" } }) },
+    "react-native-reanimated": { useReducedMotion: () => false },
+    "../../components/ScaledText": { ScaledText: "Text" },
+    "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
+    "./DoctorRatingStars": { DoctorRatingStars: "DoctorRatingStars" },
+  }, {
+    setInterval: (work, delay) => { assert.equal(delay, 4500); onAdvance = work; return 1; },
+    clearInterval: () => { onAdvance = undefined; },
+  });
+  const reviews = [
+    { score: 3, comment: "First", createdAt: "2026-12-17T12:00:00Z" },
+    { score: 5, comment: null, createdAt: "2026-12-16T12:00:00Z" },
+  ];
+  const render = (inView) => runtime.render(() => DoctorReviewCarousel({ reviews, inView }));
+  render(false).props.onLayout({ nativeEvent: { layout: { width: 320 } } });
+  assert.ok(!onAdvance);
+  const tree = nodes(render(true));
+  const carousel = tree.find(({ type }) => type === "Scroll");
+  carousel.props.ref.current = { scrollTo: (options) => moves.push(options) };
+  assert.equal(carousel.props.snapToInterval, 300);
+  assert.ok(!tree.some(({ props }) => props.accessibilityRole === "button"));
+  assert.deepEqual(nodes(carousel).filter(({ type }) => type === "DoctorRatingStars").map(({ props }) => props.rating), [3, 5, 3]);
+  onAdvance();
+  assert.deepEqual(moves.at(-1), { x: 300, animated: true });
+  carousel.props.onScroll({ nativeEvent: { contentOffset: { x: 300 } } });
+  carousel.props.onScrollBeginDrag();
+  render(true);
+  assert.ok(!onAdvance);
+  carousel.props.onScrollEndDrag();
+  render(true);
+  onAdvance();
+  assert.deepEqual(moves.at(-1), { x: 600, animated: true });
+  carousel.props.onMomentumScrollEnd({ nativeEvent: { contentOffset: { x: 600 } } });
+  assert.deepEqual(moves.at(-1), { x: 0, animated: false });
   runtime.unmount();
 });
 

@@ -16,6 +16,7 @@ export type ConsultationPayment = {
   order_code: string;
   qr_url: string;
   amount: number;
+  waiting_for_doctor?: boolean;
 };
 
 function paymentQrSource(value: string) {
@@ -30,8 +31,9 @@ function paymentQrSource(value: string) {
   }
 }
 
-export function ConsultationPaymentPanel({ payment, busy, check, close }: {
+export function ConsultationPaymentPanel({ payment, waitingForDoctor, busy, check, close }: {
   payment: ConsultationPayment;
+  waitingForDoctor: boolean;
   busy: boolean;
   check: () => void;
   close: () => void;
@@ -56,27 +58,35 @@ export function ConsultationPaymentPanel({ payment, busy, check, close }: {
         <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: colors.surface }]}>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <View style={styles.titleRow}>
-              <Ionicons accessible={false} name="wallet-outline" size={26} color={colors.primaryText} />
+              <Ionicons accessible={false} name={waitingForDoctor ? "checkmark-circle-outline" : "wallet-outline"} size={26} color={colors.primaryText} />
               <Text accessibilityRole="header" style={[styles.title, { color: colors.primaryText }]}>
-                {t("doctorPaymentTitle")}
+                {t(waitingForDoctor ? "doctorPaymentWaitingDoctorTitle" : "doctorPaymentTitle")}
               </Text>
             </View>
             <Text style={[styles.amount, { color: colors.primaryText }]}>{amount}</Text>
-            <PaymentQr key={qrUri} uri={qrUri} busy={busy} />
-            <View style={[styles.reference, { borderColor: colors.border }]}>
-              <View style={styles.referenceText}>
-                <Text style={[styles.referenceLabel, { color: colors.textSecondary }]}>{t("doctorPaymentReference")}</Text>
-                <Text selectable style={[styles.referenceCode, { color: colors.textPrimary }]}>{payment.order_code}</Text>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={t("doctorPaymentCopy")}
-                onPress={copyReference} style={styles.copy}>
-                <Ionicons accessible={false} name="copy-outline" size={20} color={colors.primaryText} />
-              </Pressable>
-            </View>
+            {waitingForDoctor ? (
+              <Text accessibilityLiveRegion="polite" style={[styles.instructions, { color: colors.textSecondary }]}>
+                {t("doctorPaymentWaitingDoctorMessage")}
+              </Text>
+            ) : (
+              <>
+                <PaymentQr key={qrUri} uri={qrUri} busy={busy} />
+                <View style={[styles.reference, { borderColor: colors.border }]}>
+                  <View style={styles.referenceText}>
+                    <Text style={[styles.referenceLabel, { color: colors.textSecondary }]}>{t("doctorPaymentReference")}</Text>
+                    <Text selectable style={[styles.referenceCode, { color: colors.textPrimary }]}>{payment.order_code}</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t("doctorPaymentCopy")}
+                    onPress={copyReference} style={styles.copy}>
+                    <Ionicons accessible={false} name="copy-outline" size={20} color={colors.primaryText} />
+                  </Pressable>
+                </View>
+              </>
+            )}
           </ScrollView>
 
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t("doctorPaymentCheck")}
+            {!waitingForDoctor && <Pressable accessibilityRole="button" accessibilityLabel={t("doctorPaymentCheck")}
               disabled={busy} accessibilityState={{ busy, disabled: busy }}
               onPress={verify} style={({ pressed }) => [styles.verify, { backgroundColor: colors.primaryText }, pressed && styles.pressed]}>
               {busy ? <LoadingIndicator color={checkColor} labelStyle={{ color: checkColor }} label={t("doctorPaymentChecking")} /> : (
@@ -85,7 +95,7 @@ export function ConsultationPaymentPanel({ payment, busy, check, close }: {
                   <Text style={[styles.verifyLabel, { color: checkColor }]}>{t("doctorPaymentCheck")}</Text>
                 </>
               )}
-            </Pressable>
+            </Pressable>}
             <Pressable accessibilityRole="button" accessibilityLabel={t("doctorPaymentClose")}
               disabled={busy} accessibilityState={{ disabled: busy }}
               onPress={dismiss} style={({ pressed }) => [styles.secondary, (busy || pressed) && styles.pressed]}>

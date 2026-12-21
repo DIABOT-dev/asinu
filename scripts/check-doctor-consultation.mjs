@@ -411,44 +411,97 @@ await test("history distinguishes completed and expired requests in both themes"
   }
 });
 
-await test("the specialist directory shows public ratings and opens a read-only profile", async () => {
+await test("the specialist directory shows specialty icons, searches across pages and opens the selected profile", async () => {
   const runtime = hooks();
   const doctor = {
-    doctorId: "doctor-a", fullName: "Bác sĩ An", avatarUrl: null, specialties: ["general"],
+    doctorId: "doctor-a", fullName: "Bác sĩ An", avatarUrl: null,
+    specialties: ["Nội khoa", "da_khoa", "general_practice", "tim_mach", "new_specialty"],
     professionalProfile: { title: "Bác sĩ đa khoa" }, ratingCount: 3, averageRating: 4.7,
   };
   const paths = [];
-  const page = { items: [doctor], nextOffset: 24 };
+  const page = { items: [doctor], nextOffset: 24, specialties: ["general", "internal_medicine", "cardiology", "pediatrics"] };
+  let viewerId = "viewer";
   let options;
+  const catalog = JSON.parse(read("src/i18n/locales/vi/home.json"));
+  const translation = { useTranslation: () => ({
+    t: (key, args) => args?.rating ? `${key} ${args.rating} ${args.count}` : catalog[key] ?? args?.defaultValue ?? key,
+  }) };
+  const specialties = load("src/features/doctor-consultation/doctor-specialties.ts");
+  const { DoctorSpecialtyList } = load("src/features/doctor-consultation/DoctorSpecialtyList.tsx", {
+    "@expo/vector-icons": { Ionicons: "Icon", MaterialCommunityIcons: "Icon" },
+    "react-i18next": translation,
+    "react-native": { StyleSheet: { create: (styles) => styles }, View: "View" },
+    "../../components/ScaledText": { ScaledText: "Text" },
+    "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
+    "./doctor-specialties": specialties,
+  });
   const Screen = load("app/doctor-specialists.tsx", {
     react: runtime,
-    "@tanstack/react-query": { useInfiniteQuery: (value) => { options = value; return { data: { pages: [page] } }; } },
     "@expo/vector-icons": { Ionicons: "Icon", MaterialCommunityIcons: "Icon" },
-    "react-i18next": { useTranslation: () => ({ t: (key, args) => args ? `${key} ${args.rating ?? ""} ${args.count ?? ""}` : key }) },
-    "react-native": { FlatList: "FlatList", Image: "Image", Pressable: "Pressable", StyleSheet: { create: (styles) => styles }, View: "View" },
+    "@tanstack/react-query": { useInfiniteQuery: (value) => { options = value; return { data: { pages: [page] } }; } },
+    "react-i18next": translation,
+    "react-native": {
+      FlatList: "FlatList", Image: "Image", Pressable: "Pressable", View: "View",
+      Keyboard: { dismiss() {} }, StyleSheet: { create: (styles) => styles },
+    },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+    "../src/components/Dropdown": { Dropdown: "Dropdown" },
     "../src/components/LoadingIndicator": { LoadingIndicator: "Loading" },
     "../src/components/ScaledText": { ScaledText: "Text" },
-    "../src/components/Screen": { Screen: "Screen" },
+    "../src/components/ScaledTextInput": { ScaledTextInput: "TextInput" },
     "../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
-    "../src/features/auth/auth.store": { useAuthStore: (select) => select({ profile: { id: "viewer" } }) },
+    "../src/features/auth/auth.store": { useAuthStore: (select) => select({ profile: { id: viewerId } }) },
+    "../src/features/doctor-consultation/DoctorSpecialtyList": { DoctorSpecialtyList },
     "../src/features/doctor-consultation/ProfessionalProfileModal": { ProfessionalProfileModal: "ProfessionalProfile" },
+    "../src/features/doctor-consultation/doctor-specialties": specialties,
     "../src/hooks/useGuardedRouter": { useGuardedRouter: () => ({}) },
     "../src/hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
     "../src/lib/apiClient": { apiClient: async (path) => { paths.push(path); return { data: page }; } },
     "../src/styles": theme,
   }).default;
-  const list = nodes(runtime.render(Screen)).find(({ type }) => type === "FlatList");
+  const render = () => nodes(runtime.render(Screen));
+  const initial = render();
+  const list = initial.find(({ type }) => type === "FlatList");
   await options.queryFn({ pageParam: options.initialPageParam });
   assert.deepEqual(paths, ["/api/doctor/specialists?offset=0"]);
   assert.equal(options.getNextPageParam(page), 24);
-  const card = list.props.renderItem({ item: doctor });
-  assert.ok(nodes(card).some(({ type, props }) => type === "Text" && props.children === "doctorConsultationDoctorRating 4.7 3"));
-  card.props.onPress();
-  const profile = nodes(runtime.render(Screen)).find(({ type }) => type === "ProfessionalProfile");
+  const row = list.props.renderItem({ item: doctor });
+  assert.equal(row.type, "Pressable");
+  assert.ok(nodes(row).some(({ type, props }) => type === "Text" && props.children === "doctorConsultationDoctorRating 4.7 3"));
+  assert.ok(nodes(row).some(({ type, props }) => type === "Text" && props.children === "Xem hồ sơ"));
+  const labels = DoctorSpecialtyList(nodes(row).find(({ type }) => type === DoctorSpecialtyList).props);
+  assert.deepEqual(
+    nodes(labels).filter(({ type }) => type === "Icon").map(({ props }) => props.name),
+    ["clipboard-pulse-outline", "stethoscope", "heart-pulse", "medical-bag"]
+  );
+  assert.deepEqual(
+    nodes(labels).filter(({ type }) => type === "Text").map(({ props }) => props.children),
+    ["Nội khoa", "Đa khoa", "Tim mạch", "new specialty"]
+  );
+  row.props.onPress();
+  const profile = render().find(({ type }) => type === "ProfessionalProfile");
+  assert.equal(profile.props.doctor.id, doctor.doctorId);
+  assert.deepEqual(profile.props.doctor.specialties, doctor.specialties);
   assert.equal(profile.props.doctor.professionalProfile.title, "Bác sĩ đa khoa");
   assert.equal(profile.props.doctor.averageRating, 4.7);
   assert.equal(profile.props.onSelect, undefined);
+  viewerId = "different-viewer";
+  assert.equal(render().find(({ type }) => type === "ProfessionalProfile"), undefined);
+  viewerId = "viewer";
+  assert.equal(render().find(({ type }) => type === "ProfessionalProfile"), undefined);
+
+  const dropdown = render().find(({ type }) => type === "Dropdown");
+  assert.deepEqual(dropdown.props.options.map(({ id }) => id), ["", ...page.specialties]);
+  dropdown.props.onChange(dropdown.props.options.find(({ id }) => id === "pediatrics"));
+  const search = render().find(({ type }) => type === "TextInput");
+  assert.equal(search.props.placeholder, "Tìm kiếm chuyên gia");
+  search.props.onChangeText("  Bác sĩ An  ");
+  render().find(({ type }) => type === "TextInput").props.onSubmitEditing();
+  render();
+  assert.deepEqual(options.queryKey, ["doctor-specialist-directory", "viewer", "Bác sĩ An", "pediatrics"]);
+  await options.queryFn({ pageParam: 24 });
+  assert.deepEqual(paths.slice(-1), ["/api/doctor/specialists?offset=24&search=B%C3%A1c%20s%C4%A9%20An&specialty=pediatrics"]);
+  runtime.unmount();
 });
 
 function harness(language = "vi", platform = "ios") {
@@ -1836,6 +1889,48 @@ async function openCheckout(h, status, withAttachment = false) {
   return { tree, taskId };
 }
 
+await test("offline prepayment is opt-in and keeps the same request after the transfer", async () => {
+  const h = harness();
+  let tree = await h.openReview(await h.fill());
+  for (const node of nodes(tree).filter(({ props }) => props.accessibilityRole === "checkbox")) node.props.onPress();
+  const payment = { amount: 100000, order_code: "ASINUDRTEST", qr_url: "https://qr.sepay.vn/img?des=ASINUDRTEST" };
+  let paymentStatus = { confirmed: false, waiting_for_doctor: true };
+  h.respond((url, request) => {
+    if (url === "/api/doctor/tasks" && request?.method === "POST") {
+      const data = request.body.allow_prepay_without_doctor ? { payment } : { prepay_offer: { amount: 100000 } };
+      return { data: { ...data, tenant_id: "clinic-on-duty" } };
+    }
+    if (url.includes("/payment?tenant_id=")) return { ok: true, data: paymentStatus };
+  });
+  const posts = () => h.calls.filter(({ url, input }) => url === "/api/doctor/tasks" && input?.method === "POST");
+  h.button(await h.settle(), h.t("doctorConsultationSubmit")).props.onPress();
+  tree = await h.settle();
+  assert.equal(h.get(tree, "PaymentPanel"), undefined);
+  const offer = nodes(tree).find(({ type, props }) => type === "Alert" && props.visible && props.title === h.t("doctorPrepayTitle"));
+  assert.ok(offer);
+  assert.equal(posts().length, 1);
+  assert.equal(posts()[0].input.body.allow_prepay_without_doctor, undefined);
+
+  offer.props.onDismiss();
+  offer.props.buttons[0].onPress();
+  tree = await h.settle();
+  assert.equal(posts().length, 2);
+  assert.equal(posts()[1].input.body.allow_prepay_without_doctor, true);
+  assert.equal(posts()[1].input.body.task_id, posts()[0].input.body.task_id);
+  assert.equal(h.get(tree, "PaymentPanel").props.waitingForDoctor, false);
+  h.get(tree, "PaymentPanel").props.check();
+  tree = await h.settle();
+  assert.equal(h.get(tree, "PaymentPanel").props.waitingForDoctor, true);
+  assert.equal(h.navigation.length, 0);
+  paymentStatus = { confirmed: true, waiting_for_doctor: false, tenant_id: "another-eligible-clinic" };
+  h.notifyPayment();
+  await h.settle();
+  assert.deepEqual(h.navigation, [{
+    pathname: "/doctor-consultation/[taskId]",
+    params: { taskId: posts()[0].input.body.task_id, tenantId: "another-eligible-clinic" },
+  }]);
+});
+
 for (const trigger of ["push", "return from the bank app", "scheduled check"]) {
   await test(`a paid SePay checkout shows a success toast and opens the same chat on ${trigger}`, async () => {
     const h = harness();
@@ -1936,7 +2031,7 @@ await test("the payment sheet opens the live QR immediately and downloads the sa
   const source = "https://qr.sepay.vn/img?acc=0000000000&bank=Vietcombank&amount=100000&des=ASINUTEST";
   const payment = { amount: 100000, order_code: "ASINUTEST", qr_url: source };
   const readPanel = (busy = false) => runtime.render(() => {
-    const panel = ConsultationPaymentPanel({ payment, busy, check: () => checked++, close: () => closed++ });
+    const panel = ConsultationPaymentPanel({ payment, busy, waitingForDoctor: false, check: () => checked++, close: () => closed++ });
     const qr = nodes(panel).find((node) => node.type?.name === "PaymentQr");
     return [...nodes(panel), ...nodes(qr.type(qr.props))];
   });

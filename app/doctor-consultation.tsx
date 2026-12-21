@@ -53,7 +53,16 @@ type CheckinPreviewState = {
   error?: string;
   returnToCheckin?: boolean;
 };
-type DoctorTaskResponse = { ok: boolean; data?: { task_id?: string; tenant_id?: string; payment?: ConsultationPayment } };
+type DoctorTaskResponse = {
+  ok: boolean;
+  data?: {
+    task_id?: string;
+    tenant_id?: string;
+    payment?: ConsultationPayment;
+    reused_payment?: boolean;
+    prepay_offer?: { amount: number };
+  };
+};
 type PendingAttachment = {
   id: string;
   kind: "image" | "pdf";
@@ -260,6 +269,8 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     key: string; taskId: string; tenantId: string; payment: ConsultationPayment;
   } | null>(null);
   const activeCheckout = checkout?.key === pendingSubmissionKey ? checkout : null;
+  const [prepayOffer, setPrepayOffer] = useState<{ key: string; amount: number } | null>(null);
+  const activePrepayOffer = prepayOffer?.key === pendingSubmissionKey ? prepayOffer : null;
   const [pickingAttachment, setPickingAttachment] = useState(false);
   const pickerInFlight = useRef(false);
   const cachedDocument = useRef<string | null>(null);
@@ -505,7 +516,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   };
 
   const paymentStatus = useConsultationPaymentStatus(activeCheckout, {
-    async onConfirmed(isFocused) {
+    async onConfirmed(isFocused, tenantId) {
       if (!activeCheckout || formBusy.current) return;
       const session = healthStoreSession.capture();
       const isCurrent = () => isFocused() && liveDraftKey.current === activeCheckout.key &&
@@ -515,7 +526,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
       formBusy.current = true;
       setIsSubmitting(true);
       try {
-        await finishSubmission(activeCheckout.taskId, activeCheckout.tenantId, "doctorPaymentSuccess", isCurrent);
+        await finishSubmission(activeCheckout.taskId, tenantId, "doctorPaymentSuccess", isCurrent);
       } catch (error) {
         if (isCurrent()) showToast(getApiErrorMessage(error, t, "doctorConsultationAttachmentError"), "error");
       } finally {
@@ -527,7 +538,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
     onError: (error) => showToast(getApiErrorMessage(error, t, "doctorConsultationError"), "error"),
   });
 
-  const submit = async () => {
+  const submit = async (allowPrepay = false) => {
     if (formBusy.current || pickerInFlight.current) return;
     const intakeReady = fromCheckin ? Boolean(attachedCheckin)
       : Boolean(summary.trim() && symptomOnset && progression && severity && screeningReady && emergencyConfirmed);
@@ -559,6 +570,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
             tenant_id: defaultTenantId,
             specialty: "general",
             auto_assign: true,
+            ...(allowPrepay ? { allow_prepay_without_doctor: true } : {}),
             service_flow: "clinical",
             priority: "normal",
             source_channel: "asinu-mobile",
@@ -587,9 +599,16 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
       const routingTenantId = response.data?.tenant_id ?? defaultTenantId;
       if (taskId) {
         sendingAttachments = pendingAttachments.length > 0;
-        await finishSubmission(taskId, routingTenantId, "doctorConsultationSuccess", isCurrent);
+        await finishSubmission(
+          taskId,
+          routingTenantId,
+          response.data?.reused_payment ? "doctorConsultationPaymentReused" : "doctorConsultationSuccess",
+          isCurrent,
+        );
       } else if (response.data?.payment) {
         setCheckout({ key: pendingSubmissionKey, taskId: submissionTaskId, tenantId: routingTenantId, payment: response.data.payment });
+      } else if (response.data?.prepay_offer) {
+        setPrepayOffer({ key: pendingSubmissionKey, amount: response.data.prepay_offer.amount });
       } else {
         await loadTasks();
       }
@@ -715,6 +734,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
         <ConsultationPaymentPanel
           key={activeCheckout.payment.order_code}
           payment={activeCheckout.payment}
+          waitingForDoctor={activeCheckout.payment.waiting_for_doctor === true || paymentStatus.waitingForDoctor}
           busy={isSubmitting || paymentStatus.checking}
           check={paymentStatus.check}
           close={() => setCheckout(null)}
@@ -1068,6 +1088,25 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
         )}
       </KeyboardAvoidingView>
 
+      <AppAlertModal
+        queued
+        visible={Boolean(activePrepayOffer)}
+        title={t("doctorPrepayTitle")}
+        message={t("doctorPrepayMessage")}
+        onDismiss={() => setPrepayOffer(null)}
+        stackButtons
+        buttons={[
+          {
+            text: t("doctorPrepayAction", {
+              amount: new Intl.NumberFormat(screeningLocale === "en" ? "en-US" : "vi-VN", {
+                style: "currency", currency: "VND",
+              }).format(activePrepayOffer?.amount ?? 0),
+            }),
+            onPress: () => void submit(true),
+          },
+          { text: t("doctorConsultationContinueLater"), style: "cancel" },
+        ]}
+      />
       <AppAlertModal
         visible={discardVisible}
         title={t("doctorConsultationDiscardTitle")}

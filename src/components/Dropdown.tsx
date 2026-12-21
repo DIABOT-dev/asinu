@@ -39,6 +39,7 @@ interface DropdownProps {
   loading?: boolean;
   error?: string;
   leftIcon?: React.ReactNode;
+  renderOptionIcon?: (option: DropdownOption) => React.ReactNode;
   triggerStyle?: StyleProp<ViewStyle>;
   triggerTextStyle?: StyleProp<TextStyle>;
   labelStyle?: StyleProp<TextStyle>;
@@ -59,6 +60,7 @@ export function Dropdown({
   loading = false,
   error,
   leftIcon,
+  renderOptionIcon,
   triggerStyle,
   triggerTextStyle,
   labelStyle,
@@ -163,6 +165,9 @@ export function Dropdown({
     optionContent: {
       flex: 1,
     },
+    optionIcon: {
+      marginRight: spacing.sm,
+    },
     optionLabel: {
       color: colors.textPrimary,
       fontWeight: '500',
@@ -225,6 +230,7 @@ export function Dropdown({
       onPress={() => !item.disabled && handleSelect(item)}
       disabled={item.disabled}
     >
+      {renderOptionIcon ? <View style={styles.optionIcon}>{renderOptionIcon(item)}</View> : null}
       <View style={styles.optionContent}>
         <Text style={[
           styles.optionLabel,

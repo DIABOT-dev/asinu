@@ -210,6 +210,7 @@ type ThreadResponse = {
     task_revision?: string;
     summary: string | null;
     initial_request?: InitialRequest | null;
+    paid_retry_waiting?: boolean;
     messages: TaskMessage[];
     doctor_presence?: DoctorPresence | null;
     typing?: {
@@ -391,6 +392,13 @@ function DoctorConsultationThread({
   const typingSendQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [retryingConsultation, setRetryingConsultation] = useState(false);
+  const [retryWaiting, setRetryWaiting] = useState(false);
+  const retryConsultationRequest = useRef<symbol | null>(null);
+  useEffect(() => {
+    if (!focused) setRetryingConsultation(false);
+    return () => { retryConsultationRequest.current = null; };
+  }, [focused]);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
   const [messageActionBusy, setMessageActionBusy] = useState(false);
@@ -581,6 +589,7 @@ function DoctorConsultationThread({
         threadLoadRef.current.taskRevision = response.data.task_revision;
       }
       applyMessages(response.data, messageOrder);
+      if (response.data?.paid_retry_waiting) setRetryWaiting(true);
       if (presenceVersionAtFetch === presenceEventVersion.current) {
         setDoctorPresence(response.data?.doctor_presence ?? null);
       }
@@ -1476,6 +1485,44 @@ function DoctorConsultationThread({
         }).format(followUpDeadline)
       : null;
   const currentStatus = taskStatus?.status;
+  const continueDoctorSearch = async () => {
+    const token = tokenStore.getToken();
+    if (!focused || currentStatus !== "expired" || !token || retryConsultationRequest.current) return;
+    const request = Symbol();
+    retryConsultationRequest.current = request;
+    setRetryingConsultation(true);
+    const isCurrent = () => retryConsultationRequest.current === request && token === tokenStore.getToken();
+    try {
+      const response = await apiClient<{
+        data?: { unpaid?: boolean; task_id?: string; tenant_id?: string; waiting_for_doctor?: boolean };
+      }>(`/api/doctor/tasks/${encodeURIComponent(taskId)}/retry`, {
+        method: "POST",
+        body: { tenant_id: activeTenantId },
+      });
+      if (!isCurrent()) return;
+      if (response.data?.unpaid) {
+        router.push("/doctor-consultation");
+      } else if (response.data?.waiting_for_doctor) {
+        setRetryWaiting(true);
+        showToast(t("doctorConsultationPaidRetryWaiting"), "info");
+      } else if (response.data?.task_id && response.data.tenant_id) {
+        router.replace({
+          pathname: "/doctor-consultation/[taskId]",
+          params: { taskId: response.data.task_id, tenantId: response.data.tenant_id },
+        });
+        showToast(t("doctorConsultationPaidRetrySuccess"), "success");
+      } else {
+        showToast(t("doctorConsultationPaidRetryError"), "error");
+      }
+    } catch (error) {
+      if (isCurrent()) showToast(getApiErrorMessage(error, t, "doctorConsultationPaidRetryError"), "error");
+    } finally {
+      if (retryConsultationRequest.current === request) {
+        retryConsultationRequest.current = null;
+        setRetryingConsultation(false);
+      }
+    }
+  };
   const statusUnknown = !currentStatus;
   const reopenOpen = Boolean(
     ["cancelled", "expired"].includes(currentStatus ?? "") &&
@@ -2984,6 +3031,7 @@ function DoctorConsultationThread({
           <View
             style={[
               styles.closedComposer,
+              currentStatus === "expired" && styles.closedComposerWithAction,
               {
                 backgroundColor: isDark ? colors.surface : "#FFFFFF",
                 borderTopColor: isDark ? colors.border : "#E2E8F0",
@@ -3002,13 +3050,14 @@ function DoctorConsultationThread({
             <Text
               style={[
                 styles.closedComposerText,
+                currentStatus === "expired" && styles.closedComposerWithActionText,
                 { color: colors.textSecondary },
               ]}
             >
               {t(
                 statusUnknown
                   ? "doctorConsultationStatusSyncingHint"
-                  : "doctorConsultationConversationClosed"
+                  : retryWaiting ? "doctorConsultationPaidRetryWaiting" : "doctorConsultationConversationClosed"
               )}
             </Text>
             {statusUnknown && (
@@ -3020,6 +3069,23 @@ function DoctorConsultationThread({
               >
                 <Text style={{ color: colors.primaryText, fontWeight: "600" }}>
                   {t("common:retry")}
+                </Text>
+              </Pressable>
+            )}
+            {currentStatus === "expired" && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("doctorConsultationContinueFindingDoctor")}
+                accessibilityState={{ busy: retryingConsultation, disabled: retryingConsultation }}
+                disabled={retryingConsultation}
+                onPress={() => void continueDoctorSearch()}
+                style={({ pressed }) => [
+                  styles.continueDoctorSearch,
+                  { backgroundColor: colors.primaryText, opacity: pressed ? 0.82 : 1 },
+                ]}
+              >
+                <Text style={[styles.followUpActionText, { color: isDark ? colors.background : colors.surface }]}>
+                  {t(retryingConsultation ? "doctorConsultationPaidRetrySearching" : "doctorConsultationContinueFindingDoctor")}
                 </Text>
               </Pressable>
             )}
@@ -3131,7 +3197,7 @@ function DoctorConsultationThread({
         onDismiss={() => setActionMessageId(null)}
       />
       <AppAlertModal
-        visible={busyModalVisible}
+        visible={busyModalVisible && !retryWaiting}
         stackButtons
         scrollable
         title={
@@ -3160,8 +3226,10 @@ function DoctorConsultationThread({
               ]
             : [
                 {
-                  text: t("doctorConsultationChooseAnother"),
-                  onPress: () => router.replace("/doctor-consultation"),
+                  text: t(currentStatus === "expired" ? "doctorConsultationContinueFindingDoctor" : "doctorConsultationChooseAnother"),
+                  onPress: currentStatus === "expired"
+                    ? continueDoctorSearch
+                    : () => router.replace("/doctor-consultation"),
                 },
                 {
                   text: t("doctorConsultationBusyDismiss"),
@@ -3747,6 +3815,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
+  },
+  closedComposerWithAction: { flexWrap: "wrap" },
+  closedComposerWithActionText: { flex: 1 },
+  continueDoctorSearch: {
+    width: "100%",
+    minHeight: 44,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
   closedComposerIcon: {
     width: 48,
