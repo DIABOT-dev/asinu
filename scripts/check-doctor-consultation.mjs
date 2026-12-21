@@ -411,6 +411,46 @@ await test("history distinguishes completed and expired requests in both themes"
   }
 });
 
+await test("the specialist directory shows public ratings and opens a read-only profile", async () => {
+  const runtime = hooks();
+  const doctor = {
+    doctorId: "doctor-a", fullName: "Bác sĩ An", avatarUrl: null, specialties: ["general"],
+    professionalProfile: { title: "Bác sĩ đa khoa" }, ratingCount: 3, averageRating: 4.7,
+  };
+  const paths = [];
+  const page = { items: [doctor], nextOffset: 24 };
+  let options;
+  const Screen = load("app/doctor-specialists.tsx", {
+    react: runtime,
+    "@tanstack/react-query": { useInfiniteQuery: (value) => { options = value; return { data: { pages: [page] } }; } },
+    "@expo/vector-icons": { Ionicons: "Icon", MaterialCommunityIcons: "Icon" },
+    "react-i18next": { useTranslation: () => ({ t: (key, args) => args ? `${key} ${args.rating ?? ""} ${args.count ?? ""}` : key }) },
+    "react-native": { FlatList: "FlatList", Image: "Image", Pressable: "Pressable", StyleSheet: { create: (styles) => styles }, View: "View" },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+    "../src/components/LoadingIndicator": { LoadingIndicator: "Loading" },
+    "../src/components/ScaledText": { ScaledText: "Text" },
+    "../src/components/Screen": { Screen: "Screen" },
+    "../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
+    "../src/features/auth/auth.store": { useAuthStore: (select) => select({ profile: { id: "viewer" } }) },
+    "../src/features/doctor-consultation/ProfessionalProfileModal": { ProfessionalProfileModal: "ProfessionalProfile" },
+    "../src/hooks/useGuardedRouter": { useGuardedRouter: () => ({}) },
+    "../src/hooks/useThemeColors": { useThemeColors: () => ({ colors: theme.lightColors }) },
+    "../src/lib/apiClient": { apiClient: async (path) => { paths.push(path); return { data: page }; } },
+    "../src/styles": theme,
+  }).default;
+  const list = nodes(runtime.render(Screen)).find(({ type }) => type === "FlatList");
+  await options.queryFn({ pageParam: options.initialPageParam });
+  assert.deepEqual(paths, ["/api/doctor/specialists?offset=0"]);
+  assert.equal(options.getNextPageParam(page), 24);
+  const card = list.props.renderItem({ item: doctor });
+  assert.ok(nodes(card).some(({ type, props }) => type === "Text" && props.children === "doctorConsultationDoctorRating 4.7 3"));
+  card.props.onPress();
+  const profile = nodes(runtime.render(Screen)).find(({ type }) => type === "ProfessionalProfile");
+  assert.equal(profile.props.doctor.professionalProfile.title, "Bác sĩ đa khoa");
+  assert.equal(profile.props.doctor.averageRating, 4.7);
+  assert.equal(profile.props.onSelect, undefined);
+});
+
 function harness(language = "vi", platform = "ios") {
   const runtime = hooks(),
     routeRuntime = hooks(),

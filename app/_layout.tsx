@@ -178,6 +178,7 @@ export default function RootLayout() {
                           <Stack.Screen name="doctor-consultation" />
                           <Stack.Screen name="doctor-consultation/[taskId]" />
                           <Stack.Screen name="doctor-consultation-history" />
+                          <Stack.Screen name="doctor-specialists" options={{ headerShown: false }} />
                           <Stack.Screen
                             name="doctor-interview/[sessionId]"
                             options={{ presentation: "fullScreenModal" }}

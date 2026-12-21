@@ -78,7 +78,7 @@ function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, font
     react: hooks,
     'react-native': { Image: 'Image', Pressable: 'Pressable', ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value },
       useWindowDimensions: () => viewport },
-    '@expo/vector-icons': { Ionicons: 'Icon' }, './ScaledText': { ScaledText: 'Text' },
+    '@expo/vector-icons': { Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' }, './ScaledText': { ScaledText: 'Text' },
     './QuickActionTile': { QuickActionTile },
     'react-i18next': { useTranslation: () => ({ t: (key, values = {}) => {
       const label = catalog[key.split('.')[1]]; assert.ok(label, `${language}/${key}`);
@@ -122,14 +122,14 @@ for (const language of ['vi', 'en']) {
   await test(`${language}: Action groups expose the real destinations with labels and a gold coin`, () => {
     const h = featureGridHarness({ language }), tree = h.render(), nodes = h.nodes(tree);
     const buttons = h.tiles();
-    assert.equal(buttons.length, 15);
+    assert.equal(buttons.length, 16);
     assert.equal(buttons[0].props.testID, 'home-feature-healthHistory');
     for (const button of buttons) {
       assert.equal(button.props.accessibilityRole, 'button'); assert.ok(button.props.accessibilityLabel);
       assert.ok(flatten(button.props.style({ pressed: false })).minHeight >= 44);
       button.props.onPress();
     }
-    assert.deepEqual(h.pushes, ['/(tabs)/tree', '/medication', '/logs', '/doctor-consultation', '/doctor-consultation-history', '/privacy-center', '/care-circle', '/checkin-call/settings', '/checkin-call/voice-settings',
+    assert.deepEqual(h.pushes, ['/(tabs)/tree', '/medication', '/logs', '/doctor-consultation', '/doctor-consultation-history', '/doctor-specialists', '/privacy-center', '/care-circle', '/checkin-call/settings', '/checkin-call/voice-settings',
       '/(tabs)/missions', '/coins', '/coins/redeem', '/checkin-rewards/history']);
     const shop = buttons.find(node => node.props.testID === 'home-feature-coinShop');
     assert.equal(shop.props.accessibilityLabel, language === 'vi' ? 'Đổi xu' : 'Coin shop');
@@ -145,7 +145,7 @@ for (const language of ['vi', 'en']) {
   await test(`${language}: disabled medication and coin features have no Action groups`, () => {
     const h = featureGridHarness({ language, medicationEnabled: false, coinsEnabled: false });
     const ids = h.tiles().map(node => node.props.testID);
-    assert.equal(ids.length, 12);
+    assert.equal(ids.length, 13);
     for (const id of ['medication', 'coins', 'coinShop', 'dailyGift']) {
       assert.ok(!ids.includes(`home-feature-${id}`));
     }
@@ -172,7 +172,7 @@ await test('the care plan flag restores its shortcut while the consultation flag
   assert.deepEqual(enabled.pushes, ['/doctor-care']);
   const h = featureGridHarness({ expertEnabled: false, careEnabled: true });
   const ids = h.tiles().map(node => node.props.testID);
-  for (const id of ['expert', 'consultationHistory', 'consultationData', 'carePlan']) assert.ok(!ids.includes(`home-feature-${id}`));
+  for (const id of ['expert', 'consultationHistory', 'specialistDirectory', 'consultationData', 'carePlan']) assert.ok(!ids.includes(`home-feature-${id}`));
   assert.ok(ids.includes('home-feature-family'));
 });
 
@@ -182,28 +182,26 @@ for (const [width, multiplier] of [[393, 1], [320, 1], [393, 1.6]]) {
     assert.ok(!nodes.some(n => n.type === 'ScrollView'));
     const groups = nodes.filter(n => n.props?.testID?.startsWith('operations-group-'));
     assert.deepEqual(groups.map(n => n.props.testID), ['operations-group-health', 'operations-group-consultation', 'operations-group-connections', 'operations-group-rewards']);
-    assert.deepEqual(groups.map(g => h.nodes(g).filter(n => n.type === 'Pressable').length), [4, 3, 4, 4]);
-    assert.equal(h.tiles().length, 15);
+    assert.deepEqual(groups.map(g => h.nodes(g).filter(n => n.type === 'Pressable').length), [4, 4, 4, 4]);
+    assert.equal(h.tiles().length, 16);
   });
 }
 await test('a disabled consultation feature removes the entire empty group', () => {
   const h = featureGridHarness({ expertEnabled: false });
   assert.ok(!h.nodes(h.render()).some(n => n.props?.testID === 'operations-group-consultation'));
 });
-await test('expert consultation shows an unframed portrait and opens the consultation screen', () => {
+await test('the consultation uses a chat icon and the specialist directory uses a doctor icon', () => {
   const h = featureGridHarness({ medicationEnabled: false, coinsEnabled: false });
   const group = h.nodes(h.render()).find(n => n.props?.testID === 'operations-group-consultation');
   const nodes = h.nodes(group);
   const expert = nodes.find(n => n.props?.testID === 'home-feature-expert');
-  const portrait = h.nodes(expert).find(n => n.type === 'Image');
-  assert.ok(portrait.props.source.endsWith('expert-consultation-portrait-v2.png'));
-  const frameStyle = (tile) => flatten(tile.props.children({ pressed: false }).props.children[0].props.style);
-  assert.equal(frameStyle(expert).borderWidth, undefined);
-  assert.equal(frameStyle(expert).backgroundColor, undefined);
-  assert.equal(frameStyle(expert).elevation, undefined);
-  assert.equal(frameStyle(nodes.find(n => n.props?.testID === 'home-feature-consultationHistory')).borderWidth, 1);
+  const directory = nodes.find(n => n.props?.testID === 'home-feature-specialistDirectory');
+  assert.ok(h.nodes(expert).some(n => n.type === 'Icon' && n.props.name === 'chatbubble-ellipses-outline'));
+  assert.ok(h.nodes(directory).some(n => n.type === 'Icon' && n.props.name === 'doctor'));
   expert.props.onPress();
   assert.equal(h.pushes.at(-1), '/doctor-consultation');
+  directory.props.onPress();
+  assert.equal(h.pushes.at(-1), '/doctor-specialists');
 });
 
 await test('assistant permissions deep link opens the relocated permissions modal once', () => {

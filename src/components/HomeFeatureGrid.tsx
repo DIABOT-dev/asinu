@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { ScaledText as Text } from './ScaledText';
 import { useGuardedRouter } from '../hooks/useGuardedRouter';
@@ -33,13 +33,18 @@ const actions = [
   {
     id: 'expert',
     route: '/doctor-consultation',
-    image: require('../../assets/images/care-circle/expert-consultation-portrait-v2.png'),
+    icon: 'chatbubble-ellipses-outline',
     expertOnly: true,
   },
   {
     id: 'consultationHistory',
     route: '/doctor-consultation-history',
     icon: 'chatbubbles-outline',
+    expertOnly: true,
+  },
+  {
+    id: 'specialistDirectory',
+    route: '/doctor-specialists',
     expertOnly: true,
   },
   {
@@ -89,7 +94,7 @@ const featureGroups = [
   { id: 'health', actions: ['healthHistory', 'medication', 'journal', 'reminderSchedule'] },
   {
     id: 'consultation',
-    actions: ['expert', 'consultationHistory', 'consultationData', 'carePlan'],
+    actions: ['expert', 'consultationHistory', 'specialistDirectory', 'consultationData', 'carePlan'],
   },
   {
     id: 'connections',
@@ -182,7 +187,6 @@ export function HomeFeatureGrid({
                   key={action.id}
                   testID={`home-feature-${action.id}`}
                   label={t(`quickActions.${action.id}`)}
-                  framed={action.id !== 'expert'}
                   onPress={() =>
                     'route' in action
                       ? router.push(action.route)
@@ -190,7 +194,9 @@ export function HomeFeatureGrid({
                   }
                   style={{ width: tileWidth }}
                   icon={
-                    'image' in action ? (
+                    action.id === 'specialistDirectory' ? (
+                      <MaterialCommunityIcons name="doctor" size={36} color={colors.primaryText} accessible={false} />
+                    ) : 'image' in action ? (
                       <Image
                         source={action.image}
                         accessible={false}

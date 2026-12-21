@@ -342,6 +342,7 @@ const consultationRoutes = new Set([
   "doctor-consultation",
   "doctor-consultation/[taskId]",
   "doctor-consultation-history",
+  "doctor-specialists",
   "doctor-interview/[sessionId]",
   "privacy-center",
 ]);
