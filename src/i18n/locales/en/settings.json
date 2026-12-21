@@ -2,6 +2,7 @@
   "title": "Settings",
   "doctorConsultation": "Consult a specialist",
   "doctorConsultationHistory": "Consultation history",
+  "doctorConsultationHistoryCardTitle": "Consultation",
   "doctorConsultationHistoryFilterStatus": "Status",
   "doctorConsultationHistoryFilterPeriod": "Time period",
   "doctorConsultationHistoryAnyStatus": "All statuses",

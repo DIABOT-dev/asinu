@@ -67,6 +67,13 @@ const previewText = (
   attachmentLabel: string,
   voiceLabel: string
 ) => {
+  const summary = task.summary?.trim();
+  if (summary) {
+    // The request separates the patient's description from screening with a blank line.
+    const [description, screening] = summary.split(/\r?\n[ \t]*\r?\n/, 2);
+    return (screening ? description : description?.split(/\r?\n/, 1)[0])?.replace(/\s+/g, " ");
+  }
+  if (task.latest_sender_type !== "patient") return null;
   const message = task.latest_message?.trim();
   if (message?.startsWith("[ASINU_ATTACHMENT]")) return attachmentLabel;
   if (message?.startsWith("[ASINU_VOICE]")) return voiceLabel;
@@ -190,11 +197,7 @@ export default function DoctorConsultationHistoryScreen() {
       const active = !TERMINAL_STATUSES.has(status) || Boolean(followup);
       const urgent = status === "emergency_referred";
       const appearance = consultationStatusAppearance(status, isDark);
-      const [subject, ...summary] = (item.summary ?? "")
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean);
-      const title = subject || tHome("doctorConsultationHeaderTitle");
+      const title = tSettings("doctorConsultationHistoryCardTitle");
       const statusLabel = tHome(statusKey(item.status), {
         defaultValue: tHome("doctorConsultationStatusUnknown"),
       });
@@ -205,12 +208,11 @@ export default function DoctorConsultationHistoryScreen() {
         item.created_at,
         i18n.resolvedLanguage ?? i18n.language
       );
-      const preview =
-        previewText(
-          item,
-          tHome("doctorConsultationAttachPhoto"),
-          tHome("doctorConsultationVoiceMessage")
-        ) || summary.join(" ");
+      const preview = previewText(
+        item,
+        tHome("doctorConsultationReplyAttachment"),
+        tHome("doctorConsultationVoiceMessage")
+      );
       return (
         <Pressable
           accessibilityRole="button"
@@ -481,18 +483,18 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
       borderColor: colors.border,
       borderWidth: 1,
       borderRadius: radius.xl,
-      gap: spacing.md,
-      padding: spacing.lg,
+      gap: spacing.sm,
+      padding: spacing.md,
       ...shadows.sm,
     },
     taskContent: {
       flexDirection: "row",
       alignItems: "center",
-      gap: spacing.md,
+      gap: spacing.sm,
     },
     taskIcon: {
-      width: 44,
-      height: 44,
+      width: 36,
+      height: 36,
       alignSelf: "flex-start",
     },
     followup: {
@@ -512,15 +514,16 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
       marginTop: spacing.xs,
     },
     taskMetaRow: {
-      alignItems: "flex-start",
+      alignItems: "center",
       flexDirection: "row",
+      flexWrap: "wrap",
       gap: spacing.sm,
     },
     taskDateGroup: {
       flexDirection: "row",
       alignItems: "center",
-      maxWidth: "55%",
-      paddingVertical: spacing.xs + 1,
+      maxWidth: "100%",
+      paddingVertical: spacing.xs,
       gap: spacing.xs,
     },
     taskDate: {
@@ -538,7 +541,7 @@ function createStyles(colors: ReturnType<typeof useThemeColors>["colors"]) {
       gap: spacing.xs,
       borderRadius: radius.full,
       backgroundColor: colors.surfaceMuted,
-      paddingHorizontal: spacing.md,
+      paddingHorizontal: spacing.sm,
       paddingVertical: spacing.xs,
     },
     statusActive: {

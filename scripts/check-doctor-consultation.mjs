@@ -218,7 +218,7 @@ for (const language of ["vi", "en"]) for (const platform of ["ios", "android"]) 
   });
 }
 
-async function historyHarness(tasks, isDark = false, clinics = []) {
+async function historyHarness(tasks, isDark = false, clinics = [], language = "vi") {
   const runtime = hooks();
   const navigation = [];
   const requests = [];
@@ -246,10 +246,10 @@ async function historyHarness(tasks, isDark = false, clinics = []) {
     },
     "react-i18next": {
       useTranslation(name) {
-        const catalog = JSON.parse(read(`src/i18n/locales/vi/${name}.json`));
+        const catalog = JSON.parse(read(`src/i18n/locales/${language}/${name}.json`));
         return {
           t: (key, options) => catalog[key] ?? options?.defaultValue,
-          i18n: { language: "vi" },
+          i18n: { language },
         };
       },
     },
@@ -287,23 +287,24 @@ async function historyHarness(tasks, isDark = false, clinics = []) {
   return { ...(await render()), render, colors, navigation, requests };
 }
 
-await test("history cards put the consultation subject first and keep the latest message and destination", async () => {
+await test("history cards show the localized consultation title and original concern instead of screening and rating text", async () => {
   const item = {
     task_id: "consultation-1",
     tenant_id: "clinic-1",
-    status: "started",
-    summary: "Đau đầu\nĐã ghi nhận thông tin sàng lọc để chuyển cho chuyên gia.",
-    latest_message: "Chào bạn",
+    status: "completed",
+    summary: "Đau bụng dưới\nMỗi khi ăn sáng.\n\nĐã ghi nhận thông tin sàng lọc để chuyển cho chuyên gia.",
+    latest_message: "Nếu hài lòng với buổi tư vấn, bác có thể tặng bác sĩ 5 sao.",
+    latest_sender_type: "doctor",
     created_at: "2026-11-19T08:27:00Z",
   };
-  for (const isDark of [false, true]) {
-    const { list, screen, colors, navigation } = await historyHarness([item], isDark);
+  for (const [language, isDark] of [["vi", false], ["en", true]]) {
+    const { list, colors, navigation } = await historyHarness([item], isDark, [], language);
     assert.deepEqual(list.data.map(({ task_id }) => task_id), ["consultation-1"]);
-    assert.ok(!nodes(screen).some((node) => node.props?.children === "Đang chờ hoặc đang tư vấn"));
     const card = list.renderItem({ item });
     const text = nodes(card).filter(({ type }) => type === "Text").map(({ props }) => props.children);
-    assert.deepEqual(text.slice(0, 2), ["Đau đầu", "Chào bạn"]);
-    assert.ok(text.includes("Đang tư vấn"));
+    assert.deepEqual(text.slice(0, 2), [language === "vi" ? "Cuộc tư vấn" : "Consultation", "Đau bụng dưới Mỗi khi ăn sáng."]);
+    assert.match(card.props.accessibilityLabel, /2026/);
+    assert.doesNotMatch(card.props.accessibilityLabel, /sàng lọc|5 sao/);
     assert.equal(card.props.style({ pressed: false })[0].backgroundColor, colors.surface);
     assert.equal(card.props.style({ pressed: false })[0].borderWidth, 1);
     card.props.onPress();
@@ -314,7 +315,7 @@ await test("history cards put the consultation subject first and keep the latest
   }
 });
 
-await test("history cards keep closed cases and follow-ups legible when later messages are absent or are attachments", async () => {
+await test("history cards preserve legacy summaries and show only patient content when a summary is missing", async () => {
   const closed = {
     task_id: "closed-1",
     status: "completed",
@@ -326,17 +327,28 @@ await test("history cards keep closed cases and follow-ups legible when later me
     task_id: "followup-1",
     created_at: "2026-11-19T08:30:00Z",
     follow_up_until: "2099-09-01T00:00:00Z",
+    summary: "",
     latest_message: "[ASINU_VOICE] private attachment metadata",
+    latest_sender_type: "patient",
   };
-  const { list } = await historyHarness([closed, followup]);
-  assert.deepEqual(list.data.map(({ task_id }) => task_id), ["followup-1", "closed-1"]);
+  const noticeOnly = {
+    ...closed,
+    task_id: "notice-only",
+    created_at: "2026-11-19T08:25:00Z",
+    summary: "",
+    latest_message: "Nếu hài lòng với buổi tư vấn, bác có thể tặng bác sĩ 5 sao.",
+    latest_sender_type: "doctor",
+  };
+  const { list } = await historyHarness([closed, followup, noticeOnly]);
+  assert.deepEqual(list.data.map(({ task_id }) => task_id), ["followup-1", "closed-1", "notice-only"]);
   const testText = (item) =>
     nodes(list.renderItem({ item })).filter(({ type }) => type === "Text").map(({ props }) => props.children);
-  assert.ok(testText(closed).includes("Ghi chú từ ca tư vấn."));
+  assert.deepEqual(testText(closed).slice(0, 2), ["Cuộc tư vấn", "Tư vấn huyết áp"]);
   assert.ok(testText(closed).includes("Ca tư vấn đã hoàn tất"));
   assert.ok(testText(followup).includes("Có thể trao đổi thêm"));
   assert.ok(testText(followup).includes(JSON.parse(read("src/i18n/locales/vi/home.json")).doctorConsultationVoiceMessage));
   assert.ok(!testText(followup).some((text) => String(text).includes("private attachment metadata")));
+  assert.ok(!testText(noticeOnly).includes(noticeOnly.latest_message));
 });
 
 await test("history sends both selected filters to each clinic and can return to all results", async () => {
