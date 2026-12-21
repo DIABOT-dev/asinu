@@ -114,6 +114,7 @@ const REFRESH_BY_TYPE: Record<string, RealtimeRefreshTarget[]> = {
   engagement:              ['notifications'],
   doctor_message:          ['notifications'],
   doctor_consultation_accepted: ['notifications'],
+  doctor_consultation_completed: ['notifications'],
   doctor_consultation_payment_confirmed: ['consultationPayment', 'notifications'],
   doctor_ivr_session:      ['notifications'],
   doctor_ivr_reply:        ['notifications'],

@@ -146,6 +146,10 @@ function harness(language = "vi", initialStatus = null, media = {}) {
         },
       };
     }
+    if (url.endsWith("/follow-up/close")) {
+      status = { ...status, follow_up_open: false, follow_up_until: new Date(now).toISOString() };
+      return { ok: true, data: status };
+    }
     if (url.includes("/messages?")) {
       const response = {
         data: {
@@ -1109,14 +1113,22 @@ await test("closed conversations omit repeated status labels in both themes", as
 });
 
 await test("completed follow-up stays messageable only within the server-approved window", async () => {
+  const deadline = new Date(Date.now() + 600_000);
   const h = harness("vi", {
     status: "completed",
     rateable: true,
     follow_up_open: true,
-    follow_up_until: new Date(Date.now() + 3600000).toISOString(),
+    follow_up_until: deadline.toISOString(),
   });
   try {
     const tree = await h.settle();
+    const deadlineLabel = new Intl.DateTimeFormat("vi-VN", {
+      hour: "numeric",
+      minute: "2-digit",
+      day: "numeric",
+      month: "short",
+    }).format(deadline);
+    assert.ok(h.texts(tree).includes(h.t("doctorConsultationFollowUpWindow", { deadline: deadlineLabel })));
     const composer = h.composer(tree);
     const resultEntry = nodes(tree).find((node) => node.type === "IvrEntry");
     let focused = false;
@@ -1128,8 +1140,38 @@ await test("completed follow-up stays messageable only within the server-approve
     resultEntry.props.onAskDoctor();
     assert.equal(focused, true);
 
-    const expired = await h.advanceTime(3_600_100);
+    const expired = await h.advanceTime(600_100);
     assert.equal(nodes(expired).find((node) => node.type === "IvrEntry").props.onAskDoctor, undefined);
+    assert.ok(h.texts(expired).includes(h.t("doctorConsultationConversationClosed")));
+  } finally {
+    h.cleanup();
+  }
+});
+
+await test("follow-up actions focus the same chat and close the completed case immediately", async () => {
+  const h = harness("vi", {
+    status: "completed",
+    rateable: true,
+    follow_up_open: true,
+    follow_up_until: new Date(Date.now() + 600_000).toISOString(),
+  });
+  try {
+    const tree = await h.settle();
+    const action = (key) => nodes(tree).find((node) =>
+      node.type === "Button" && h.texts(node).includes(h.t(key))
+    );
+    const composer = h.composer(tree);
+    let focused = false;
+    composer.props.ref.current = { focus: () => { focused = true; }, blur() {} };
+    action("doctorConsultationFollowUpAsk").props.onPress();
+    assert.equal(focused, true);
+    action("doctorConsultationFollowUpEnd").props.onPress();
+    const closed = await h.settle();
+    const request = h.calls.find(({ url }) => url.endsWith("/follow-up/close"));
+    assert.equal(request.url, "/api/doctor/tasks/new-task/follow-up/close");
+    assert.equal(h.composer(closed), undefined);
+    assert.ok(h.texts(closed).includes(h.t("doctorConsultationConversationClosed")));
+    assert.ok(h.toasts.some(({ message, type }) => message === h.t("doctorConsultationFollowUpEnded") && type === "success"));
   } finally {
     h.cleanup();
   }

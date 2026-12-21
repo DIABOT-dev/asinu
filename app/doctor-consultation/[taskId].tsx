@@ -443,6 +443,8 @@ function DoctorConsultationThread({
     needsRecovery: false,
   });
   const [statusClock, setStatusClock] = useState(() => Date.now());
+  const [closingFollowUp, setClosingFollowUp] = useState(false);
+  const followUpCloseRef = useRef<symbol | "closed" | null>(null);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [busyModalVisible, setBusyModalVisible] = useState(false);
   const [callingMode, setCallingMode] = useState<ConsultationCallMode | null>(null);
@@ -622,7 +624,12 @@ function DoctorConsultationThread({
         setRating(resolvedTaskStatus.rating_score);
         setRatingSubmitted(true);
       }
-      setTaskStatus(resolvedTaskStatus);
+      setTaskStatus((currentStatus) =>
+        followUpCloseRef.current === "closed" &&
+        (resolvedTaskStatus?.status !== "completed" || resolvedTaskStatus.follow_up_open !== false)
+          ? currentStatus
+          : resolvedTaskStatus
+      );
       if (
         (resolvedTaskStatus?.status === "expired" ||
           (resolvedTaskStatus?.status === "cancelled" &&
@@ -664,6 +671,8 @@ function DoctorConsultationThread({
     setConsultationCall(null);
     setPendingCall(null);
     setCancellingCall(false);
+    followUpCloseRef.current = null;
+    setClosingFollowUp(false);
   }, [taskId, activeTenantId]);
 
   useEffect(() => {
@@ -834,6 +843,8 @@ function DoctorConsultationThread({
       photoAttempt.current++;
       setPhoto(null);
       ratingRequest.current = null;
+      followUpCloseRef.current = null;
+      setClosingFollowUp(false);
       setRatingModalVisible(false);
       setRating(0);
       setRatingComment("");
@@ -939,7 +950,7 @@ function DoctorConsultationThread({
 
   const send = async () => {
     const content = draft.trim();
-    if (!taskId || !content || sending || !conversationOpen) return;
+    if (!taskId || !content || sending || !conversationOpen || followUpCloseRef.current) return;
     const repliedTo = replyTarget?.id;
     patientTypingRef.current?.stop();
     setSending(true);
@@ -1034,7 +1045,7 @@ function DoctorConsultationThread({
   };
 
   const startVoiceRecording = async () => {
-    if (recording || sending || !conversationOpen) return;
+    if (recording || sending || !conversationOpen || followUpCloseRef.current) return;
     try {
       const permission = await Audio.requestPermissionsAsync();
       if (!permission.granted) {
@@ -1274,7 +1285,7 @@ function DoctorConsultationThread({
   };
 
   const handlePickImage = async () => {
-    if (!taskId || sending || recording || !conversationOpen) return;
+    if (!taskId || sending || recording || !conversationOpen || followUpCloseRef.current) return;
     const repliedTo = replyTarget?.id;
     let convertedPhoto: NativeFile | undefined;
     setSending(true);
@@ -1449,12 +1460,21 @@ function DoctorConsultationThread({
     "emergency_referred",
     "forwarded",
   ];
+  const followUpDeadline = Date.parse(taskStatus?.follow_up_until ?? "");
   const followUpOpen = Boolean(
     taskStatus?.status === "completed" &&
       taskStatus.follow_up_open === true &&
-      (!taskStatus.follow_up_until ||
-        new Date(taskStatus.follow_up_until).getTime() > statusClock)
+      (!taskStatus.follow_up_until || followUpDeadline > statusClock)
   );
+  const followUpDeadlineLabel =
+    followUpOpen && Number.isFinite(followUpDeadline)
+      ? new Intl.DateTimeFormat(i18n.language === "en" ? "en-US" : "vi-VN", {
+          hour: "numeric",
+          minute: "2-digit",
+          day: "numeric",
+          month: "short",
+        }).format(followUpDeadline)
+      : null;
   const currentStatus = taskStatus?.status;
   const statusUnknown = !currentStatus;
   const reopenOpen = Boolean(
@@ -1467,6 +1487,36 @@ function DoctorConsultationThread({
     ? (reopenOpen || !terminalStatuses.includes(currentStatus)) &&
       (currentStatus !== "completed" || followUpOpen)
     : false;
+  const endFollowUp = async () => {
+    if (!taskId || !followUpOpen || sending || recording || followUpCloseRef.current) return;
+    const token = tokenStore.getToken();
+    if (!token) return;
+    const request = Symbol();
+    followUpCloseRef.current = request;
+    setClosingFollowUp(true);
+    const isCurrent = () => followUpCloseRef.current === request && tokenStore.getToken() === token;
+    try {
+      const response = await apiClient<{ data: Pick<TaskStatusResponse, "status" | "follow_up_open" | "follow_up_until"> }>(
+        `/api/doctor/tasks/${encodeURIComponent(taskId)}/follow-up/close`,
+        { method: "POST", body: { tenant_id: activeTenantId } }
+      );
+      if (!isCurrent()) return;
+      followUpCloseRef.current = "closed";
+      setClosingFollowUp(false);
+      setTaskStatus((current) => current ? { ...current, ...response.data, follow_up_open: false } : current);
+      patientTypingRef.current?.stop();
+      composerInputRef.current?.blur();
+      setReplyToId(null);
+      showToast(t("doctorConsultationFollowUpEnded"), "success");
+    } catch {
+      if (isCurrent()) showToast(t("doctorConsultationFollowUpEndError"), "error");
+    } finally {
+      if (isCurrent()) {
+        followUpCloseRef.current = null;
+        setClosingFollowUp(false);
+      }
+    }
+  };
   useEffect(() => {
     if (!focused || loading || !conversationOpen || askDoctor !== "1") return;
     const frame = requestAnimationFrame(() => {
@@ -2760,9 +2810,46 @@ function DoctorConsultationThread({
 
         {/* Composer Toolbar */}
         {conversationOpen && followUpOpen && (
-          <Text style={[styles.composerHint, { color: colors.textSecondary }]}>
-            {t("doctorConsultationFollowUpOpen")}
-          </Text>
+          <View style={[styles.followUpNotice, { backgroundColor: colors.surfaceMuted }]}>
+            <View style={styles.followUpNoticeTitle} accessibilityLiveRegion="polite">
+              <Ionicons name="time-outline" size={19} color={colors.primaryText} />
+              <Text style={[styles.followUpNoticeHeading, { color: colors.textPrimary }]}>
+                {followUpDeadlineLabel
+                  ? t(followUpDeadline - Date.now() <= 600_000
+                      ? "doctorConsultationFollowUpWindow"
+                      : "doctorConsultationFollowUpDeadline", { deadline: followUpDeadlineLabel })
+                  : t("doctorConsultationFollowUpOpen")}
+              </Text>
+            </View>
+            <Text style={[styles.followUpNoticeBody, { color: colors.textSecondary }]}>
+              {t("doctorConsultationFollowUpResponse")}
+            </Text>
+            <View style={styles.followUpActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={closingFollowUp}
+                onPress={() => composerInputRef.current?.focus()}
+                style={styles.followUpAction}
+              >
+                <Text style={[styles.followUpActionText, { color: colors.primaryText }]}>
+                  {t("doctorConsultationFollowUpAsk")}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ busy: closingFollowUp }}
+                disabled={closingFollowUp || sending || recording}
+                onPress={() => void endFollowUp()}
+                style={styles.followUpAction}
+              >
+                {closingFollowUp ? <LoadingIndicator size="small" color={colors.textSecondary} /> : (
+                  <Text style={[styles.followUpActionText, { color: colors.textSecondary }]}>
+                    {t("doctorConsultationFollowUpEnd")}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
         )}
         {conversationOpen && replyTarget && (
           <View style={[styles.replyComposer, { backgroundColor: colors.surfaceMuted }]}>
@@ -2804,7 +2891,7 @@ function DoctorConsultationThread({
             >
               <Pressable
                 onPress={() => void handlePickImage()}
-                disabled={sending || recording}
+                disabled={sending || recording || closingFollowUp}
                 style={styles.imagePickerBtn}
                 hitSlop={8}
                 accessibilityLabel={t("doctorConsultationAttachPhoto")}
@@ -2823,7 +2910,7 @@ function DoctorConsultationThread({
                     ? t("doctorConsultationStopVoice")
                     : t("doctorConsultationRecordVoice")
                 }
-                disabled={sending}
+                disabled={sending || closingFollowUp}
                 onPress={() =>
                   recording
                     ? void stopVoiceRecording()
@@ -2850,6 +2937,7 @@ function DoctorConsultationThread({
               <TextInput
                 ref={composerInputRef}
                 multiline
+                editable={!closingFollowUp}
                 maxLength={5000}
                 onBlur={() => patientTypingRef.current?.stop()}
                 onChangeText={(text) => {
@@ -2870,13 +2958,13 @@ function DoctorConsultationThread({
             </View>
 
             <Pressable
-              disabled={!draft.trim() || sending}
+              disabled={!draft.trim() || sending || closingFollowUp}
               onPress={() => void send()}
               style={[
                 styles.sendCircleButton,
                 sending && styles.loadingIconControl,
                 {
-                  opacity: !draft.trim() || sending ? 0.6 : 1,
+                  opacity: !draft.trim() || sending || closingFollowUp ? 0.6 : 1,
                 },
               ]}
             >
@@ -3616,10 +3704,40 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     backgroundColor: "transparent",
   },
-  composerHint: {
-    fontSize: 13,
-    paddingHorizontal: spacing.lg,
+  followUpNotice: {
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
+    borderRadius: 12,
+  },
+  followUpNoticeTitle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+  },
+  followUpNoticeHeading: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  followUpNoticeBody: {
+    fontSize: 13,
+    marginTop: spacing.xs,
+  },
+  followUpActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.md,
+  },
+  followUpAction: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: "center",
+  },
+  followUpActionText: {
+    fontSize: 13,
+    fontWeight: "700",
   },
   closedComposer: {
     alignItems: "center",
