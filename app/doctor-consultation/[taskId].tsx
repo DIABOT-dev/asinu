@@ -589,7 +589,11 @@ function DoctorConsultationThread({
         threadLoadRef.current.taskRevision = response.data.task_revision;
       }
       applyMessages(response.data, messageOrder);
-      if (response.data?.paid_retry_waiting) setRetryWaiting(true);
+      const paidRetryWaiting = response.data?.paid_retry_waiting === true;
+      if (paidRetryWaiting) {
+        setRetryWaiting(true);
+        setBusyModalVisible(false);
+      }
       if (presenceVersionAtFetch === presenceEventVersion.current) {
         setDoctorPresence(response.data?.doctor_presence ?? null);
       }
@@ -643,7 +647,7 @@ function DoctorConsultationThread({
         (resolvedTaskStatus?.status === "expired" ||
           (resolvedTaskStatus?.status === "cancelled" &&
             resolvedTaskStatus.reopen_open === true)) &&
-        !busyModalShownRef.current
+        !paidRetryWaiting && !busyModalShownRef.current
       ) {
         busyModalShownRef.current = true;
         setBusyModalVisible(true);
@@ -1504,6 +1508,7 @@ function DoctorConsultationThread({
         router.push("/doctor-consultation");
       } else if (response.data?.waiting_for_doctor) {
         setRetryWaiting(true);
+        setBusyModalVisible(false);
         showToast(t("doctorConsultationPaidRetryWaiting"), "info");
       } else if (response.data?.task_id && response.data.tenant_id) {
         router.replace({
@@ -3197,7 +3202,7 @@ function DoctorConsultationThread({
         onDismiss={() => setActionMessageId(null)}
       />
       <AppAlertModal
-        visible={busyModalVisible && !retryWaiting}
+        visible={busyModalVisible}
         stackButtons
         scrollable
         title={
