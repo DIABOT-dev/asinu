@@ -190,7 +190,7 @@ await test('a disabled consultation feature removes the entire empty group', () 
   const h = featureGridHarness({ expertEnabled: false });
   assert.ok(!h.nodes(h.render()).some(n => n.props?.testID === 'operations-group-consultation'));
 });
-await test('consultation uses an encounter photo and directory uses a distinct portrait', () => {
+await test('consultation and directory use distinct illustrations', () => {
   const h = featureGridHarness({ medicationEnabled: false, coinsEnabled: false });
   const group = h.nodes(h.render()).find(n => n.props?.testID === 'operations-group-consultation');
   const nodes = h.nodes(group);
@@ -198,11 +198,11 @@ await test('consultation uses an encounter photo and directory uses a distinct p
   const directory = nodes.find(n => n.props?.testID === 'home-feature-specialistDirectory');
   assert.equal(expert.props.accessibilityLabel, 'Tư vấn chuyên gia');
   const consultationImage = h.nodes(expert).find(n => n.type === 'Image');
-  assert.ok(consultationImage.props.source.endsWith('expert-consultation-scene-v1.png'));
+  assert.ok(consultationImage.props.source.endsWith('expert-consultation-illustration.png'));
   assert.equal(flatten(expert.props.children({ pressed: false }).props.children[0].props.style).borderWidth, undefined);
   assert.equal(directory.props.accessibilityLabel, 'Danh sách chuyên gia');
-  const directoryPortrait = h.nodes(directory).find(n => n.type === 'Image');
-  assert.ok(directoryPortrait.props.source.endsWith('specialist-directory-portrait.png'));
+  const directoryImage = h.nodes(directory).find(n => n.type === 'Image');
+  assert.ok(directoryImage.props.source.endsWith('specialist-directory-illustration.png'));
   assert.equal(flatten(directory.props.children({ pressed: false }).props.children[0].props.style).borderWidth, undefined);
   expert.props.onPress();
   assert.equal(h.pushes.at(-1), '/doctor-consultation');

@@ -21,7 +21,7 @@ export function HomeConnections() {
           {
             label: t("connectionExpert"),
             route: "/doctor-consultation",
-            image: require("../../assets/images/care-circle/expert-consultation-portrait-v2.png"),
+            image: require("../../assets/images/care-circle/expert-consultation-illustration.png"),
           },
         ]
       : []),
