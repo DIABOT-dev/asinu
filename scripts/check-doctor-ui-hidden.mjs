@@ -85,9 +85,10 @@ function hasVisibilityGuard(node, tree, flag = "isDoctorFeaturesEnabled") {
           continue;
         }
         const body = statement.thenStatement;
+        const exits = (action) => ts.isReturnStatement(action) || ts.isThrowStatement(action);
         if (
-          ts.isReturnStatement(body) ||
-          (ts.isBlock(body) && body.statements.some(ts.isReturnStatement))
+          exits(body) ||
+          (ts.isBlock(body) && body.statements.some(exits))
         ) {
           return true;
         }
@@ -502,7 +503,10 @@ await test("every navigation call, href and Dr.Asinu API action across the entir
         const line =
           tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
         const destinations = doctorApi ? resolve(node.arguments[0]) : values;
-        const consultationOnly = destinations.every((value) => /^\/(?:doctor-consultation(?:[/?#-]|$)|privacy-center(?:[/?#]|$))|^\/api\/doctor\/(?:tasks|clinics|specialists|specialty-options|screening)(?:[/?#]|$)/.test(value));
+        const consultationOnly = destinations.every((value) =>
+          /^\/(?:doctor-consultation(?:[/?#-]|$)|privacy-center(?:[/?#]|$))|^\/api\/doctor\/(?:tasks|clinics|specialists|specialty-options|screening)(?:[/?#]|$)/.test(value) ||
+          /^\/api\/doctor\/e2ee\/tasks\/[^/]+\/session$/u.test(value)
+        );
         const ivrCallOnly = destinations.every(value => /^\/doctor-call\/|^\/api\/doctor\/ivr\/calls\//.test(value));
         assert.ok(
           hasVisibilityGuard(node, tree) || (ivrCallOnly && hasVisibilityGuard(node, tree, 'isDoctorIvrCallEnabled')) || (consultationOnly && hasVisibilityGuard(node, tree, 'isExpertConsultationEnabled')),

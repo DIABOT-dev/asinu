@@ -220,7 +220,10 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       },
       "../../src/features/doctor-consultation/encrypted-consultation": evaluate(
         "src/features/doctor-consultation/encrypted-consultation.ts",
-        { "../../lib/apiClient": { apiClient } },
+        {
+          "../../lib/apiClient": { apiClient },
+          "../../lib/appEnv": { isExpertConsultationEnabled: media.expertConsultationEnabled ?? true },
+        },
       ),
       "../../src/features/doctor-consultation/ProfessionalProfileModal": { ProfessionalProfileModal: "ProfessionalProfile" },
       "../../src/features/doctor-consultation/consultation-call": consultationCall,
@@ -492,6 +495,17 @@ await test("encrypted consultations open the encrypted chat without starting the
       url: "/api/doctor/e2ee/tasks/new-task/session",
       input: { method: "POST", body: { tenant_id: "clinic-demo" } },
     }]);
+    assert.equal(h.sockets.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+await test("disabled consultations never request an encrypted session", async () => {
+  const h = harness("vi", null, { expertConsultationEnabled: false });
+  try {
+    assert.equal((await h.settle()).type, "EncryptionPending");
+    assert.equal(h.calls.length, 0);
     assert.equal(h.sockets.length, 0);
   } finally {
     h.cleanup();

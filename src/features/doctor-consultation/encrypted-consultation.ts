@@ -1,5 +1,6 @@
 import type { Configuration } from "@phantom/react-native-juicebox-sdk";
 import { apiClient } from "../../lib/apiClient";
+import { isExpertConsultationEnabled } from "../../lib/appEnv";
 
 export type EncryptedConsultationSession = {
   mode: "encrypted";
@@ -11,6 +12,7 @@ export type EncryptedConsultationSession = {
 };
 
 export async function consultationEncryptionSession(taskId: string, tenantId: string) {
+  if (!isExpertConsultationEnabled) throw new Error("Expert consultations are disabled");
   const result = await apiClient<{
     ok: true;
     data: EncryptedConsultationSession | { mode: "legacy" };
