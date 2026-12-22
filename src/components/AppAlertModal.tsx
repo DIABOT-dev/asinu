@@ -249,9 +249,9 @@ export function AppAlertModal({
 
   return (
     <ModalComponent visible={visible && (!checkinBlocked || allowDuringCheckin)} transparent animationType="fade" onRequestClose={onDismiss} onShow={onShow} onDismiss={handleModalDismiss}>
-      <Pressable style={[styles.overlay, checklist && styles.checklistOverlay, boundedContent && {
+      <Pressable style={[styles.overlay, boundedContent && {
         paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xl,
-      }]} onPress={onDismiss}>
+      }, checklist && styles.checklistOverlay]} onPress={onDismiss}>
         <Pressable
           accessibilityViewIsModal
           style={[

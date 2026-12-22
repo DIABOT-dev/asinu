@@ -99,13 +99,13 @@
   "schedulePreview": "Nếu chưa check-in, Asinu bắt đầu liên hệ lúc {{time}} ({{timezone}}){{nextDay}}.",
   "nextDay": ", ngày tiếp theo",
   "noContactsWarning": {
-    "title": "Chưa có người thân nhận cảnh báo",
+    "title": "Chưa có người thân nhận\u00a0cảnh\u00a0báo",
     "body": "Bạn vẫn có thể chỉnh cấu hình. Để bật lịch gọi, cần:",
     "connect": "Kết nối ít nhất một người thân",
     "alertAccess": "Cấp quyền nhận và xác nhận cảnh báo",
     "notifications": "Nhờ người thân bật thông báo trong Asinu"
   },
-  "manageCareCircle": "Thiết lập người thân trong Vòng kết nối",
+  "manageCareCircle": "Thiết lập người thân trong Vòng\u00a0kết\u00a0nối",
   "urgentSettingsNotice": "Cảnh báo cấp bách gọi đồng thời, tiếp tục tối đa 30 phút. Nhận cuộc gọi chưa dừng các cuộc gọi khác; cần bấm Tôi nhận, sẽ kiểm tra. Sau khi nhận cuộc gọi cấp bách, có tối đa 2 phút để xác nhận.",
   "title": "Tổng đài check-in",
   "settingsTitle": "Cấu hình tổng đài",
