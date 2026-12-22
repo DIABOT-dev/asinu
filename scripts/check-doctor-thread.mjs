@@ -45,6 +45,13 @@ function hooks() {
   return {
     Fragment: "Fragment",
     useRef: (value) => (slots[cursor++] ??= { current: value }),
+    useCallback: (callback, deps) => {
+      const index = cursor++;
+      if (!slots[index] || deps.some((item, i) => !Object.is(item, slots[index].deps[i]))) {
+        slots[index] = { callback, deps };
+      }
+      return slots[index].callback;
+    },
     useState: (initial) => {
       const index = cursor++;
       slots[index] ??= {
@@ -218,6 +225,13 @@ function harness(language = "vi", initialStatus = null, media = {}) {
         ConsultationEncryptionPending: "EncryptionPending",
         EncryptedConsultationChat: "EncryptedChat",
       },
+      "../../src/features/doctor-consultation/use-consultation-scroll": evaluate(
+        "src/features/doctor-consultation/use-consultation-scroll.ts",
+        { react: {
+          useRef: (...args) => runtime.useRef(...args),
+          useCallback: (...args) => runtime.useCallback(...args),
+        } },
+      ),
       "../../src/features/doctor-consultation/encrypted-consultation": evaluate(
         "src/features/doctor-consultation/encrypted-consultation.ts",
         {
@@ -1251,6 +1265,12 @@ await test("follow-up actions focus the same chat and close the completed case i
     follow_up_until: new Date(Date.now() + 600_000).toISOString(),
   });
   try {
+    h.messages([{
+      id: "earlier",
+      sender_type: "doctor",
+      content: "Lời tư vấn trước đó.",
+      created_at: new Date().toISOString(),
+    }]);
     const tree = await h.settle();
     const action = (key) => nodes(tree).find((node) =>
       node.type === "Button" && h.texts(node).includes(h.t(key))
@@ -1265,10 +1285,84 @@ await test("follow-up actions focus the same chat and close the completed case i
     const request = h.calls.find(({ url }) => url.endsWith("/follow-up/close"));
     assert.equal(request.url, "/api/doctor/tasks/new-task/follow-up/close");
     assert.equal(h.composer(closed), undefined);
+    assert.equal(nodes(closed).find(({ type }) => type === "Keyboard").props.enabled, false);
     assert.ok(h.texts(closed).includes(h.t("doctorConsultationConversationClosed")));
+    const transcript = nodes(closed).find(({ type }) => type === "Scroll");
+    assert.ok(h.texts(transcript).includes("Lời tư vấn trước đó."));
+    const offset = (y) => ({
+      nativeEvent: { contentSize: { height: 1000 }, contentOffset: { y }, layoutMeasurement: { height: 400 } },
+    });
+    const scrollCount = h.scrolls.length;
+    transcript.props.onScrollBeginDrag();
+    transcript.props.onScroll(offset(550));
+    transcript.props.onContentSizeChange();
+    transcript.props.onScrollEndDrag(offset(200));
+    transcript.props.onContentSizeChange();
+    assert.equal(h.scrolls.length, scrollCount, "Updates cannot pull a reader back down after closing.");
+    transcript.props.onMomentumScrollBegin();
+    transcript.props.onMomentumScrollEnd(offset(600));
+    transcript.props.onContentSizeChange();
+    assert.deepEqual(h.scrolls.at(-1), { end: true });
+    assert.equal(h.scrolls.length, scrollCount + 1);
     assert.ok(h.toasts.some(({ message, type }) => message === h.t("doctorConsultationFollowUpEnded") && type === "success"));
   } finally {
     h.cleanup();
+  }
+});
+
+await test("a read-only encrypted transcript stays at the reader's scroll position when its content resizes", async () => {
+  const runtime = hooks();
+  const text = "Lời tư vấn đã lưu.";
+  const { EncryptedConsultationChat } = evaluate(
+    "src/features/doctor-consultation/EncryptedConsultationChat.tsx",
+    {
+      react: runtime,
+      "@expo/vector-icons": { Ionicons: "Icon" },
+      "expo-router": { Stack: { Screen: "Stack" } },
+      "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+      "react-native": {
+        KeyboardAvoidingView: "Keyboard", Platform: { OS: "ios" },
+        ScrollView: "Scroll", Pressable: "Button", StyleSheet: { create: (style) => style }, View: "View",
+      },
+      "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+      "../../components/LoadingIndicator": { LoadingIndicator: "Spinner" },
+      "../../components/ScaledText": { ScaledText: "Text" },
+      "../../components/ScaledTextInput": { ScaledTextInput: "Input" },
+      "../../components/ScreenHeaderButton": { ScreenBackButton: "Back" },
+      "../../hooks/useGuardedRouter": { useGuardedRouter: () => ({ back() {} }) },
+      "../../hooks/useThemeColors": { useThemeColors: () => ({ colors: {} }) },
+      "./use-consultation-scroll": evaluate("src/features/doctor-consultation/use-consultation-scroll.ts", { react: runtime }),
+      "./native-encrypted-chat": {
+        async openNativeEncryptedChat({ onMessages }) {
+          onMessages([{ id: "previous", text, own: false, timestamp: Date.now() }]);
+          return { recoveryExists: true, verified: true, async close() {} };
+        },
+      },
+    },
+  );
+  const render = () => runtime.render(() => EncryptedConsultationChat({
+    taskId: "closed-task", tenantId: "fixture", session: { mode: "encrypted", can_send: false },
+  }));
+  try {
+    render();
+    await tick();
+    const tree = render();
+    assert.equal(nodes(tree).find(({ type }) => type === "Keyboard").props.enabled, false);
+    assert.ok(!nodes(tree).some(({ type }) => type === "Input"));
+    const transcript = nodes(tree).find(({ type }) => type === "Scroll");
+    assert.ok(nodes(transcript).some((node) => node.type === "Text" && node.props.children === text));
+    let bottomJumps = 0;
+    transcript.props.ref.current = { scrollToEnd: () => bottomJumps++ };
+    transcript.props.onContentSizeChange();
+    transcript.props.onScrollBeginDrag();
+    transcript.props.onContentSizeChange();
+    transcript.props.onScrollEndDrag({
+      nativeEvent: { contentSize: { height: 1000 }, contentOffset: { y: 200 }, layoutMeasurement: { height: 400 } },
+    });
+    transcript.props.onContentSizeChange();
+    assert.equal(bottomJumps, 1);
+  } finally {
+    runtime.unmount();
   }
 });
 

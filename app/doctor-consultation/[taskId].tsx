@@ -9,6 +9,7 @@ import {
   EncryptedConsultationChat,
 } from "../../src/features/doctor-consultation/EncryptedConsultationChat";
 import { consultationEncryptionSession } from "../../src/features/doctor-consultation/encrypted-consultation";
+import { useConsultationScroll } from "../../src/features/doctor-consultation/use-consultation-scroll";
 import {
   ProfessionalProfileModal,
   type DoctorProfessionalProfile,
@@ -39,8 +40,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   type TextInput as NativeTextInput,
   View,
   Linking,
@@ -400,8 +399,7 @@ function DoctorConsultationThread({
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const { colors, isDark } = useThemeColors();
-  const scrollRef = useRef<ScrollView>(null);
-  const followLatest = useRef(true);
+  const { scrollRef, followLatest, scrollToLatest, scrollHandlers } = useConsultationScroll();
   const messageOffsets = useRef(new Map<string, number>());
   const [summary, setSummary] = useState<string | null>(null);
   const [initialRequest, setInitialRequest] = useState<InitialRequest | null>(null);
@@ -974,16 +972,9 @@ function DoctorConsultationThread({
   useEffect(() => () => { void recordingRef.current?.stopAndUnloadAsync?.(); }, []);
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (followLatest.current) scrollRef.current?.scrollToEnd({ animated: false });
-    });
+    const frame = requestAnimationFrame(scrollToLatest);
     return () => cancelAnimationFrame(frame);
-  }, [messages.length]);
-
-  const handleThreadScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentSize, contentOffset, layoutMeasurement } = nativeEvent;
-    followLatest.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 80;
-  };
+  }, [messages.length, scrollToLatest]);
 
   const jumpToMessage = (messageId: string) => {
     const offset = messageOffsets.current.get(messageId);
@@ -2345,6 +2336,7 @@ function DoctorConsultationThread({
         </Pressable>
       )}
       <KeyboardAvoidingView
+        enabled={conversationOpen}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
@@ -2354,14 +2346,11 @@ function DoctorConsultationThread({
           </View>
         ) : (
           <ScrollView
+            {...scrollHandlers}
             ref={scrollRef}
+            style={styles.messageViewport}
             contentContainerStyle={styles.messagesScroll}
             keyboardShouldPersistTaps="handled"
-            scrollEventThrottle={32}
-            onScroll={handleThreadScroll}
-            onContentSizeChange={() => {
-              if (followLatest.current) scrollRef.current?.scrollToEnd({ animated: false });
-            }}
           >
             {renderDatePill(dateLabel(visibleMessages[0]?.created_at))}
 
@@ -3411,6 +3400,7 @@ const styles = StyleSheet.create({
     gap: 2,
     minWidth: 0,
   },
+  messageViewport: { flex: 1, minHeight: 0 },
   messagesScroll: {
     flexGrow: 1,
     paddingHorizontal: 16,

@@ -12,6 +12,7 @@ import { useGuardedRouter } from "../../hooks/useGuardedRouter";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import type { EncryptedConsultationSession } from "./encrypted-consultation";
 import type { EncryptedText, openNativeEncryptedChat } from "./native-encrypted-chat";
+import { useConsultationScroll } from "./use-consultation-scroll";
 
 type Connection = Awaited<ReturnType<typeof openNativeEncryptedChat>>;
 type Phase = "loading" | "setup" | "recover" | "open" | "error";
@@ -74,7 +75,7 @@ export function EncryptedConsultationChat({ taskId, tenantId, session }: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const connection = useRef<Connection>(null);
-  const transcript = useRef<ScrollView>(null);
+  const { scrollRef, scrollHandlers } = useConsultationScroll();
   const initial = useRef(session);
 
   useEffect(() => {
@@ -147,7 +148,11 @@ export function EncryptedConsultationChat({ taskId, tenantId, session }: {
   const field = [styles.field, text, { borderColor: colors.border }];
   return (
     <ChatFrame title={t("doctorConsultationEncryptedChat.title")}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        enabled={phase !== "open" || session.can_send}
+      >
         {phase === "loading" && <View style={styles.panel}><LoadingIndicator /><Text style={text}>{t("doctorConsultationEncryptedChat.loading")}</Text></View>}
         {phase === "error" && (
           <View style={styles.panel}>
@@ -185,8 +190,8 @@ export function EncryptedConsultationChat({ taskId, tenantId, session }: {
         )}
         {phase === "open" && (
           <>
-            <ScrollView ref={transcript} style={styles.screen} contentContainerStyle={styles.chat}
-              onContentSizeChange={() => transcript.current?.scrollToEnd({ animated: false })}>
+            <ScrollView {...scrollHandlers} ref={scrollRef}
+              style={styles.transcript} contentContainerStyle={styles.chat}>
               {!items.length && <Text style={text}>{t("doctorConsultationEncryptedChat.empty")}</Text>}
               {items.map((item) => (
                 <View key={item.id} style={[
@@ -228,6 +233,7 @@ const styles = StyleSheet.create({
   button: { backgroundColor: "#286C66", borderRadius: 10, padding: 12, alignItems: "center", justifyContent: "center" },
   buttonText: { color: "#fff", fontWeight: "600" },
   disabled: { opacity: 0.5 },
+  transcript: { flex: 1, minHeight: 0 },
   chat: { padding: 16, gap: 12 },
   bubble: { maxWidth: "85%", borderRadius: 14, gap: 4, padding: 10 },
   composer: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
