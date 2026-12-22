@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Image, Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Dropdown } from "../src/components/Dropdown";
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from "../src/components/LoadingIndicator";
 import { ScaledText as Text } from "../src/components/ScaledText";
 import { ScaledTextInput } from "../src/components/ScaledTextInput";
@@ -91,6 +92,7 @@ export default function DoctorSpecialistsScreen() {
       label: doctorSpecialtyLabel(t, code),
     })),
   ];
+  const showLoading = useFeatureLoading(Boolean(viewerId) && directory.isPending);
   const loadMore = () => {
     if (directory.hasNextPage && !directory.isFetching) void directory.fetchNextPage();
   };
@@ -182,11 +184,12 @@ export default function DoctorSpecialistsScreen() {
         />
       </View>
       <FlatList
-        data={specialists}
+        data={showLoading ? [] : specialists}
         keyExtractor={(doctor) => doctor.doctorId}
         contentContainerStyle={[
           styles.list,
           { paddingBottom: insets.bottom + spacing.lg },
+          showLoading && { flexGrow: 1 },
         ]}
         refreshing={directory.isRefetching && !directory.isFetchingNextPage}
         onRefresh={() => void directory.refetch()}
@@ -241,8 +244,8 @@ export default function DoctorSpecialistsScreen() {
         }}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
-          directory.isPending ? (
-            <LoadingIndicator color={colors.primaryText} />
+          showLoading ? (
+            <FeatureLoadingScreen />
           ) : (
             <View style={styles.empty}>
               <Text style={[styles.secondary, { color: colors.textSecondary }]}>

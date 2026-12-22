@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   AppState,
@@ -172,6 +173,7 @@ export default function CheckinCallSettingsScreen() {
   const busy = saving || access !== 'granted' || noContactsWarning;
   const saveDisabled = busy || !dirty;
   const showCallSettings = value && access !== 'denied';
+  const showLoading = useFeatureLoading(!value && access === 'loading');
 
   return (
     <View style={[styles.root, { backgroundColor: isDark ? colors.background : '#f2f8f7' }]}>
@@ -190,6 +192,9 @@ export default function CheckinCallSettingsScreen() {
         <View style={styles.backButton} />
       </View>
 
+      {showLoading ? (
+        <FeatureLoadingScreen />
+      ) : (
       <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
           {showCallSettings && (
@@ -255,14 +260,10 @@ export default function CheckinCallSettingsScreen() {
               </Pressable>
             </View>
           )}
-          {!value && access === 'loading' && (
-            <View style={styles.accessSection}>
-              <LoadingIndicator color={accent} label={t('loadingSettings')} labelStyle={{ color: colors.textSecondary }} />
-            </View>
-          )}
         </View>
       </ScrollView>
-      {showCallSettings && (
+      )}
+      {!showLoading && showCallSettings && (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <Pressable
             accessibilityRole="button"

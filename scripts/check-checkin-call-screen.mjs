@@ -14,6 +14,7 @@ function evaluate(source, dependencies = {}, isDevelopment = true) {
   new Function('__DEV__', 'module', 'exports', 'require', output)(isDevelopment, module, module.exports, id => {
     if (id.endsWith('.png')) return id;
     if (id === '@/lib/display-date') return evaluate(read('src/lib/display-date.ts'));
+    if (id === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
     assert.ok(id in dependencies, `Missing screen adapter ${id}`);
     return dependencies[id];
   });
@@ -137,7 +138,7 @@ for (const lang of ['vi', 'en']) {
 }
 test('cold-start hydration gates the API/audio component instead of making unauthenticated requests', () => {
   const h = render({ auth: { hydrated: false, loading: true, token: null } });
-  assert.ok(h.nodes.some(node => node.type === 'ActivityIndicator'));
+  assert.ok(h.nodes.some(node => node.type === 'FeatureLoadingScreen'));
   assert.equal(typeof h.outer.type, 'string');
 });
 test('logged-out call routes go to app login without mounting protected UI', () => {

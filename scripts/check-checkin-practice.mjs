@@ -87,6 +87,7 @@ function translations(language) {
 const animation = { duration: () => animation, delay: () => animation };
 const native = { ...conclusionHelpers, useCheckinAddressing: () => ({ honorific: 'bạn', Honorific: 'Bạn', CallName: 'Bạn' }), View: 'View', Text: 'Text', Image: 'Image', asinuChatSticker: 'asinu_chat_sticker.png', TextInput: 'Input', Pressable: 'Pressable', ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView',
   CheckinQuestionLoading: 'QuestionLoading', LoadingIndicator: 'Spinner', Ionicons: 'Icon', MaterialCommunityIcons: 'Icon', Stack: { Screen: 'Stack' },
+  FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean,
   GuidePracticeScope: 'PracticeScope', GuideScrollScope: 'ScrollScope', GuideTarget: 'GuideTarget',
   ScreenBackButton: 'Back', AppAlertModal: 'Alert', AiDataConsentModal: 'Consent',
   CheckinGiftCloseButton: ({ disabled, eligible = false, children }) => {

@@ -155,6 +155,7 @@ function harness({
   const appStateListeners = new Set();
   const imports = {
     react: { __esModule: true, default: hooks, ...hooks },
+    '@/components/state/FeatureLoadingScreen': { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean },
     '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': {
       ActivityIndicator: 'Spinner',
@@ -511,7 +512,7 @@ await test('a sample that finishes loading in the background never starts playin
   h.unmount();
 });
 await test('hydration and login guards precede any preference request', () => {
-  const cold = harness({ hydrated: false }); assert.equal(cold.render(true)[0].type, 'Spinner');
+  const cold = harness({ hydrated: false }); assert.equal(cold.render(true)[0].type, 'FeatureLoadingScreen');
   const guest = harness({ token: null }); assert.equal(guest.render(true)[0].type, 'Redirect');
   assert.equal(guest.render(true)[0].props.href, '/login'); assert.equal(guest.calls.loads, 0);
 });

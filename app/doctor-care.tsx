@@ -1,8 +1,9 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { formatDisplayDateTime } from '@/lib/display-date';
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   Alert,
   Pressable,
@@ -144,6 +145,7 @@ export default function DoctorCareScreen() {
   );
   const selected = stateOwner === owner ? selectedData : null;
   const relationships = stateOwner === owner ? relationshipData : [];
+  const showLoading = useFeatureLoading(loading && relationships.length === 0);
   useEffect(() => {
     generation.current++;
     selectedId.current = relationshipId ?? null;
@@ -295,11 +297,14 @@ export default function DoctorCareScreen() {
         contentContainerStyle={[
           styles.content,
           { paddingBottom: insets.bottom + 32 },
+          showLoading && { flexGrow: 1 },
         ]}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
-        {loading ? <LoadingIndicator color={colors.primary} /> : null}
+        {showLoading ? <FeatureLoadingScreen /> : (
+        <>
+        {loading && <LoadingIndicator color={colors.primary} />}
         {failed ? (
           <View style={styles.section}>
             <Text style={styles.text}>{t("doctorCareError")}</Text>
@@ -469,6 +474,8 @@ export default function DoctorCareScreen() {
               : null}
           </>
         ) : null}
+        </>
+        )}
       </ScrollView>
     </Screen>
   );

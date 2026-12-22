@@ -14,7 +14,7 @@ import { useCheckinPresentationPriority } from '../../src/hooks/useCheckinPresen
 import { useCheckinAddressing } from '../../src/features/checkin/useCheckinAddressing';
 import { useCheckinCancellation } from '../../src/features/checkin/useCheckinCancellation';
 import { useTranslation } from 'react-i18next';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/FeatureLoadingScreen';
 import {
   Image,
   KeyboardAvoidingView,
@@ -630,11 +630,13 @@ function CheckinScreen() {
     if (router.canGoBack()) router.back(); else router.replace('/(tabs)/home');
   };
 
-  if (loading && screen === 'status') {
+  const showEntryLoading = useFeatureLoading(loading && screen === 'status');
+  if (showEntryLoading) {
     return (
-      <View style={styles.centered}>
-        <LoadingIndicator size="large" color={colors.primary} />
-      </View>
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <FeatureLoadingScreen />
+      </>
     );
   }
 
@@ -2244,7 +2246,6 @@ function DoneScreen({
 
 function createStyles(typography: ReturnType<typeof useScaledTypography>) {
   return StyleSheet.create({
-    centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
     container: { padding: spacing.xl },
     section: { gap: spacing.lg },
 

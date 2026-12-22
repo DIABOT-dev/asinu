@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import {
   Linking,
   Pressable,
@@ -53,6 +53,7 @@ export default function FamilyEarlySignalScreen() {
     null
   );
   const [loading, setLoading] = useState(true);
+  const showLoading = useFeatureLoading(loading);
   const [error, setError] = useState(false);
 
   const presentation = useMemo(
@@ -103,10 +104,8 @@ export default function FamilyEarlySignalScreen() {
         <View style={styles.headerSpacer} />
       </View>
 
-      {loading ? (
-        <View style={styles.state}>
-          <LoadingIndicator color={colors.primary} />
-        </View>
+      {showLoading ? (
+        <FeatureLoadingScreen />
       ) : error || !assessment ? (
         <View style={styles.state}>
           <Ionicons

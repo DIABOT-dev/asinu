@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import {
   FlatList,
   Image,
@@ -105,6 +105,8 @@ export default function DoctorConsultationHistoryScreen() {
     );
     return [...ongoing, ...closed];
   }, [tasks]);
+
+  const showLoading = useFeatureLoading(loading && orderedTasks.length === 0);
 
   const loadHistory = useCallback(async () => {
     historyRequest.current?.abort();
@@ -334,12 +336,13 @@ export default function DoctorConsultationHistoryScreen() {
         </View>
 
         <FlatList
-          data={orderedTasks}
+          data={showLoading ? [] : orderedTasks}
           keyExtractor={(item) => item.task_id}
           renderItem={renderTask}
           ItemSeparatorComponent={<View style={styles.taskSeparator} />}
           contentContainerStyle={[
             styles.listContent,
+            showLoading && { flexGrow: 1 },
             { paddingBottom: insets.bottom + 24 },
           ]}
           showsVerticalScrollIndicator={false}
@@ -350,10 +353,8 @@ export default function DoctorConsultationHistoryScreen() {
             />
           }
           ListEmptyComponent={
-            loading ? (
-              <View style={styles.state}>
-                <LoadingIndicator color={colors.primary} />
-              </View>
+            showLoading ? (
+              <FeatureLoadingScreen />
             ) : error ? (
               <View style={styles.state}>
                 <View style={styles.stateIcon}>

@@ -33,6 +33,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   AppState,
@@ -417,6 +418,7 @@ function DoctorConsultationThread({
   } | null>(null);
   const typingSendQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [loading, setLoading] = useState(true);
+  const showLoading = useFeatureLoading(loading);
   const [sending, setSending] = useState(false);
   const [retryingConsultation, setRetryingConsultation] = useState(false);
   const [retryWaiting, setRetryWaiting] = useState(false);
@@ -2331,10 +2333,8 @@ function DoctorConsultationThread({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
-        {loading ? (
-          <View style={styles.center}>
-            <LoadingIndicator color="#00A88F" />
-          </View>
+        {showLoading ? (
+          <FeatureLoadingScreen />
         ) : (
           <ScrollView
             {...scrollHandlers}

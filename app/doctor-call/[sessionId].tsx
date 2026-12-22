@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { FeatureLoadingScreen } from "@/components/state/FeatureLoadingScreen";
 import { Pressable, View } from "react-native";
 import { Redirect, Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -97,8 +97,7 @@ function DoctorCallHandoff() {
           {t("ivr.callConnectError")}
         </Text>
       ) : (
-        <LoadingIndicator color={colors.primary} size="large" label={t("ivr.callConnecting")}
-          labelStyle={{ fontSize: 24, lineHeight: 34, color: colors.textPrimary }} />
+        <FeatureLoadingScreen message={t("ivr.callConnecting")} />
       )}
       {failed && (
         <>

@@ -8,6 +8,7 @@ import {
   type SetStateAction,
   type RefObject,
 } from "react";
+import { FeatureLoadingScreen } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   AppState,
@@ -98,7 +99,7 @@ export default function DoctorInterviewScreen() {
           backgroundColor: colors.background,
         }}
       >
-        <LoadingIndicator color={colors.primary} label={t("ivr.preparing")} labelStyle={{ color: colors.textPrimary }} />
+        <FeatureLoadingScreen message={t("ivr.preparing")} />
       </View>
     );
   if (!token) return <Redirect href="/login" />;
@@ -1256,7 +1257,7 @@ export function DoctorInterviewView({
           { paddingBottom: insets.bottom + 32 },
         ]}
       >
-        {loading && session?.status !== "draft" && <LoadingIndicator size="large" color={colors.primary} />}
+        {loading && session?.status !== "draft" && <FeatureLoadingScreen message={t("ivr.preparing")} />}
         {error && (
           <View
             style={[

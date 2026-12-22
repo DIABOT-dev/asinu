@@ -23,6 +23,7 @@ function load(file, imports = {}) {
     (name) => {
       if (name === "react/jsx-runtime") return require(name);
       if (name === "@/lib/display-date") return load("src/lib/display-date.ts");
+      if (name === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
       assert.ok(name in imports, `Unexpected dependency ${name}`);
       return imports[name];
     }

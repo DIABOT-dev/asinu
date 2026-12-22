@@ -1,5 +1,6 @@
 import { formatDisplayDateTime } from '@/lib/display-date';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FeatureLoadingScreen } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { AppState, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -59,11 +60,7 @@ export default function CheckinCallScreen() {
   const { t } = useTranslation('checkinCall');
   // CallKit cold-start/deep links can precede SecureStore hydration. Mount
   // API/audio only after authentication is ready, and unmount on logout.
-  if (!hydrated || loading) return (
-    <View style={[styles.root, styles.centerContainer]}>
-      <LoadingIndicator size="large" color="#059669" label={t('statusPreparing')} labelStyle={styles.status} />
-    </View>
-  );
+  if (!hydrated || loading) return <FeatureLoadingScreen message={t('statusPreparing')} />;
   if (!token) return <Redirect href="/login" />;
   // Queued native/push events can change attempts on the same route before
   // React renders. Keep audio, triage and submission refs scoped to that call.
@@ -831,7 +828,7 @@ function AuthenticatedCheckinCallScreen() {
       {!attempt && (
         <View style={styles.centerContainer}>
           {error ? <Text style={styles.status}>{error}</Text> : (
-            <LoadingIndicator size="large" color="#059669" label={t(statusKey)} labelStyle={styles.status} />
+            <FeatureLoadingScreen message={t(statusKey)} />
           )}
           {!!error && (
             <Pressable accessibilityRole="button" style={styles.replay} onPress={() => { setError(''); setReload(value => value + 1); }}>

@@ -1,5 +1,6 @@
 import { runNativePermission } from '../../src/lib/native-permissions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   AppState,
@@ -89,7 +90,9 @@ export default function VoiceSettingsRoute({
   const token = useAuthStore((state) => state.token);
   const hydrated = useAuthStore((state) => state.hydrated);
   const id = useAuthStore((state) => state.profile?.id);
-  if (!hydrated) return <LoadingIndicator color={colors.primaryDark} />;
+  if (!hydrated) return embedded
+    ? <LoadingIndicator color={colors.primaryDark} />
+    : <FeatureLoadingScreen />;
   if (!token || !id) return <Redirect href="/login" />;
   return (
     <VoiceSettings key={id} userId={id} embedded={embedded} stackedFields={stackedFields} openNarrator={openNarrator} />
@@ -566,6 +569,7 @@ export function VoiceSettings({
     ? selectedDeviceArea?.label || t('personalization.deviceRegion')
     : region ? t(`personalization.regions.${region}`) : t('personalization.regionUnselected');
   const addressName = value ? t(`personalization.address.${value.address}`) : undefined;
+  const showLoading = useFeatureLoading(!embedded && !value && !error);
   const Content = embedded ? View : ScrollView;
   const contentProps = embedded ? {} : { contentContainerStyle: [styles.body, { paddingBottom: insets.bottom + 24 }] };
 
@@ -588,6 +592,7 @@ export function VoiceSettings({
           />
         )}
       </View>}
+      {showLoading ? <FeatureLoadingScreen /> : (
       <Content {...contentProps}>
         {embedded && busy && <LoadingIndicator color={colors.primaryDark} accessibilityLabel={tc('saving')} />}
         {renderSectionCard('narrator', embedded ? 'mic-outline' : 'volume-medium-outline', narratorName)}
@@ -671,7 +676,7 @@ export function VoiceSettings({
         ))}
         {renderSectionCard('weather', 'partly-sunny-outline', embedded && value ? regionName : undefined)}
         {renderOptions('weather', weatherOptions)}
-        {!value && !error && <LoadingIndicator color={colors.primaryDark} />}
+        {embedded && !value && !error && <LoadingIndicator color={colors.primaryDark} />}
         {!!error && (
           <Text style={styles.error} accessibilityLiveRegion="polite">
             {error}
@@ -708,6 +713,7 @@ export function VoiceSettings({
           </Pressable>
         )}
       </Content>
+      )}
     </View>
   );
 }

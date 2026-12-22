@@ -65,6 +65,7 @@ function harness({ language = 'vi', settings = defaults, contacts = [], status, 
   }));
   const imports = {
     react: { __esModule: true, default: hooks, ...hooks },
+    '@/components/state/FeatureLoadingScreen': { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean },
     '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': {
       ActivityIndicator: 'Spinner', Pressable: 'Button', ScrollView: 'ScrollView', Switch: 'Switch', View: 'View',

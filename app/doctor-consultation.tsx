@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LinearGradient } from "expo-linear-gradient";
 import { DoctorConsultationIntake } from "../src/features/doctor-consultation/DoctorConsultationIntake";
 import { ConsultationPaymentPanel, type ConsultationPayment } from "../src/features/doctor-consultation/ConsultationPaymentPanel";
@@ -249,6 +250,10 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
   }, [canGoBack]));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
+  const showLoading = useFeatureLoading(!isDiscarding && (
+    (currentStep === 1 && !conditionDraft.ready)
+    || (fromCheckin && !attachedCheckin && !checkinPreview?.error)
+  ));
   const [discardVisible, setDiscardVisible] = useState(false);
   const formBusy = useRef(false);
   const liveDraftKey = useRef<string | null>(pendingSubmissionKey);
@@ -842,6 +847,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           key={currentStep === 2 && screening.result?.isDone && !screening.busy ? "screening-result" : currentStep}
           contentContainerStyle={[
             styles.content,
+            showLoading && { flexGrow: 1 },
             { paddingBottom: currentStep >= 3 ? 20 : insets.bottom + 24 },
           ]}
           keyboardShouldPersistTaps="handled"
@@ -871,13 +877,14 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
           )}
           {/* Mô tả và sàng lọc */}
           {/* ========================================================================= */}
-          {(isDiscarding || (currentStep === 1 && !conditionDraft.ready)) && (
+          {showLoading && <FeatureLoadingScreen />}
+          {isDiscarding && (
             <LoadingIndicator
               accessibilityLabel={t("common:loading")}
               color={colors.primaryText}
             />
           )}
-          {currentStep <= 2 && conditionDraft.ready && !isDiscarding && (
+          {!showLoading && currentStep <= 2 && conditionDraft.ready && !isDiscarding && (
             <DoctorConsultationIntake
               key={pendingSubmissionKey}
               stage={currentStep === 1 ? "description" : "screening"}
@@ -894,9 +901,8 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
             />
           )}
 
-          {fromCheckin && !attachedCheckin && (
+          {!showLoading && fromCheckin && !attachedCheckin && checkinPreview?.error && (
             <View style={styles.checkinNotice} accessibilityLiveRegion="polite">
-              {checkinPreview?.error ? <>
                 <Text accessibilityRole="alert" style={{ color: colors.textPrimary }}>{checkinPreview.error}</Text>
                 <Pressable
                   accessibilityRole="button"
@@ -919,10 +925,9 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                     {t(checkinPreview.returnToCheckin ? "doctorCheckinReturnAction" : "common:retry")}
                   </Text>
                 </Pressable>
-              </> : <LoadingIndicator accessibilityLabel={t("common:loading")} color={colors.primaryText} />}
             </View>
           )}
-          {currentStep === 3 && !isDiscarding && (!fromCheckin || attachedCheckin) && (
+          {!showLoading && currentStep === 3 && !isDiscarding && (!fromCheckin || attachedCheckin) && (
             <View style={styles.reviewStep}>
               <Text accessibilityRole="header" style={[styles.reviewHeading, { color: colors.textPrimary }]}>
                 {t("doctorConsultationReviewTitle")}
@@ -1064,7 +1069,7 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
             </View>
           )}
         </ScrollView>
-        {currentStep === 3 && !isDiscarding && (!fromCheckin || attachedCheckin) && (
+        {!showLoading && currentStep === 3 && !isDiscarding && (!fromCheckin || attachedCheckin) && (
           <View style={[
             styles.expertFooter,
             { backgroundColor: colors.surface, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) },

@@ -19,6 +19,7 @@ function evaluate(file, imports = {}, globals = {}) {
     (id) => {
       if (id === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (id === "@/lib/display-date") return evaluate("src/lib/display-date.ts");
+      if (id === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
       assert.ok(id in imports, `Unexpected thread dependency ${id}`);
       return imports[id];
     },
