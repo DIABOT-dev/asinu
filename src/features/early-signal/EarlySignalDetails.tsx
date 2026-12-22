@@ -1,9 +1,10 @@
 import { formatDisplayDateTime } from '@/lib/display-date';
 import { LoadingIndicator } from "@/components/LoadingIndicator";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "../../components/ScaledText";
+import { useScaledFontSize } from "../../hooks/useScaledTypography";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import type {
   EarlySignalAssessment,
@@ -50,6 +51,13 @@ const levels = {
   },
 } as const;
 
+function sentenceStart(value: string): string {
+  return value.trim().replace(
+    /^([\p{P}\s]*)(\p{L})/u,
+    (_, prefix: string, letter: string) => prefix + letter.toLocaleUpperCase()
+  );
+}
+
 export function EarlySignalDetails({
   assessment,
   level,
@@ -64,12 +72,26 @@ export function EarlySignalDetails({
 }: Props) {
   const { t, i18n } = useTranslation("tree");
   const { colors, isDark } = useThemeColors();
+  const { width } = useWindowDimensions();
+  const bodySize = useScaledFontSize(15);
   const hasData = !!assessment || level !== null;
   const urgent = redFlag;
   const status = level ? levels[level] : null;
-  const urgentSigns = [...new Set(assessment?.urgent_signs ?? [])];
-  const recorded = [...new Set(signals)].filter(
-    (signal) => !urgentSigns.includes(signal)
+  const warningColor = isDark ? colors.danger : levels.urgent.color;
+  const statusColor = isDark
+    ? level === "urgent"
+      ? colors.danger
+      : level === "monitor"
+      ? colors.primaryText
+      : colors.warning
+    : status?.color;
+  const precaution = assessment?.is_red_flag === false;
+  const usePriorityColumns = precaution && width >= Math.max(360, bodySize * 22);
+  const urgentSigns = [
+    ...new Set((assessment?.urgent_signs ?? []).map(sentenceStart)),
+  ].filter(Boolean);
+  const recorded = [...new Set(signals.map(sentenceStart))].filter(
+    (signal) => signal && !urgentSigns.includes(signal)
   );
   const updated = formatDisplayDateTime(
     assessment?.created_at,
@@ -118,55 +140,68 @@ export function EarlySignalDetails({
       </Text>
     </Pressable>
   );
-  const list = (
-    items: string[],
-    title: string,
-    testID: string,
-    critical = false
-  ) =>
-    items.length > 0 && (
-      <View style={styles.section} testID={testID}>
-        <Text
-          accessibilityRole="header"
-          style={[
-            styles.sectionTitle,
-            { color: critical ? "#B42332" : colors.textPrimary },
-          ]}
-        >
-          {title}
-        </Text>
-        {items.map((item, index) => (
-          <View
-            key={item}
+  const list = (items: string[], priority = false) => {
+    if (!items.length) return null;
+    const columns = priority && usePriorityColumns;
+    return (
+      <View
+        style={styles.section}
+        testID={priority ? "early-signal-urgent-signs" : "early-signal-recorded-signs"}
+      >
+        <View style={styles.sectionHeading}>
+          {priority ? (
+            <Ionicons name="warning-outline" size={24} color={warningColor} accessible={false} />
+          ) : (
+            <MaterialCommunityIcons
+              name="clipboard-list-outline"
+              size={24}
+              color={colors.primaryText}
+              accessible={false}
+            />
+          )}
+          <Text
+            accessibilityRole="header"
             style={[
-              styles.signal,
-              {
-                borderBottomColor: colors.border,
-                borderBottomWidth:
-                  index < items.length - 1 ? StyleSheet.hairlineWidth : 0,
-              },
+              styles.sectionTitle,
+              styles.signalText,
+              { color: priority ? warningColor : colors.textPrimary },
             ]}
           >
-            <Ionicons
-              name={critical ? "warning-outline" : "ellipse"}
-              size={critical ? 18 : 6}
-              color={critical ? "#B42332" : colors.primaryText}
-              style={styles.marker}
-            />
-            <Text
-              selectable
+            {t(priority ? "earlyUrgentSignals" : "earlyRecordedSignals")}
+            {priority && precaution && (
+              <Text style={[styles.sectionNote, { color: colors.textSecondary }]}>
+                {` ${t("earlyPrecautionNote")}`}
+              </Text>
+            )}
+          </Text>
+        </View>
+        <View style={columns && styles.signalGrid}>
+          {items.map((item) => (
+            <View
+              key={item}
               style={[
-                styles.body,
-                styles.signalText,
-                { color: colors.textPrimary },
+                styles.signal,
+                priority && styles.prioritySignal,
+                columns && styles.halfSignal,
               ]}
             >
-              {item}
-            </Text>
-          </View>
-        ))}
+              <View style={styles.signalIcon}>
+                <Ionicons
+                  name={priority ? "warning-outline" : "checkmark-circle-outline"}
+                  size={priority ? 18 : 24}
+                  color={priority ? warningColor : colors.primaryText}
+                  accessible={false}
+                />
+              </View>
+              <Text selectable style={[styles.body, styles.signalText, { color: colors.textPrimary }]}>
+                {item}
+              </Text>
+            </View>
+          ))}
+        </View>
       </View>
     );
+  };
 
   if (!hasData && loading)
     return (
@@ -239,9 +274,12 @@ export function EarlySignalDetails({
   return (
     <View testID="early-signal-details" style={styles.content}>
       {updated && (
-        <Text style={[styles.caption, { color: colors.textSecondary }]}>
-          {t("earlyUpdatedAt", { time: updated })}
-        </Text>
+        <View style={styles.noteRow}>
+          <Ionicons name="time-outline" size={19} color={colors.textSecondary} accessible={false} />
+          <Text style={[styles.caption, styles.signalText, { color: colors.textSecondary }]}>
+            {t("earlyUpdatedAt", { time: updated })}
+          </Text>
+        </View>
       )}
       {status && (
         <View
@@ -252,7 +290,7 @@ export function EarlySignalDetails({
           accessibilityRole={urgent ? "alert" : undefined}
         >
           <View style={styles.statusHeading}>
-            <Ionicons name={status.icon} size={30} color={status.color} />
+            <Ionicons name={status.icon} size={28} color={statusColor} accessible={false} />
             <View style={styles.statusCopy}>
               <Text style={[styles.caption, { color: colors.textSecondary }]}>
                 {t("earlyLevelHeading")}
@@ -260,7 +298,7 @@ export function EarlySignalDetails({
               <Text
                 accessibilityRole="header"
                 testID="early-signal-level"
-                style={[styles.level, { color: status.color }]}
+                style={[styles.level, { color: statusColor }]}
               >
                 {t(redFlag ? "earlyRedFlagTitle" : status.labelKey)}
               </Text>
@@ -271,18 +309,13 @@ export function EarlySignalDetails({
               selectable
               style={[styles.body, { color: colors.textPrimary }]}
             >
-              {summary}
+              {sentenceStart(summary)}
             </Text>
           )}
         </View>
       )}
-      {list(
-        urgentSigns,
-        t("earlyUrgentSignals"),
-        "early-signal-urgent-signs",
-        true
-      )}
-      {list(recorded, t("earlyRecordedSignals"), "early-signal-recorded-signs")}
+      {list(urgentSigns, true)}
+      {list(recorded)}
       {!!assessment?.suggested_specialty && (
         <View style={styles.section} testID="early-signal-next-step">
           <Text
@@ -358,36 +391,44 @@ export function EarlySignalDetails({
         !loadFailed &&
         primary(t("earlyEvaluate"), onEvaluate, "early-signal-evaluate")}
       {!!assessment?.disclaimer && (
-        <Text style={[styles.caption, { color: colors.textSecondary }]}>
-          {assessment.disclaimer}
-        </Text>
+        <View style={styles.noteRow}>
+          <Ionicons name="information-circle-outline" size={19} color={colors.textSecondary} accessible={false} />
+          <Text style={[styles.caption, styles.signalText, { color: colors.textSecondary }]}>
+            {sentenceStart(assessment.disclaimer)}
+          </Text>
+        </View>
       )}
     </View>
   );
 }
 const styles = StyleSheet.create({
-  content: { gap: 20 },
-  status: { padding: 16, borderRadius: 18, gap: 12 },
+  content: { gap: 18 },
+  status: { paddingHorizontal: 16, paddingVertical: 14, borderRadius: 15, gap: 8 },
   statusHeading: { flexDirection: "row", alignItems: "center", gap: 12 },
   statusCopy: { flex: 1, minWidth: 0, gap: 3 },
   level: { fontSize: 20, fontWeight: "700" },
-  body: { fontSize: 16, lineHeight: 25 },
+  body: { fontSize: 15, lineHeight: 24 },
   caption: { fontSize: 13, lineHeight: 20 },
-  section: { gap: 4 },
+  noteRow: { flexDirection: "row", alignItems: "center", gap: 9 },
+  section: { gap: 6 },
+  sectionHeading: { flexDirection: "row", alignItems: "center", gap: 9 },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "700",
     lineHeight: 25,
-    marginBottom: 4,
   },
+  sectionNote: { fontSize: 14, fontWeight: "400" },
+  signalGrid: { flexDirection: "row", flexWrap: "wrap" },
   signal: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    paddingVertical: 10,
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 7,
   },
+  prioritySignal: { paddingVertical: 4, gap: 8 },
+  halfSignal: { width: "50%", paddingRight: 8 },
+  signalIcon: { width: 28, alignItems: "center" },
   signalText: { flex: 1, minWidth: 0 },
-  marker: { marginTop: 9 },
   specialty: {
     flexDirection: "row",
     alignItems: "flex-start",

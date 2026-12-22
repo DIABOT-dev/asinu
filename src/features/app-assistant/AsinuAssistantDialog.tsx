@@ -40,7 +40,6 @@ import { v21Api } from '../v21/v21.api';
 import { prepareMedicationPhoto } from '../v21/medication-photo';
 import { runNativePermission } from '../../lib/native-permissions';
 import { checkNotificationPermission } from '../../lib/notifications';
-import { getNotificationPreferences, applyReminderTimes } from '../notifications/notifications.api';
 
 const mascot = require('../../../assets/asinu_assistant_listening_v1.png');
 type Preview = { actions: AssistantAction[]; requestId: string; recordedAt: string; completed: Set<number> };
@@ -116,7 +115,10 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
     preview: preview ? { ...preview, completed: [...preview.completed] } : null,
   }, saved => {
     const expired = !!saved.preview && Date.now() - Date.parse(saved.preview.recordedAt) > 10 * 60000;
-    setText(saved.text); setClarification(saved.clarification); setFeedback(expired ? t('appAssistant.requestStale') : saved.feedback); setStalePreview(saved.stalePreview || expired);
+    const retired = saved.preview?.actions.some(action => action.type === 'routine_reminders') ?? false;
+    setText(saved.text); setClarification(saved.clarification);
+    setFeedback(retired ? t('appAssistant.reminderTimesFixed') : expired ? t('appAssistant.requestStale') : saved.feedback);
+    setStalePreview(saved.stalePreview || expired || retired);
     setPreview(saved.preview ? { ...saved.preview, completed: new Set(saved.preview.completed) } : null);
   });
   useEffect(() => {
@@ -192,19 +194,22 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
         conversation: recentRequestContext(history.messages, requestedText.trim()),
       }, abort.current.signal);
       if (!current(version)) return;
+      const actions = response.actions.filter(action => action.type !== 'routine_reminders');
+      const hasRetiredAction = actions.length !== response.actions.length;
       if (response.answer) { history.append('assistant', response.answer); setFeedback(''); }
-      if (response.status === 'ready' && response.actions.length) {
-        if (response.actions.length === 1 && response.actions[0].type === 'navigate') queueNavigation(response.actions[0].destination);
-        else if (response.actions.length === 1 && response.actions[0].type === 'screen') queueScreen(response.actions[0]);
-        else if (response.actions.every(action => action.type === 'speech')) {
-          const spoken = response.actions.map(action => action.type === 'speech' ? action.text : '').join('\n');
+      if (hasRetiredAction) history.append('assistant', t('appAssistant.reminderTimesFixed'));
+      if (response.status === 'ready' && actions.length) {
+        if (actions.length === 1 && actions[0].type === 'navigate') queueNavigation(actions[0].destination);
+        else if (actions.length === 1 && actions[0].type === 'screen') queueScreen(actions[0]);
+        else if (actions.every(action => action.type === 'speech')) {
+          const spoken = actions.map(action => action.text).join('\n');
           setSpeechText(spoken); setText(''); setClarification(undefined);
           await conclusion.play('conclusion', spoken);
         }
-        else showActions(response.actions);
+        else showActions(actions);
       }
       else {
-        const reply = response.question || (response.answer ? '' : t('appAssistant.scope'));
+        const reply = response.question || (response.answer || hasRetiredAction ? '' : t('appAssistant.scope'));
         if (reply) history.append('assistant', reply);
         setFeedback('');
         if (response.status === 'clarify') {
@@ -250,12 +255,7 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
           if (tool === 'settings.configure') notifyTaskReminderPreferenceChanged();
           if (/^(gifts|coins|medication)\./.test(tool)) notifyHealthAction('/api/mobile/gift/open', 'POST');
         },
-        applyReminders: async token => {
-          const [allowed, prefs] = await Promise.all([checkNotificationPermission(), getNotificationPreferences()]);
-          if (!current(version)) throw new Error('Session changed');
-          if (!allowed || !prefs.ok || !prefs.reminders_enabled) throw new Error('REMINDERS_PERMISSION_REQUIRED');
-          return applyReminderTimes(token);
-        } });
+      });
       if (!done) return;
       setPreview(null); setText(''); setClarification(undefined); setFeedback('');
       history.append('assistant', `${t(preview.actions.some(action => ['native', 'speech', 'screen'].includes(action.type)) ? 'appAssistant.done' : 'appAssistant.saved')}\n${preview.actions.map(describe).join('\n')}`);
@@ -267,7 +267,8 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
         const code = reason instanceof ApiError ? reason.code : undefined;
         const stale = ['APP_ASSISTANT_PLAN_EXPIRED', 'APP_ASSISTANT_TOOL_CONFLICT', 'APP_ASSISTANT_MEDICATION_CONFLICT', 'APP_ASSISTANT_PROFILE_CONFLICT', 'REMINDER_ASSISTANT_EXPIRED', 'REMINDER_ASSISTANT_CONFLICT', 'MED_SCHEDULE_NOT_FOUND', 'MED_ITEM_NOT_FOUND', 'MED_TIME_EXISTS'].includes(code || '');
         setStalePreview(stale);
-        setFeedback(t(reason instanceof Error && reason.message === 'REMINDERS_PERMISSION_REQUIRED' ? 'appAssistant.reminderPermission'
+        setFeedback(t(reason instanceof Error && reason.message === 'REMINDER_TIMES_FIXED' ? 'appAssistant.reminderTimesFixed'
+          : reason instanceof Error && reason.message === 'REMINDERS_PERMISSION_REQUIRED' ? 'appAssistant.reminderPermission'
           : stale ? 'appAssistant.requestStale' : code === 'MED_SCHEDULE_LIMIT' ? 'appAssistant.medicationLimit' : 'appAssistant.saveError'));
         if (!stale && reason instanceof ApiError && typeof reason.data?.error === 'string')
           setFeedback(getApiErrorMessage(reason, t, 'appAssistant.saveError'));
@@ -293,7 +294,7 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
       })).join('\n');
       case 'navigate': return t('appAssistant.navigate', { destination: t(`appAssistant.destinations.${action.destination}`) });
       case 'profile': return Object.entries(action.changes).map(([field, value]) => `${t(`appAssistant.profileFields.${field}`)}: ${Array.isArray(value) ? value.length ? value.join(', ') : t('appAssistant.noConditions') : field === 'heightCm' && typeof value === 'number' ? `${value} cm` : value}`).join('\n');
-      case 'routine_reminders': return action.changes.map(change => t('appAssistant.reminderChange', { slot: t(`reminderAssistant.slots.${change.slot}`), before: change.before, time: change.time })).join('\n');
+      case 'routine_reminders': return t('appAssistant.reminderTimesFixed');
     }
   };
   const discardDraft = () => {
@@ -308,13 +309,7 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
       history.append('assistant', t('appAssistant.navigate', { destination: t(`appAssistant.destinations.${destination}`) }));
       openRoute(route); setText(''); setClarification(undefined);
     };
-    if (destination === 'reminders') {
-      void Promise.all([checkNotificationPermission(), getNotificationPreferences()]).then(([allowed, prefs]) => {
-        if (!active.current || useAuthStore.getState().token !== token) return;
-        if (allowed && prefs.ok && prefs.reminders_enabled) open();
-        else { setError(true); setFeedback(t('appAssistant.reminderPermission')); }
-      }).catch(() => { if (active.current) { setError(true); setFeedback(t('appAssistant.navigationUnavailable')); } });
-    } else open();
+    open();
   };
   const openRoute = (route: string) => {
     if (!active.current || useAuthStore.getState().token !== token) return;

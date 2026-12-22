@@ -123,6 +123,7 @@
   "earlyLevelHeading": "Mức độ hiện tại",
   "earlyRecordedSignals": "Dấu hiệu đã ghi nhận",
   "earlyUrgentSignals": "Dấu hiệu cần ưu tiên",
+  "earlyPrecautionNote": "(nếu xuất hiện)",
   "earlyNextStep": "Hướng kiểm tra",
   "earlyUpdatedAt": "Cập nhật: {{time}}",
   "earlyRefreshError": "Chưa làm mới được dữ liệu. Kết quả đang hiển thị là lần ghi nhận trước."

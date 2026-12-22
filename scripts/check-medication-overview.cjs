@@ -223,9 +223,9 @@ function answerActions(med, tab = 'today') {
     assert.ok(consent); consent.props.onPress(); assert.deepEqual(view.calls, ['consent:schedule-1']);
     h.blur();
   });
-  await test('the schedule menu preserves photos, timing notes and notification details', async () => {
+  await test('the schedule menu keeps medicine photos without timing and notification captions', async () => {
     const h = harness(); await h.settle();
-    h.schedule.note = 'Sau bữa ăn';
+    h.schedule.note = 'Uống thuốc trước ngủ';
     h.schedule.pushOnly = true;
     h.read().openSchedule(h.schedule);
     for (const photoUrl of ['/api/media/medicine?signature=synthetic', 'https://media.example.test/medicine?signature=synthetic']) {
@@ -236,8 +236,7 @@ function answerActions(med, tab = 'today') {
       const photo = menu.find(node => node.type === 'PhotoPreview');
       assert.equal(photo.props.uri, photoUrl.startsWith('/') ? `https://api.example.test${photoUrl}` : photoUrl);
       assert.equal(photo.props.label, 'Tên đã xác nhận'); assert.equal(photo.props.compact, true);
-      assert.ok(menu.some(node => node.props.children === 'Sau bữa ăn'));
-      assert.ok(menu.some(node => node.props.children === 'pushOnly'));
+      assert.ok(!menu.some(node => ['Uống thuốc trước ngủ', 'pushOnly'].includes(node.props.children)));
       photo.props.onPreview();
       const viewer = view.sheet().find(node => node.type === 'PhotoViewer');
       assert.equal(viewer.props.uri, photo.props.uri);
@@ -247,13 +246,14 @@ function answerActions(med, tab = 'today') {
     h.blur();
   });
   await test('editing and moving a medicine use the time picker while notes remain editable', async () => {
-    const h = harness(); (await h.settle()).openSchedule(h.schedule);
+    const h = harness(); h.schedule.note = 'Uống thuốc trước ngủ'; (await h.settle()).openSchedule(h.schedule);
     h.read().setMode('edit');
     const edited = answerActions(h.read()).sheet();
     const time = edited.find(node => node.type === 'TimeField');
     assert.equal(time.props.value, '07:30'); assert.equal(time.props.disabled, false);
     assert.ok(!edited.some(node => node.type === 'Input' && node.props.keyboardType === 'numbers-and-punctuation'));
-    assert.ok(edited.some(node => node.type === 'Input' && node.props.accessibilityLabel === 'medicationNoteLabel'));
+    const note = edited.find(node => node.type === 'Input' && node.props.accessibilityLabel === 'medicationNoteLabel');
+    assert.equal(note.props.value, 'Uống thuốc trước ngủ');
     time.props.onChange('08:17'); assert.equal(h.read().time, '08:17'); assert.equal(h.read().canSave, true);
     h.read().openMove('item-1');
     const moving = answerActions(h.read()).sheet().find(node => node.type === 'TimeField');

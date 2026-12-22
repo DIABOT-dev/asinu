@@ -787,10 +787,6 @@ export function MedicationScheduleSheet({
   const title = { color: colors.textPrimary },
     caption = { color: colors.textSecondary };
   const { selected } = med;
-  const mealAnchor = selected?.meal_anchor;
-  const timing =
-    selected?.note ||
-    (mealAnchor ? t(mealAnchor === "bedtime" ? "anchor_bedtime" : mealAnchor) : "");
   const canMoveItems = selected?.active && selected.consent_state !== "DECLINED";
   return (
     <QueuedModal
@@ -895,10 +891,6 @@ export function MedicationScheduleSheet({
                     </View>
                   );
                 })}
-                {!!timing && <Text style={[s.caption, caption]}>{timing}</Text>}
-                {selected?.pushOnly && (
-                  <Text style={[s.caption, caption]}>{t("pushOnly")}</Text>
-                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t("editSchedule")}

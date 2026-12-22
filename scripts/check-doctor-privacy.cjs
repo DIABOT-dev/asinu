@@ -48,7 +48,7 @@ function harness(language = 'vi', initial = {}) {
     '@/components/LoadingIndicator': { LoadingIndicator: 'ActivityIndicator' },
     'react-native': { View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch', ActivityIndicator: 'ActivityIndicator',
       StyleSheet: { create: value => value, hairlineWidth: 1 }, Share: { share: async data => { shares.push(data); } } },
-    '@expo/vector-icons': { Ionicons: 'Icon' },
+    '@expo/vector-icons': { Ionicons: 'Icon', MaterialCommunityIcons: 'ReceiptIcon' },
     'expo-router': { Stack: { Screen: 'StackScreen' } },
     'react-i18next': { useTranslation: () => ({ t, i18n: { language, resolvedLanguage: language } }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
@@ -215,12 +215,26 @@ async function main() {
         assert.equal(h.shares.length, 0);
       }
     });
-    await test(`${language}: history stays collapsed until requested and displays actual server records`, async () => {
-      const h = harness(language, { items: [{ id: 'receipt-1', action: 'export', status: 'completed', created_at: '2026-11-03T02:00:00Z' }] });
+    await test(`${language}: history opens with actual server records and supports collapsing`, async () => {
+      const h = harness(language, { items: [
+        { id: 'receipt-1', action: 'export', status: 'completed', created_at: '2026-11-03T02:00:00Z' },
+        { id: 'receipt-2', action: 'grant_consent', status: 'completed', created_at: '2026-11-02T02:00:00Z' },
+        { id: 'receipt-3', action: 'anonymize', status: 'pending', created_at: '2026-11-01T02:00:00Z' },
+      ] });
       const initial = await h.mount();
-      assert.equal(initial.button('privacyHistoryTitle').props.accessibilityState.expanded, false);
-      assert.equal(initial.nodes.some(node => node.type === 'Text' && node.props.children === h.t('privacyStatus_completed')), false);
-      initial.button('privacyHistoryTitle').props.onPress();
+      const toggle = initial.button('privacyHistoryTitle');
+      assert.equal(toggle.props.accessibilityState.expanded, true);
+      const labels = initial.nodes.filter(node => node.type === 'Text').map(node => node.props.children);
+      assert.equal(labels.filter(label => label === h.t('privacyStatus_completed')).length, 2);
+      assert.ok(labels.some(label => typeof label === 'string' && label.startsWith('03/11/2026, ')));
+      assert.ok(labels.includes(h.t('privacyStatus_pending')));
+      assert.equal(initial.nodes.filter(node => node.type === 'Icon' && node.props.name === 'checkmark-circle-outline').length, 2);
+      assert.ok(initial.nodes.some(node => node.type === 'ReceiptIcon' && node.props.name === 'shield-account-outline'));
+      toggle.props.onPress();
+      const collapsed = h.render();
+      assert.equal(collapsed.button('privacyHistoryTitle').props.accessibilityState.expanded, false);
+      assert.ok(!collapsed.nodes.some(node => node.type === 'Text' && node.props.children === h.t('privacyStatus_completed')));
+      collapsed.button('privacyHistoryTitle').props.onPress();
       assert.ok(h.render().nodes.some(node => node.type === 'Text' && node.props.children === h.t('privacyStatus_completed')));
       assert.equal(h.posts().length, 0);
     });
@@ -233,7 +247,6 @@ async function main() {
       await failed.button('privacyRetry').props.onPress();
       const restored = await h.settle();
       assert.equal(restored.button('privacyRetry'), undefined);
-      restored.button('privacyHistoryTitle').props.onPress();
       assert.ok(h.render().nodes.some(node => node.type === 'Text' && node.props.children === h.t('privacyHistoryEmpty')));
       assert.equal(h.posts().length, 0);
     });

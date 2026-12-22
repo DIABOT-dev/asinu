@@ -11,7 +11,6 @@ import { QuickActionTile } from './QuickActionTile';
 import { AppPermissionsModal } from '../features/profile/AppPermissionsModal';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { isDoctorCareEnabled, isExpertConsultationEnabled } from '../lib/appEnv';
-import { ReminderSettingsEntry } from '../features/profile/ReminderSettingsEntry';
 
 const actions = [
   {
@@ -29,7 +28,6 @@ const actions = [
     route: '/logs',
     image: require('../../assets/images/notifications/checkin-v1.png'),
   },
-  { id: 'reminderSchedule' },
   {
     id: 'expert',
     route: '/doctor-consultation',
@@ -92,7 +90,7 @@ const actions = [
 ] as const;
 
 const featureGroups = [
-  { id: 'health', actions: ['healthHistory', 'medication', 'journal', 'reminderSchedule'] },
+  { id: 'health', actions: ['healthHistory', 'medication', 'journal'] },
   {
     id: 'consultation',
     actions: ['expert', 'consultationHistory', 'specialistDirectory', 'consultationData', 'carePlan'],
@@ -104,7 +102,7 @@ const featureGroups = [
   { id: 'rewards', actions: ['missions', 'coins', 'coinShop', 'giftHistory'] },
 ] as const;
 
-/** All groups remain visible while scrolling; reminder access follows notification permissions. */
+/** All groups remain visible while scrolling. */
 export function HomeFeatureGrid({
   medicationEnabled,
   coinsEnabled,
@@ -177,13 +175,7 @@ export function HomeFeatureGrid({
               )}
             </Text>
             <View style={styles.grid}>
-              {items.map((action) => action.id === 'reminderSchedule' ? (
-                <ReminderSettingsEntry
-                  key={action.id}
-                  variant="tile"
-                  style={{ width: tileWidth }}
-                />
-              ) : (
+              {items.map((action) => (
                 <QuickActionTile
                   key={action.id}
                   testID={`home-feature-${action.id}`}

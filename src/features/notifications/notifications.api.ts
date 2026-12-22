@@ -119,33 +119,6 @@ export interface NotificationPreferences {
   error?: string;
 }
 
-export type ReminderSlot = 'morning' | 'afternoon' | 'evening';
-export type ReminderAssistantPlan = {
-  ok: boolean;
-  status: 'ready' | 'clarify' | 'unsupported' | 'unchanged';
-  question?: string;
-  planToken?: string;
-  changes?: Array<{ slot: ReminderSlot; before: string; time: string }>;
-};
-export type ReminderAssistantResult = {
-  ok: boolean;
-  status: 'applied';
-  preferences: NotificationPreferences;
-};
-
-export const planReminderTimes = (text: string, signal?: AbortSignal) =>
-  apiClient<ReminderAssistantPlan>('/api/notifications/reminder-assistant/plan', {
-    method: 'POST', body: { text }, timeoutMs: 45000, signal,
-  });
-export async function applyReminderTimes(token: string, signal?: AbortSignal) {
-  preferenceRead = null;
-  try {
-    return await apiClient<ReminderAssistantResult>('/api/notifications/reminder-assistant/apply', {
-      method: 'POST', body: { token }, signal,
-    });
-  } finally { preferenceRead = null; }
-}
-
 let preferenceRead: { token: string | null; request: Promise<NotificationPreferences> } | null = null;
 
 export async function getNotificationPreferences(): Promise<NotificationPreferences> {

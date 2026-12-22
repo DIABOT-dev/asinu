@@ -186,33 +186,6 @@ export function CareCircleTabSkeleton() {
   );
 }
 
-export function ReminderConfigSkeleton() {
-  return (
-    <>
-      <View style={styles.reminderRow}>
-        <SkeletonBlock width={52} height={40} borderRadius={12} />
-        <View style={{ flex: 1, gap: 8 }}>
-          <SkeletonBlock width="62%" height={20} />
-          <SkeletonBlock width="92%" height={12} />
-        </View>
-        <SkeletonBlock width={48} height={28} borderRadius={14} />
-      </View>
-
-      {[0, 1, 2].map((item) => (
-        <View key={item} style={styles.reminderRow}>
-          <SkeletonBlock width={52} height={40} borderRadius={12} />
-          <View style={{ flex: 1, gap: 8 }}>
-            <SkeletonBlock width="48%" height={18} />
-            <SkeletonBlock width="90%" height={12} />
-            <SkeletonBlock width={92} height={28} borderRadius={14} />
-          </View>
-          <SkeletonBlock width={32} height={32} borderRadius={12} />
-        </View>
-      ))}
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   loadingStatus: {
     flexDirection: 'row',
@@ -349,12 +322,5 @@ const styles = StyleSheet.create({
   careSection: {
     paddingHorizontal: spacing.lg,
     gap: spacing.sm,
-  },
-  reminderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 96,
-    paddingVertical: 16,
-    gap: 14,
   },
 });

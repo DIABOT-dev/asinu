@@ -91,16 +91,6 @@ function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, font
     '../stores/font-size.store': { useFontSizeStore: select => select({ multiplier }) },
     '../features/v21/HealthCoinIcon': { HealthCoinIcon: 'GoldCoin' },
     '../features/profile/AppPermissionsModal': { AppPermissionsModal: 'PermissionModal' },
-    '../features/profile/ReminderSettingsEntry': { ReminderSettingsEntry: ({ variant, style }) => {
-      assert.equal(variant, 'tile');
-      return jsx(QuickActionTile, {
-        testID: 'home-feature-reminderSchedule',
-        label: JSON.parse(read(`src/i18n/locales/${language}/profile.json`)).reminderSchedule,
-        style,
-        icon: jsx('Icon', { name: 'alarm-outline' }),
-        onPress: () => {}, // Access and navigation are exercised in check-ui-feature-state.mjs.
-      });
-    } },
   });
   const render = () => {
     cursor = 0;
@@ -122,7 +112,8 @@ for (const language of ['vi', 'en']) {
   await test(`${language}: Action groups expose the real destinations with labels and a gold coin`, () => {
     const h = featureGridHarness({ language }), tree = h.render(), nodes = h.nodes(tree);
     const buttons = h.tiles();
-    assert.equal(buttons.length, 16);
+    assert.equal(buttons.length, 15);
+    assert.ok(!buttons.some(button => button.props.testID === 'home-feature-reminderSchedule'));
     assert.equal(buttons[0].props.testID, 'home-feature-healthHistory');
     for (const button of buttons) {
       assert.equal(button.props.accessibilityRole, 'button'); assert.ok(button.props.accessibilityLabel);
@@ -145,7 +136,7 @@ for (const language of ['vi', 'en']) {
   await test(`${language}: disabled medication and coin features have no Action groups`, () => {
     const h = featureGridHarness({ language, medicationEnabled: false, coinsEnabled: false });
     const ids = h.tiles().map(node => node.props.testID);
-    assert.equal(ids.length, 13);
+    assert.equal(ids.length, 12);
     for (const id of ['medication', 'coins', 'coinShop', 'dailyGift']) {
       assert.ok(!ids.includes(`home-feature-${id}`));
     }
@@ -182,8 +173,8 @@ for (const [width, multiplier] of [[393, 1], [320, 1], [393, 1.6]]) {
     assert.ok(!nodes.some(n => n.type === 'ScrollView'));
     const groups = nodes.filter(n => n.props?.testID?.startsWith('operations-group-'));
     assert.deepEqual(groups.map(n => n.props.testID), ['operations-group-health', 'operations-group-consultation', 'operations-group-connections', 'operations-group-rewards']);
-    assert.deepEqual(groups.map(g => h.nodes(g).filter(n => n.type === 'Pressable').length), [4, 4, 4, 4]);
-    assert.equal(h.tiles().length, 16);
+    assert.deepEqual(groups.map(g => h.nodes(g).filter(n => n.type === 'Pressable').length), [3, 4, 4, 4]);
+    assert.equal(h.tiles().length, 15);
   });
 }
 await test('a disabled consultation feature removes the entire empty group', () => {

@@ -645,40 +645,14 @@ await test('rotated API credentials cannot submit an edit drafted by a previous 
   assert.deepEqual(h.calls.toasts, []);
 });
 
-for (const language of ['vi', 'en']) {
-  await test(`${language}: reminder time confirms only changes and cannot reset an already automatic schedule`, () => {
-    const h = hooks(); const calls = [];
-    const { TimePickerModal } = evaluate(`${read('app/reminder-config/index.tsx')}\nexport { TimePickerModal };`, {
-      react: h.react, 'react-native': native, '@expo/vector-icons': icons,
-      'expo-router': { Stack: {} }, '@/hooks/useGuardedRouter': {},
-      'react-i18next': { useTranslation: () => ({ t: translate(language, 'settings') }) },
-      'react-native-reanimated': { __esModule: true, default: {}, FadeIn: {}, FadeInDown: {} },
-      'react-native-safe-area-context': {}, '../../src/components/ScaledText': { ScaledText: 'Text' },
-      '@/components/LoadingIndicator': { LoadingIndicator: native.ActivityIndicator },
-      '../../src/components/state/MainScreenSkeletons': {}, '../../src/features/auth/auth.api': {},
-      '../../src/features/profile/useReminderConfigPreferences': {},
-      '../../src/features/profile/ReminderAssistant': { ReminderAssistant: 'ReminderAssistant' },
-      '../../src/stores/toast.store': {}, '../../src/features/notifications/notifications.api': {},
-      '../../src/lib/notifications': {}, '../../src/hooks/useScaledTypography': { useScaledTypography: () => theme.typography },
-      '../../src/styles': theme, '../../src/hooks/useThemeColors': {},
-    });
-    const props = { visible: true, initialTime: '08:00:00', isAuto: true, saving: false, hourRange: [5, 11],
-      onConfirm: time => calls.push(time), onResetToAuto: () => calls.push('auto'), onCancel() {} };
-    const render = extras => h.render(TimePickerModal, { ...props, ...extras });
-    render(); h.effects();
-    const actions = tree => nodes(tree).filter(node => node.type === 'Button' && node.props.accessibilityRole === 'button');
-    let [auto, confirm] = actions(render());
-    assert.equal(auto.props.disabled, true); assert.equal(confirm.props.disabled, true);
-    auto.props.onPress(); confirm.props.onPress(); assert.deepEqual(calls, []);
-    const hour = nodes(render()).find(node => node.type === 'Button' && nodes(node).some(child => child.type === 'Text' && child.props.children === '09'));
-    hour.props.onPress(); [, confirm] = actions(render()); assert.equal(confirm.props.disabled, false);
-    confirm.props.onPress(); assert.deepEqual(calls, ['09:00']);
-    const original = nodes(render()).find(node => node.type === 'Button' && nodes(node).some(child => child.type === 'Text' && child.props.children === '08'));
-    original.props.onPress(); assert.equal(actions(render())[1].props.disabled, true);
-    [auto] = actions(render({ isAuto: false })); assert.equal(auto.props.disabled, false);
-    assert.ok(actions(render({ saving: true, isAuto: false })).every(button => button.props.disabled));
+await test('legacy reminder-time links open the app permissions panel', () => {
+  const { default: ReminderConfigRedirect } = evaluate("import React from 'react';\n" + read('app/reminder-config/index.tsx'), {
+    react: React, 'expo-router': { Redirect: 'Redirect' },
   });
-}
+  const redirect = ReminderConfigRedirect();
+  assert.equal(redirect.type, 'Redirect');
+  assert.equal(redirect.props.href, '/operations?assistant_permissions=1');
+});
 // Isolate the actual message editor expressions and handler from its realtime
 // thread so that unrelated sockets/audio do not mask save-state regressions.
 const threadSource = read('app/doctor-consultation/[taskId].tsx');

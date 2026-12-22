@@ -52,16 +52,7 @@ export function EarlySignalDialog({
           testID="early-signal-dialog"
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View
-            style={[
-              styles.header,
-              {
-                paddingTop: 4,
-                backgroundColor: colors.surface,
-                borderBottomColor: colors.border,
-              },
-            ]}
-          >
+          <View style={styles.header}>
             <MaterialCommunityIcons
               name="radar"
               size={30}
@@ -86,7 +77,7 @@ export function EarlySignalDialog({
           </View>
           <ScrollView
             style={{ flexGrow: 0, flexShrink: 1 }}
-            contentContainerStyle={[styles.content, { paddingBottom: 12 }]}
+            contentContainerStyle={styles.content}
           >
             <EarlySignalCard details healthScore={healthScore} />
           </ScrollView>
@@ -118,8 +109,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 14,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingTop: 4,
   },
   back: {
     width: 44,
@@ -130,8 +120,9 @@ const styles = StyleSheet.create({
   heading: { flex: 1, minWidth: 0 },
   title: { fontSize: 20, fontWeight: "700" },
   content: {
-    padding: 16,
-    gap: 16,
+    paddingHorizontal: 13,
+    paddingTop: 5,
+    paddingBottom: 20,
     width: "100%",
     maxWidth: 720,
     alignSelf: "center",

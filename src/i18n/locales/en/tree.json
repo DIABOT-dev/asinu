@@ -123,6 +123,7 @@
   "earlyLevelHeading": "Current concern level",
   "earlyRecordedSignals": "Recorded signals",
   "earlyUrgentSignals": "Priority signals",
+  "earlyPrecautionNote": "(if they occur)",
   "earlyNextStep": "Suggested follow-up",
   "earlyUpdatedAt": "Updated: {{time}}",
   "earlyRefreshError": "Could not refresh the data. The previous assessment is still shown."

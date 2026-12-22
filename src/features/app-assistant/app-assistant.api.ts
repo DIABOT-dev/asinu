@@ -60,8 +60,6 @@ export const applyAssistantMedication = (planToken: string) =>
   });
 export const applyAssistantProfile = (planToken: string) =>
   apiClient<{ profile: import('../auth/auth.store').Profile }>('/api/mobile/assistant/profile/apply', { method: 'POST', body: { planToken } });
-export const applyAssistantReminders = (token: string) =>
-  apiClient('/api/notifications/reminder-assistant/apply', { method: 'POST', body: { token } });
 export const applyAssistantTool = (planToken: string) =>
   apiClient<{ ok: boolean; status: 'applied'; answer?: string }>('/api/mobile/assistant/tool/apply', { method: 'POST', body: { planToken }, timeoutMs: 60000 });
 
@@ -90,7 +88,7 @@ export async function saveAssistantReading(action: AssistantAction, requestId: s
 
 export async function executeAssistantActions({ actions, requestId, recordedAt, completed, isCurrent, saveReading,
   setLanguage, setFontSize, applyMedication = applyAssistantMedication, updateProfile = applyAssistantProfile,
-  applyReminders = applyAssistantReminders, applyTool = applyAssistantTool, onProfile, navigate, openScreen, performNative, speak, onReply, onToolApplied }: {
+  applyTool = applyAssistantTool, onProfile, navigate, openScreen, performNative, speak, onReply, onToolApplied }: {
   actions: AssistantAction[]; requestId: string; recordedAt: string; completed: Set<number>;
   isCurrent: () => boolean;
   saveReading: typeof saveAssistantReading;
@@ -98,7 +96,6 @@ export async function executeAssistantActions({ actions, requestId, recordedAt, 
   setFontSize: (size: FontSizeScale) => void;
   applyMedication?: typeof applyAssistantMedication;
   updateProfile?: typeof applyAssistantProfile;
-  applyReminders?: typeof applyAssistantReminders;
   onProfile?: (profile: import('../auth/auth.store').Profile) => void;
   navigate?: (destination: AssistantDestination) => void;
   applyTool?: typeof applyAssistantTool;
@@ -108,6 +105,7 @@ export async function executeAssistantActions({ actions, requestId, recordedAt, 
   onReply?: (text: string) => void;
   onToolApplied?: (tool: string) => void;
 }) {
+  if (actions.some(action => action.type === 'routine_reminders')) throw new Error('REMINDER_TIMES_FIXED');
   // Save records before switching language, preserving a stable review/error screen.
   const rank = (action: AssistantAction) => ['navigate', 'screen'].includes(action.type) ? 3 : ['native', 'speech'].includes(action.type) ? 2 : Number(['language', 'font_size'].includes(action.type));
   const order = actions.map((action, index) => ({ action, index })).sort((a, b) => rank(a.action) - rank(b.action));
@@ -117,7 +115,6 @@ export async function executeAssistantActions({ actions, requestId, recordedAt, 
     if (action.type === 'language') setLanguage(action.value);
     else if (action.type === 'font_size') setFontSize(action.value);
     else if (action.type === 'medication') await applyMedication(action.planToken);
-    else if (action.type === 'routine_reminders') await applyReminders(action.planToken);
     else if (action.type === 'app_tool') {
       const result = await applyTool(action.planToken);
       if (isCurrent()) { if (result.answer) onReply?.(result.answer); onToolApplied?.(action.tool); }

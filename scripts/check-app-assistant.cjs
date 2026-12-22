@@ -184,18 +184,24 @@ test('a new account cannot confirm a previous account medication preview', async
   assert.equal(await executeAssistantActions(run), false);
 });
 
-test('profile and routine reminders are confirmed before navigation, with no unrelated identity changes', async () => {
+test('profile changes are confirmed before navigation', async () => {
   const seen = [];
-  const run = base({ actions: [{ type: 'navigate', destination: 'profile' }, { type: 'profile', planToken: 'signed-profile', changes: { name: 'An' } },
-    { type: 'routine_reminders', planToken: 'routine', changes: [] }],
+  const run = base({ actions: [{ type: 'navigate', destination: 'profile' }, { type: 'profile', planToken: 'signed-profile', changes: { name: 'An' } }],
     updateProfile: async token => { seen.push(token); return { profile: { id: '1', name: 'An' } }; },
-    onProfile: profile => seen.push(profile.name), applyReminders: async token => seen.push(token), navigate: destination => seen.push(destination),
+    onProfile: profile => seen.push(profile.name), navigate: destination => seen.push(destination),
   });
   await executeAssistantActions(run);
-  assert.deepEqual(seen, ['signed-profile', 'An', 'routine', 'profile']);
+  assert.deepEqual(seen, ['signed-profile', 'An', 'profile']);
   requests.length = 0;
   await applyAssistantProfile('signed-profile');
   assert.deepEqual(requests[0].options.body, { planToken: 'signed-profile' });
+});
+
+test('a legacy reminder preview cannot change the fixed routine schedule', async () => {
+  requests.length = 0;
+  const run = base({ actions: [{ type: 'routine_reminders', planToken: 'previous-plan', changes: [] }] });
+  await assert.rejects(executeAssistantActions(run), /REMINDER_TIMES_FIXED/);
+  assert.deepEqual(requests, []);
 });
 
 function conversationStorageHarness() {

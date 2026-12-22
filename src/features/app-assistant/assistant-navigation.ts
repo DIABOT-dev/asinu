@@ -2,7 +2,7 @@ import type { AssistantDestination } from './app-assistant.api';
 const routes: Record<Exclude<AssistantDestination, 'early_signal'>, string> = {
   checkin: '/checkin', checkin_history: '/tree', medication: '/medication', logs: '/logs',
   blood_pressure: '/logs/blood-pressure', glucose: '/logs/glucose', water: '/logs/water',
-  consultation: '/doctor-consultation', profile: '/account', reminders: '/reminder-config',
+  consultation: '/doctor-consultation', profile: '/account', reminders: '/operations?assistant_permissions=1',
   notifications: '/notifications', care_circle: '/care-circle', scan_qr: '/care-circle/scan',
   missions: '/missions', coins: '/coins',
   health_status: '/health-status', health_tree: '/tree', feed: '/feed', daily_gift: '/checkin-rewards', gift_history: '/checkin-rewards/history',

@@ -423,6 +423,8 @@ function earlyHarness({
   assessment = null,
   healthScore = null,
   failRead = false,
+  width = 393,
+  fontScale = 1,
   evaluate,
 } = {}) {
   const state = hooks(),
@@ -484,13 +486,17 @@ function earlyHarness({
         ActivityIndicator: "ActivityIndicator",
         Pressable: "Pressable",
         View: "View",
+        useWindowDimensions: () => ({ width }),
         StyleSheet: { create: (value) => value, hairlineWidth: 1 / 3 },
       },
-      "@expo/vector-icons": { Ionicons: "Icon" },
+      "@expo/vector-icons": { Ionicons: "Icon", MaterialCommunityIcons: "Icon" },
       "react-i18next": {
         useTranslation: () => ({ t, i18n: { language: "vi" } }),
       },
       "../../components/ScaledText": { ScaledText: "Text" },
+      "../../hooks/useScaledTypography": {
+        useScaledFontSize: (value) => Math.round(value * fontScale),
+      },
       "../../hooks/useThemeColors": {
         useThemeColors: () => ({ colors: theme.lightColors, isDark: false }),
       },
@@ -534,8 +540,8 @@ test("early signals show the actual assessment in their own presentation and nev
   const assessment = {
     id: 7,
     severity: "monitor",
-    summary: "Dữ liệu đã ghi nhận",
-    signals: ["Đã ghi huyết áp"],
+    summary: "dữ liệu đã ghi nhận",
+    signals: ["  nóng rát ở bụng hoặc vùng thượng vị", "“đã ghi huyết áp”", "2 lần check-in"],
     urgent_signs: [],
     disclaimer: "Thông tin tham khảo",
     is_red_flag: false,
@@ -545,19 +551,39 @@ test("early signals show the actual assessment in their own presentation and nev
   await flush();
   const tree = h.render();
   const visible = JSON.stringify(tree);
-  assert.ok(visible.includes(assessment.summary));
-  assert.ok(visible.includes(assessment.signals[0]));
+  assert.ok(visible.includes("Dữ liệu đã ghi nhận"));
   assert.ok(
     nodes(tree).some((node) => node.props.testID === "early-signal-level")
   );
-  assert.ok(
-    nodes(tree).some(
-      (node) => node.props.testID === "early-signal-recorded-signs"
-    )
-  );
+  const recorded = nodes(tree).find((node) => node.props.testID === "early-signal-recorded-signs");
+  assert.deepEqual(nodes(recorded).filter((node) => node.props.selectable).map((node) => node.props.children), [
+    "Nóng rát ở bụng hoặc vùng thượng vị",
+    "“Đã ghi huyết áp”",
+    "2 lần check-in",
+  ]);
   assert.ok(!nodes(tree).some((node) => node.type === "ChatMessage"));
   assert.equal(h.evaluations, 0);
   h.unmount();
+});
+test("early-signal precautions use two columns when there is room and keep their conditional label", async () => {
+  const assessment = {
+    id: 9,
+    severity: "monitor",
+    is_red_flag: false,
+    urgent_signs: ["dấu hiệu A", "dấu hiệu B"],
+    signals: [],
+  };
+  for (const [width, fontScale, expectedColumns] of [[393, 1, true], [320, 1, false], [393, 1.25, false]]) {
+    const h = earlyHarness({ assessment, width, fontScale });
+    h.render();
+    await flush();
+    const priority = nodes(h.render()).find((node) => node.props.testID === "early-signal-urgent-signs");
+    assert.ok(nodes(priority).some((node) => node.props.children?.includes?.("(nếu xuất hiện)")));
+    const list = priority.props.children[1];
+    assert.equal(list.props.style?.flexWrap === "wrap", expectedColumns);
+    assert.deepEqual(nodes(list).filter((node) => node.props.selectable).map((node) => node.props.children), ["Dấu hiệu A", "Dấu hiệu B"]);
+    h.unmount();
+  }
 });
 test("urgent early signals retain every warning without a call action or collapsed content", async () => {
   const h = earlyHarness({
@@ -578,6 +604,7 @@ test("urgent early signals retain every warning without a call action or collaps
     visible = JSON.stringify(tree);
   assert.ok(visible.includes("Dấu hiệu A"));
   assert.ok(visible.includes("Dấu hiệu B"));
+  assert.ok(!visible.includes("(nếu xuất hiện)"));
   assert.ok(visible.includes("Chưa có người thân đủ quyền nhận cảnh báo"));
   assert.ok(
     !nodes(tree).some(

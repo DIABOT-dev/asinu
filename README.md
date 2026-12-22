@@ -496,6 +496,7 @@ Các nguyên tắc này cần được kiểm tra cả ở frontend và backend 
 | Tài liệu | Nội dung |
 | --- | --- |
 | [PRODUCT.md](PRODUCT.md) | Người dùng, phạm vi sản phẩm và nguyên tắc UI. |
+| [Bệnh án điện tử ngoại trú Dr.Asinu](https://github.com/Duong-Anh-Duc/asinu-doctor/blob/main/docs/DOCTOR_EMR_REQUIREMENTS.md) | Yêu cầu tích hợp phòng khám y học gia đình, kê đơn điện tử và VNeID. |
 | [CI_CD.md](docs/CI_CD.md) | Kiểm tra tự động và EAS build. |
 | [IAP_SETUP_GUIDE.md](docs/IAP_SETUP_GUIDE.md) | SKU An Tâm và kiểm thử sandbox iOS/Android. |
 | [IAP_ENV_VARS.md](docs/IAP_ENV_VARS.md) | Cấu hình môi trường IAP. |
@@ -506,6 +507,12 @@ Các nguyên tắc này cần được kiểm tra cả ở frontend và backend 
 | [HEALTHCARE_UX_UI_LOADING_STRATEGY.md](docs/HEALTHCARE_UX_UI_LOADING_STRATEGY.md) | Trạng thái tải và phản hồi giao diện. |
 
 Các tài liệu tích hợp có thể ghi lại cấu hình ở thời điểm viết. Khi có khác biệt, đối chiếu thêm `package.json`, `app.json`, `eas.json` và API client đang dùng.
+
+### Tích hợp phòng khám Dr.Asinu
+
+Phạm vi dự kiến của app gồm ghi nhận chỉ số tại nhà, hỗ trợ tiếp nhận và xác nhận của người bệnh, trao đổi với phòng khám, nhận đơn thuốc hoặc mã đơn và theo dõi sau khám. Khi hiển thị dữ liệu, nhận diện rõ nguồn tự khai, dữ liệu đã được bác sĩ xác nhận và trạng thái do hệ thống liên thông trả về.
+
+Dùng mã hồ sơ nội bộ để liên kết người bệnh. Luồng tiếp nhận cần hỗ trợ phương thức xác minh hợp pháp khác khi người bệnh thiếu VNeID. Với người chăm sóc, xác minh quyền đại diện hoặc ủy quyền trước khi họ thực hiện giao dịch y tế thay mặt người bệnh.
 
 ## Đóng góp
 
