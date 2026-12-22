@@ -156,6 +156,15 @@ function harness({
     "../hooks/useThemeColors": { useThemeColors: () => ({ isDark: false }) },
     "react-i18next": { useTranslation: () => ({ t: translations.common }) }, "../styles": styles,
   });
+  const { CareCircleWarningModal } = evaluate(read("src/features/checkin-call/CareCircleWarningModal.tsx"), {
+    react: { __esModule: true, default: hooks, ...hooks },
+    "react-native": native,
+    "@expo/vector-icons": { MaterialCommunityIcons: "Icon" },
+    "react-i18next": { useTranslation: (ns) => ({ t: translations[ns] }) },
+    "../../components/AppAlertModal": { AppAlertModal },
+    "../../components/ScaledText": { ScaledText: "Text" },
+    "../../hooks/useThemeColors": { useThemeColors: () => ({ isDark: false, colors: {} }) },
+  });
   const { HomeCheckinCallControl } = evaluate(
     read("src/components/HomeCheckinCallControl.tsx"),
     {
@@ -242,6 +251,7 @@ function harness({
       "../stores/toast.store": { showToast: (...args) => calls.toasts.push(args) },
       "./ScaledText": { ScaledText: "Text" },
       "../features/checkin-call/AndroidCallAccessCard": { AndroidCallAccessCard: 'AndroidAccessCard' },
+      "../features/checkin-call/CareCircleWarningModal": { CareCircleWarningModal },
     }
   );
   const render = () => {
@@ -250,7 +260,7 @@ function harness({
     const visit = (node) => {
       if (!node || typeof node !== "object") return;
       if (Array.isArray(node)) return node.forEach(visit);
-      if (node.type === AppAlertModal) return visit(node.type(node.props));
+      if (node.type === AppAlertModal || node.type === CareCircleWarningModal) return visit(node.type(node.props));
       nodes.push(node);
       visit(node.props?.children);
     };
@@ -330,6 +340,9 @@ for (const language of ["vi", "en"]) {
     h.toggle().props.onValueChange(true);
     assert.ok(h.text().includes(h.t("noContactsWarning.title")));
     assert.ok(h.text().includes(h.t("noContactsWarning.body")));
+    for (const key of ["connect", "alertAccess", "notifications"]) {
+      assert.ok(h.text().includes(h.t(`noContactsWarning.${key}`)));
+    }
     assert.equal(h.toggle().props.value, false); assert.deepEqual(h.calls.saves, []);
     h.button("homeControl.turnOn").props.onPress();
     assert.deepEqual(h.calls.saves, [], "Queued warning must dismiss before the backend call");

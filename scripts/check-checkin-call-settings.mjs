@@ -4,6 +4,7 @@ import ts from 'typescript';
 import React from 'react';
 
 const source = fs.readFileSync('app/checkin-call/settings.tsx', 'utf8');
+const warningSource = fs.readFileSync('src/features/checkin-call/CareCircleWarningModal.tsx', 'utf8');
 const rowSource = fs.readFileSync('src/features/checkin-call/CallConfigurationRow.tsx', 'utf8');
 const defaults = {
   enabled: false, checkin_time: '08:00:00', timezone: 'Asia/Ho_Chi_Minh',
@@ -136,7 +137,10 @@ function harness({ language = 'vi', settings = defaults, contacts = [], status, 
     return module.exports;
   };
   const rowModule = load(rowSource);
+  imports['../../components/AppAlertModal'] = imports['../../src/components/AppAlertModal'];
+  const warningModule = load(warningSource);
   imports['../../src/features/checkin-call/CallConfigurationRow'] = rowModule;
+  imports['../../src/features/checkin-call/CareCircleWarningModal'] = warningModule;
   const screen = load(source);
   const render = () => {
     cursor = 0;
@@ -145,7 +149,9 @@ function harness({ language = 'vi', settings = defaults, contacts = [], status, 
     const visit = node => {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) return node.forEach(visit);
-      if (node.type === rowModule.CallConfigurationRow) return visit(node.type(node.props));
+      if (node.type === rowModule.CallConfigurationRow || node.type === warningModule.CareCircleWarningModal) {
+        return visit(node.type(node.props));
+      }
       nodes.push(node); visit(node.props?.children);
     };
     visit(tree);
@@ -230,8 +236,11 @@ for (const language of ['vi', 'en']) {
     assert.equal(h.toggle().props.value, false, 'Warning needs explicit confirmation, not a disabled switch');
     assert.equal(h.modal().props.message, h.t('noContactsWarning.body'));
     assert.equal(h.modal().props.queued, true);
-    assert.equal(h.modal().props.stackButtons, true);
-    assert.equal(h.modal().props.scrollable, true);
+    assert.equal(h.modal().props.layout, 'checklist');
+    assert.deepEqual(
+      h.modal().props.children[0].props.children.map(item => item.props.children[1].props.children),
+      ['connect', 'alertAccess', 'notifications'].map(key => h.t(`noContactsWarning.${key}`)),
+    );
     h.confirmWarning();
     assert.equal(h.toggle().props.value, true);
     assert.equal(h.button('saveSettings').props.disabled, false);

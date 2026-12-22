@@ -17,6 +17,7 @@ import { colors, spacing } from "../styles";
 import { AppAlertModal, type AlertButton } from "./AppAlertModal";
 import { ScaledText as Text } from "./ScaledText";
 import { AndroidCallAccessCard } from '../features/checkin-call/AndroidCallAccessCard';
+import { CareCircleWarningModal } from '../features/checkin-call/CareCircleWarningModal';
 
 type Dialog = { kind: "confirm"; enabled: boolean } | { kind: "access" };
 
@@ -161,13 +162,6 @@ export function HomeCheckinCallControl({ userId, compact = false, iconOnly = fal
       icon: dialog.enabled ? "phone" : undefined,
       onPress: () => confirm(dialog.enabled),
     },
-    ...(warnNoContacts ? [{
-      text: t("manageCareCircle"),
-      variant: "outline" as const,
-      style: "cancel" as const,
-      icon: "account-multiple" as const,
-      onPress: () => navigate("/care-circle"),
-    }] : []),
     {
       text: tc("cancel"),
       variant: isConfirmOn ? "text" as const : undefined,
@@ -216,7 +210,16 @@ export function HomeCheckinCallControl({ userId, compact = false, iconOnly = fal
         </Pressable>
       )}
       {!iconOnly && enabled && <AndroidCallAccessCard onlyWhenNeeded />}
-      <AppAlertModal
+      {warnNoContacts ? (
+        <CareCircleWarningModal
+          visible
+          onEnable={() => confirm(true)}
+          onManageCareCircle={() => navigate("/care-circle")}
+          onDismiss={closeDialog}
+        >
+          {iconOnly && <AndroidCallAccessCard onlyWhenNeeded />}
+        </CareCircleWarningModal>
+      ) : <AppAlertModal
         queued
         visible={!!dialog}
         title={dialogTitle}
@@ -235,18 +238,7 @@ export function HomeCheckinCallControl({ userId, compact = false, iconOnly = fal
         onDismiss={closeDialog}
       >
         {iconOnly && isConfirmOn && <AndroidCallAccessCard onlyWhenNeeded />}
-        {warnNoContacts ? (
-          <View style={styles.warnCard} accessibilityLabel={t("noContactsWarning.title")}>
-            <View style={styles.warnIconBadge}>
-              <Ionicons name="shield-checkmark" size={18} color="#1d9c94" />
-            </View>
-            <View style={styles.warnTextWrap}>
-              <Text style={styles.srOnly}>{t("noContactsWarning.title")}</Text>
-              <Text style={styles.warnBody}>{t("noContactsWarning.body")}</Text>
-            </View>
-          </View>
-        ) : null}
-      </AppAlertModal>
+      </AppAlertModal>}
     </View>
   );
 }
@@ -267,35 +259,5 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>) {
     link: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingVertical: spacing.sm },
     linkText: { flexShrink: 1, fontSize: typography.size.sm, fontWeight: "600", color: colors.textPrimary },
     dimmed: { opacity: 0.5 },
-    warnCard: {
-      backgroundColor: "#f1f8fa",
-      borderRadius: 16,
-      padding: spacing.md,
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 12,
-      marginBottom: spacing.md,
-    },
-    warnIconBadge: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    warnTextWrap: {
-      flex: 1,
-    },
-    srOnly: {
-      position: "absolute",
-      width: 0,
-      height: 0,
-      opacity: 0,
-    },
-    warnBody: {
-      fontSize: typography.size.sm,
-      color: "#2e4d86",
-      lineHeight: 20,
-    },
   });
 }

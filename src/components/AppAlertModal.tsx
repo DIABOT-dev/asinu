@@ -32,7 +32,7 @@ export type AlertIcon = {
   background?: 'circle' | 'none';
 };
 
-type AlertLayout = 'alert' | 'actions';
+type AlertLayout = 'alert' | 'actions' | 'checklist';
 type AlertAppearance = 'default' | 'access';
 type AlertOptions = {
   layout?: AlertLayout;
@@ -99,27 +99,38 @@ export function AppAlertModal({
   const resolvedButtons: AlertButton[] =
     buttons && buttons.length > 0 ? buttons : [{ text: t('ok'), style: 'default' }];
   const actionList = layout === 'actions';
+  const checklist = layout === 'checklist';
+  const scrollActions = actionList || checklist;
   const accessAppearance = appearance === 'access';
-  const boundedContent = scrollable || actionList || accessAppearance;
-  const verticalButtons = actionList || stackButtons || resolvedButtons.length > 2;
+  const boundedContent = scrollable || scrollActions || accessAppearance;
+  const verticalButtons = scrollActions || stackButtons || resolvedButtons.length > 2;
+  const titleNode = (
+    <Text
+      accessibilityRole="header"
+      style={[
+        styles.title,
+        titleAlign === 'left' && styles.titleLeft,
+        headerImage && styles.titleWithHeader,
+        actionList && styles.actionTitle,
+        accessAppearance && styles.accessTitle,
+        checklist && styles.checklistTitle,
+      ]}
+    >
+      {title}
+    </Text>
+  );
   const content = (
     <View style={headerImage ? styles.contentWithHeader : undefined}>
       {accessAppearance && heroImage ? (
         <SafeImage source={heroImage} resizeMode="contain" style={styles.accessHero}
           accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
       ) : null}
-      <Text
-        accessibilityRole="header"
-        style={[
-          styles.title,
-          titleAlign === 'left' && styles.titleLeft,
-          headerImage && styles.titleWithHeader,
-          actionList && styles.actionTitle,
-          accessAppearance && styles.accessTitle,
-        ]}
-      >
-        {title}
-      </Text>
+      {checklist && icon ? (
+        <View style={styles.checklistHeader}>
+          <MaterialCommunityIcons name={icon.name} size={40} color={icon.color ?? colors.primaryText} accessible={false} />
+          {titleNode}
+        </View>
+      ) : titleNode}
       {message ? (
         <Text
           style={[
@@ -128,6 +139,7 @@ export function AppAlertModal({
             headerImage && styles.messageWithHeader,
             actionList && styles.actionMessage,
             accessAppearance && styles.accessMessage,
+            checklist && styles.checklistMessage,
           ]}
         >
           {message}
@@ -169,7 +181,7 @@ export function AppAlertModal({
         const tint = btn.disabled ? colors.textSecondary : actionList
           ? isDestructive ? colors.danger : isCancel ? colors.textSecondary : colors.primaryText
           : btn.variant === 'primary' ? primaryButtonColors?.foreground ?? '#ffffff'
-          : btn.variant === 'outline' ? '#466d82'
+          : btn.variant === 'outline' ? checklist ? colors.primaryText : '#466d82'
           : isDestructive ? iconColors.danger
           : isCancel ? colors.textSecondary : colors.primary;
         return (
@@ -193,13 +205,15 @@ export function AppAlertModal({
               actionList && styles.actionButton,
               accessAppearance && styles.accessButton,
               accessAppearance && isCancel && styles.accessCancel,
+              checklist && styles.checklistButton,
+              checklist && btn.variant === 'outline' && styles.checklistOutline,
               btn.disabled && { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
               pressed && !btn.disabled && { opacity: 0.8 },
             ]}
             onPress={() => handlePress(btn)}
           >
             {accessAppearance && btn.variant === 'primary' ? primaryButtonBackground : null}
-            {actionList && btn.icon ? (
+            {scrollActions && btn.icon ? (
               <View style={styles.actionIcon} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <MaterialCommunityIcons name={btn.icon} size={25} color={tint} />
               </View>
@@ -215,10 +229,13 @@ export function AppAlertModal({
               actionList && styles.actionButtonText,
               actionList && { color: tint },
               accessAppearance && styles.accessButtonText,
+              checklist && styles.checklistButtonText,
+              checklist && btn.variant === 'outline' && styles.checklistOutlineText,
+              checklist && btn.variant === 'text' && styles.checklistCancelText,
               btn.disabled && { color: colors.textSecondary },
             ]}>
-              {!actionList && btn.icon ? <MaterialCommunityIcons name={btn.icon} size={18} color={tint} /> : null}
-              {!actionList && btn.icon ? '  ' : null}
+              {!scrollActions && btn.icon ? <MaterialCommunityIcons name={btn.icon} size={18} color={tint} /> : null}
+              {!scrollActions && btn.icon ? '  ' : null}
               {btn.text}
             </Text>
             {actionList && !isCancel && !btn.disabled ? (
@@ -232,7 +249,7 @@ export function AppAlertModal({
 
   return (
     <ModalComponent visible={visible && (!checkinBlocked || allowDuringCheckin)} transparent animationType="fade" onRequestClose={onDismiss} onShow={onShow} onDismiss={handleModalDismiss}>
-      <Pressable style={[styles.overlay, boundedContent && {
+      <Pressable style={[styles.overlay, checklist && styles.checklistOverlay, boundedContent && {
         paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xl,
       }]} onPress={onDismiss}>
         <Pressable
@@ -243,6 +260,7 @@ export function AppAlertModal({
             headerImage && styles.cardWithHeader,
             actionList && styles.actionCard,
             accessAppearance && styles.accessCard,
+            checklist && styles.checklistCard,
           ]}
           onPress={(e) => e.stopPropagation()}
         >
@@ -280,7 +298,7 @@ export function AppAlertModal({
             </Pressable>
           ) : null}
 
-          {icon && !headerImage && !(accessAppearance && heroImage) ? (
+          {icon && !checklist && !headerImage && !(accessAppearance && heroImage) ? (
             <View style={icon.background === 'none' ? styles.iconStandalone : styles.iconWrap}>
               <MaterialCommunityIcons name={icon.name} size={30} color={icon.color ?? colors.primary} />
             </View>
@@ -288,10 +306,10 @@ export function AppAlertModal({
           {boundedContent ? (
             <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
               {content}
-              {actionList ? buttonList : null}
+              {scrollActions ? buttonList : null}
             </ScrollView>
           ) : content}
-          {!actionList ? buttonList : null}
+          {!scrollActions ? buttonList : null}
         </Pressable>
       </Pressable>
     </ModalComponent>
@@ -400,6 +418,16 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>, isDark
       fontWeight: '700',
       lineHeight: 24,
     },
+    checklistOverlay: { paddingHorizontal: 10 },
+    checklistCard: { maxWidth: 400, borderRadius: 24, padding: spacing.lg },
+    checklistHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+    checklistTitle: { flex: 1, minWidth: 0, textAlign: 'left', fontSize: typography.size.md + 2, marginBottom: 0 },
+    checklistMessage: { textAlign: 'left', fontSize: typography.size.sm - 1, marginBottom: spacing.md },
+    checklistButton: { flexDirection: 'row', gap: spacing.sm, borderRadius: 12 },
+    checklistButtonText: { fontWeight: '700', fontSize: typography.size.sm + 1 },
+    checklistOutline: { borderWidth: 1, borderColor: colors.primaryText, backgroundColor: colors.surface },
+    checklistOutlineText: { color: colors.textPrimary },
+    checklistCancelText: { color: colors.textSecondary },
     title: {
       fontSize: typography.size.md,
       fontWeight: '700',

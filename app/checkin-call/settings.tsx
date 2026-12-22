@@ -13,7 +13,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppAlertModal } from '../../src/components/AppAlertModal';
 import { checkinCallApi, type CheckinCallSettings } from '../../src/features/checkin-call/checkin-call.api';
 import { apiClient, getApiErrorMessage } from '../../src/lib/apiClient';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +23,7 @@ import { useThemeColors } from '../../src/hooks/useThemeColors';
 import VoiceSettingsRoute from './voice-settings';
 import { CallConfigurationRow, type CallConfigurationIcon } from '../../src/features/checkin-call/CallConfigurationRow';
 import { CallSettingPicker } from '../../src/features/checkin-call/CallSettingPicker';
+import { CareCircleWarningModal } from '../../src/features/checkin-call/CareCircleWarningModal';
 
 type DurationField = 'grace_hours' | 'user_timeout_seconds' | 'family_ring_seconds' | 'family_confirm_minutes' | 'max_rounds';
 const FIELDS: Array<{
@@ -287,25 +287,16 @@ export default function CheckinCallSettingsScreen() {
         values={selectedField ? Array.from({ length: selectedField.max - selectedField.min + 1 },
           (_, index) => selectedField.min + index) : undefined}
         onConfirm={confirmSelection} onClose={() => setActiveField(null)} />}
-      <AppAlertModal
-        queued
+      <CareCircleWarningModal
         visible={noContactsWarning}
-        title={t('noContactsWarning.title')}
-        message={t('noContactsWarning.body')}
-        icon={{ name: 'account-alert-outline', color: '#b45309' }}
-        stackButtons
-        scrollable
-        buttons={[
-          { text: t('homeControl.turnOn'), onPress: () => {
-            if (mounted.current && focused.current && !saveInFlight.current) {
-              setValue(current => current ? { ...current, enabled: true } : current);
-            }
-          } },
-          { text: t('manageCareCircle'), style: 'cancel', onPress: () => {
-            if (mounted.current && focused.current) router.push('/care-circle');
-          } },
-          { text: tc('cancel'), style: 'cancel' },
-        ]}
+        onEnable={() => {
+          if (mounted.current && focused.current && !saveInFlight.current) {
+            setValue(current => current ? { ...current, enabled: true } : current);
+          }
+        }}
+        onManageCareCircle={() => {
+          if (mounted.current && focused.current) router.push('/care-circle');
+        }}
         onDismiss={() => setNoContactsWarning(false)}
       />
     </View>
