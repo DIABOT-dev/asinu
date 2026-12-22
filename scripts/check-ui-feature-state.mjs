@@ -201,7 +201,7 @@ await test('feature loading waits for both the 2.3-second minimum and the reques
   let now = 0;
   let nextTimer = 0;
   let pending = false;
-  const { useFeatureLoading } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
+  const { useFeatureLoading: readLoadingState } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
     react: r.hooks,
     'react-i18next': {},
     'react-native': { StyleSheet: { create: styles => styles } },
@@ -217,7 +217,7 @@ await test('feature loading waits for both the 2.3-second minimum and the reques
     },
     clearTimeout: id => timers.delete(id),
   });
-  const read = () => useFeatureLoading(pending);
+  const read = () => readLoadingState(pending);
   const advance = (milliseconds) => {
     now += milliseconds;
     for (const [id, { run, due }] of timers) {
