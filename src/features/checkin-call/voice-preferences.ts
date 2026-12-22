@@ -1,10 +1,10 @@
 import type { CheckinVoicePreferences } from './checkin-call.api';
 
 export const VOICE_DEFAULTS: CheckinVoicePreferences = {
-  use_name: false,
-  use_health: false,
+  use_name: true,
+  use_health: true,
   address: 'auto',
-  weather_enabled: false,
+  weather_enabled: true,
   region: null,
   location: null,
 };
@@ -25,20 +25,6 @@ export const REGION_OPTIONS = [
   'cantho',
   'hue',
 ] as const;
-
-export function weatherRegionReady(value: CheckinVoicePreferences) {
-  if (!value.weather_enabled) return true;
-  if (value.region !== 'device')
-    return REGION_OPTIONS.some((region) => region === value.region);
-  const point = value.location;
-  return (
-    !!point &&
-    Number.isFinite(point.latitude) &&
-    Number.isFinite(point.longitude) &&
-    Math.abs(point.latitude) <= 90 &&
-    Math.abs(point.longitude) <= 180
-  );
-}
 
 export function coarsePoint(latitude: number, longitude: number) {
   return {

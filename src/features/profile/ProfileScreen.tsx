@@ -5,7 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image as PlanImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, {
   Suspense,
   useCallback,
@@ -25,14 +25,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   View,
-  type LayoutChangeEvent,
 } from "react-native";
-import Animated, {
-  Easing,
-  ReduceMotion,
-  useAnimatedStyle,
-  withTiming,
-} from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DeleteAccountModal from "../../../src/components/DeleteAccountModal";
 import { RippleRefreshScrollView } from "../../../src/components/RippleRefresh";
@@ -51,14 +45,17 @@ import { getPlanArtwork } from "../../../src/features/subscription/planArtwork";
 import { localizedPlanName } from "../../../src/features/subscription/planName";
 import type { SubscriptionStatus } from "../../../src/features/subscription/subscription.types";
 import { useInitialLoadingGate } from "../../../src/hooks/useInitialLoadingGate";
+import { useDropdownHeight } from "../../../src/hooks/useDropdownHeight";
 import { useScaledTypography } from "../../../src/hooks/useScaledTypography";
 import { useThemeColors } from "../../../src/hooks/useThemeColors";
 import { ApiError, apiClient, getApiErrorMessage } from "../../../src/lib/apiClient";
+import { isExpertConsultationEnabled } from "../../../src/lib/appEnv";
 import { runNativePermission } from "../../../src/lib/native-permissions";
 import { useFontSizeStore } from "../../../src/stores/font-size.store";
 import { useLanguageStore } from "../../../src/stores/language.store";
 import { setPendingToast, showToast } from "../../../src/stores/toast.store";
 import { colors, getBottomTabBarHeight, spacing } from "../../../src/styles";
+import { AppPermissionsModal } from "./AppPermissionsModal";
 import { ProfileFieldSheet } from "./ProfileFieldSheet";
 import {
   formatProfileAddress,
@@ -76,23 +73,6 @@ const ChangePasswordModal = React.lazy(
 
 type ProfileSection = "preferences" | "policies";
 type ActivePlan = Pick<SubscriptionStatus, "planCode" | "expiresAt"> & { profileId: string };
-const dropdownMotion = {
-  duration: 340,
-  easing: Easing.inOut(Easing.cubic),
-  reduceMotion: ReduceMotion.System,
-};
-
-function useProfileDropdown(expanded: boolean) {
-  const [contentHeight, setContentHeight] = useState(0);
-  const heightStyle = useAnimatedStyle(() => ({
-    height: withTiming(expanded ? contentHeight : 0, dropdownMotion),
-  }));
-  const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
-    setContentHeight(nativeEvent.layout.height);
-  };
-  return { heightStyle, onLayout };
-}
-
 export default function ProfileScreen({
   personalInformation = false,
   standalone = false,
@@ -104,6 +84,7 @@ export default function ProfileScreen({
   const profile = useAuthStore((state) => state.profile);
   const profileId = profile?.id;
   const router = useRouter();
+  const { assistant_permissions } = useLocalSearchParams<{ assistant_permissions?: string }>();
   const insets = useSafeAreaInsets();
   const scaledTypography = useScaledTypography();
   // The tab bar is absolute; keep the artwork and scroll footer above it.
@@ -123,6 +104,14 @@ export default function ProfileScreen({
   const [preferencePicker, setPreferencePicker] = useState<"font" | "language" | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [permissionDialog, setPermissionDialog] = useState<"unopened" | "open" | "closed">("unopened");
+  const closePermissions = useCallback(() => setPermissionDialog("closed"), []);
+  useEffect(() => {
+    if (!personalInformation && assistant_permissions === "1") {
+      setPermissionDialog("open");
+      router.setParams({ assistant_permissions: "" });
+    }
+  }, [assistant_permissions, personalInformation, router]);
   const [planDetailsProfileId, setPlanDetailsProfileId] = useState<string | null>(null);
   const [expandedSections, setExpandedSections] = useState<
     Record<ProfileSection, boolean>
@@ -131,8 +120,8 @@ export default function ProfileScreen({
     policies: false,
   });
   const dropdowns = {
-    preferences: useProfileDropdown(expandedSections.preferences),
-    policies: useProfileDropdown(expandedSections.policies),
+    preferences: useDropdownHeight(expandedSections.preferences),
+    policies: useDropdownHeight(expandedSections.policies),
   };
 
   const toggleSection = (section: ProfileSection) =>
@@ -577,7 +566,21 @@ export default function ProfileScreen({
           <Text accessibilityRole="header" style={styles.personalPageTitle}>
             {t(personalInformation ? "personalInfo" : "headerTitle")}
           </Text>
-          <View style={styles.personalHeaderSpacer} />
+          {personalInformation ? (
+            <View style={styles.personalHeaderSpacer} />
+          ) : (
+            <TouchableOpacity
+              testID="profile-header-settings"
+              style={styles.personalSettingsButton}
+              onPress={() => setPermissionDialog("open")}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={t("settings")}
+              accessibilityHint={ts("appPermissions")}
+            >
+              <Ionicons name="settings-outline" size={22} color={colors.primaryText} accessible={false} />
+            </TouchableOpacity>
+          )}
         </View>
       )}
       {!personalInformation && !showInitialSkeleton && (
@@ -810,6 +813,11 @@ export default function ProfileScreen({
               </View>
             </View>
             <View style={styles.profileFooter}>
+              {isExpertConsultationEnabled && renderMenuRow({
+                title: ts("privacyCenterTitle"),
+                icon: "finger-print-outline",
+                onPress: () => router.push("/privacy-center"),
+              })}
               <TouchableOpacity
                 style={styles.footerButton}
                 onPress={() => setShowDeleteModal(true)}
@@ -840,6 +848,10 @@ export default function ProfileScreen({
           </>
         )}
       </RippleRefreshScrollView>
+
+      {!personalInformation && permissionDialog !== "unopened" && (
+        <AppPermissionsModal visible={permissionDialog === "open"} onClose={closePermissions} />
+      )}
 
       {activePlan && planDetailsProfileId === activePlan.profileId && (
         <PlanDetailsModal
@@ -1014,6 +1026,16 @@ function createStyles(
       gap: 8,
     },
     personalHeaderSpacer: { width: 44 },
+    personalSettingsButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: cardBg,
+      borderWidth: 1,
+      borderColor: borderCol,
+    },
     personalPageTitle: {
       flex: 1,
       fontSize: 20,

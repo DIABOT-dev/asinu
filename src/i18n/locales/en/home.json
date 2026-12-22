@@ -637,7 +637,6 @@
   "healthFeedSectionTitle": "Asinu reminders",
   "quickActions": {
     "consultationHistory": "Consultation history",
-    "consultationData": "Consultation data",
     "carePlan": "Care plans",
     "title": "Quick actions",
     "healthHistory": "Health history",
@@ -648,8 +647,6 @@
     "expert": "Expert consultation",
     "specialistDirectory": "Specialist directory",
     "calls": "Call settings",
-    "callPersonalization": "Voice settings",
-    "permissions": "Permissions",
     "page": "Quick actions, page {{page}} of {{total}}",
     "family": "Family",
     "missions": "Missions",

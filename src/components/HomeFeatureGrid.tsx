@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -9,8 +9,6 @@ import { useFontSizeStore } from '../stores/font-size.store';
 import { HealthCoinIcon } from '../features/v21/HealthCoinIcon';
 import { isJournalScreenEnabled } from '../features/logs/logging-availability';
 import { QuickActionTile } from './QuickActionTile';
-import { AppPermissionsModal } from '../features/profile/AppPermissionsModal';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { isDoctorCareEnabled, isExpertConsultationEnabled } from '../lib/appEnv';
 
 const actions = [
@@ -58,24 +56,12 @@ const actions = [
     expertOnly: true,
   },
   {
-    id: 'consultationData',
-    route: '/privacy-center',
-    icon: 'finger-print-outline',
-    expertOnly: true,
-  },
-  {
     id: 'carePlan',
     route: '/doctor-care',
     icon: 'clipboard-outline',
     expertOnly: true,
   },
   { id: 'calls', route: '/checkin-call/settings', icon: 'options-outline' },
-  {
-    id: 'callPersonalization',
-    route: '/checkin-call/voice-settings',
-    icon: 'person-circle-outline',
-  },
-  { id: 'permissions', icon: 'shield-checkmark-outline' },
   {
     id: 'family',
     route: '/care-circle',
@@ -104,11 +90,11 @@ const featureGroups = [
   { id: 'health', actions: ['healthHistory', 'medication', 'glucose', 'bloodPressure', 'journal'] },
   {
     id: 'consultation',
-    actions: ['expert', 'consultationHistory', 'specialistDirectory', 'consultationData', 'carePlan'],
+    actions: ['expert', 'consultationHistory', 'specialistDirectory', 'carePlan'],
   },
   {
     id: 'connections',
-    actions: ['family', 'calls', 'callPersonalization', 'permissions'],
+    actions: ['family', 'calls'],
   },
   { id: 'rewards', actions: ['missions', 'coins', 'coinShop', 'giftHistory'] },
 ] as const;
@@ -123,25 +109,10 @@ export function HomeFeatureGrid({
 }) {
   const { t } = useTranslation('home');
   const router = useGuardedRouter();
-  const { assistant_permissions } = useLocalSearchParams<{
-    assistant_permissions?: string;
-  }>();
   const { colors } = useThemeColors();
   const { width, fontScale } = useWindowDimensions();
   const multiplier = useFontSizeStore((state) => state.multiplier);
   const [measuredWidth, setMeasuredWidth] = useState(0);
-  const [permissionDialog, setPermissionDialog] = useState<
-    'unopened' | 'open' | 'closed'
-  >('unopened');
-  const closePermissions = useCallback(() => setPermissionDialog('closed'), []);
-  const openPermissions = useCallback(() => setPermissionDialog('open'), []);
-  useFocusEffect(useCallback(() => () => setPermissionDialog('closed'), []));
-  useEffect(() => {
-    if (assistant_permissions === '1') {
-      setPermissionDialog('open');
-      router.setParams({ assistant_permissions: '' });
-    }
-  }, [assistant_permissions, router]);
   const availableWidth = Math.min(measuredWidth || width - 32, width - 32);
   const textScale = multiplier * fontScale;
   const columns =
@@ -193,11 +164,7 @@ export function HomeFeatureGrid({
                   testID={`home-feature-${action.id}`}
                   label={t(`quickActions.${action.id}`)}
                   framed={action.id !== 'expert' && action.id !== 'specialistDirectory'}
-                  onPress={() =>
-                    'route' in action
-                      ? router.push(action.route)
-                      : openPermissions()
-                  }
+                  onPress={() => router.push(action.route)}
                   style={{ width: tileWidth }}
                   icon={
                     'image' in action ? (
@@ -225,12 +192,6 @@ export function HomeFeatureGrid({
           </View>
         );
       })}
-      {permissionDialog !== 'unopened' && (
-        <AppPermissionsModal
-          visible={permissionDialog === 'open'}
-          onClose={closePermissions}
-        />
-      )}
     </View>
   );
 }

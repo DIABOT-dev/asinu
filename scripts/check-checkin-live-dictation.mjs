@@ -729,7 +729,7 @@ test('assistant opens at the latest saved message without showing the welcome me
 });
 
 test('assistant waits for dismissal before opening medication or reminder permissions', async () => {
-  for (const [destination, route] of [['medication', '/medication'], ['reminders', '/operations?assistant_permissions=1']]) {
+  for (const [destination, route] of [['medication', '/medication'], ['reminders', '/account?assistant_permissions=1']]) {
     const h = assistantHarness({ notificationsGranted: false, assistantPlan: { status: 'ready', question: '', actions: [{ type: 'navigate', destination }] } });
     try {
       h.find('asinu-assistant-text').props.onChangeText('mở mục này');

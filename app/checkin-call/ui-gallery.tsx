@@ -681,13 +681,6 @@ function VoiceSettingsPreview() {
       <Ionicons name={address === 'auto' ? 'radio-button-on' : 'radio-button-off'} size={22} color={COLORS.teal} />
       <Text style={styles.settingLabel}>{t(`personalization.address.${address}`)}</Text>
     </View>)}
-    {(['use_name', 'use_health', 'weather_enabled'] as const).map(field => <View key={field} style={styles.settingRow}>
-      <View style={styles.settingCopy}>
-        <Text style={styles.settingLabel}>{t(`personalization.${field}`)}</Text>
-        <Text style={styles.screenLead}>{t(`personalization.${field}Hint`)}</Text>
-      </View>
-      <Switch disabled value={field === 'weather_enabled'} trackColor={{ false: COLORS.line, true: COLORS.teal }} />
-    </View>)}
     <Text style={styles.settingLabel}>{t('personalization.regionTitle')}</Text>
     <Text style={styles.screenLead}>{t('personalization.regionHint')}</Text>
     {REGION_OPTIONS.map(region => <ActionButton key={region} tone="neutral">{t(`personalization.regions.${region}`)}</ActionButton>)}

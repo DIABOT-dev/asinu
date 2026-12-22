@@ -36,7 +36,7 @@ class ApiError extends Error {
   constructor(statusCode) { super('Fixture API failure'); this.statusCode = statusCode; }
 }
 
-function harness({ personalInformation: initialPersonalInformation = false, canGoBack = true, standalone = false, language = 'vi', bloodType = 'A+', save, uploadAvatar, multiplier = 1, isDark = false, doctorEnabled = false, profile: profileOverrides = {}, coins: coinOverrides = {}, platform = 'ios', linkError = false, readSubscription } = {}) {
+function harness({ personalInformation: initialPersonalInformation = false, canGoBack = true, standalone = false, language = 'vi', bloodType = 'A+', save, uploadAvatar, multiplier = 1, isDark = false, doctorEnabled = false, expertEnabled = true, profile: profileOverrides = {}, coins: coinOverrides = {}, platform = 'ios', linkError = false, readSubscription, assistantPermissions } = {}) {
   const slots = [];
   let cursor = 0;
   let personalInformation = initialPersonalInformation;
@@ -91,6 +91,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
   const imports = {
     '@/components/LoadingIndicator': { LoadingIndicator: 'ActivityIndicator' },
     './ProfileFieldSheet': { ProfileFieldSheet: 'ProfileFieldSheet' },
+    './AppPermissionsModal': { AppPermissionsModal: 'PermissionModal' },
     './measurement-ruler': evaluate(read('src/features/profile/measurement-ruler.ts')),
     './profile-fields': evaluate(read('src/features/profile/profile-fields.ts'), { './administrative-units': administrative }),
     react: { __esModule: true, default: hooks, ...hooks },
@@ -109,7 +110,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
       requestMediaLibraryPermissionsAsync: async () => ({ granted: true }),
       launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: 'fixture-avatar' }] }),
       MediaTypeOptions: { Images: 'images' }, UIImagePickerPresentationStyle: { PAGE_SHEET: 'page-sheet' },
-    }, 'expo-router': { useFocusEffect: effect => focusEffects.push(effect) },
+    }, 'expo-router': { useFocusEffect: effect => focusEffects.push(effect), useLocalSearchParams: () => ({ assistant_permissions: assistantPermissions }) },
     '@react-native-async-storage/async-storage': { __esModule: true, default: {} },
     'react-native-reanimated': {
       __esModule: true,
@@ -123,7 +124,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     'react-i18next': { useTranslation: ns => ({ t: translate(ns), i18n: { language } }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
-    '@/hooks/useGuardedRouter': { useGuardedRouter: () => ({ push: route => calls.routes.push(route), replace: route => calls.routes.push(route), canGoBack: () => canGoBack, back: () => calls.routes.push('back') }) },
+    '@/hooks/useGuardedRouter': { useGuardedRouter: () => ({ push: route => calls.routes.push(route), setParams: params => { assistantPermissions = params.assistant_permissions; }, replace: route => calls.routes.push(route), canGoBack: () => canGoBack, back: () => calls.routes.push('back') }) },
     '../../../src/components/AppAlertModal': { AppAlertModal: 'AppAlertModal', useAppAlert: () => ({ alertState: { visible: false }, showAlert() {}, dismissAlert() {} }) },
     '../../../src/components/AiDataConsentModal': { AiDataConsentModal: 'AiDataConsentModal', hasAiDataConsent: async () => false, revokeAiDataConsent: async () => {} },
     '../../../src/components/ScaledTextInput': { ScaledTextInput: 'TextInput' },
@@ -164,7 +165,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
       calls.subscriptionReads++;
       return readSubscription?.() ?? { ok: true, isAnTam: false, planCode: 'free' };
     }, getApiErrorMessage: (_error, t, key) => t(key) },
-    '../../../src/lib/appEnv': { isDevBuild: false, isDoctorFeaturesEnabled: doctorEnabled, isCheckinUiGalleryEnabled: false },
+    '../../../src/lib/appEnv': { isDevBuild: false, isDoctorFeaturesEnabled: doctorEnabled, isExpertConsultationEnabled: expertEnabled, isCheckinUiGalleryEnabled: false },
     '../../../src/features/app-update/update-policy': evaluate(read('src/features/app-update/update-policy.ts')),
     '../../../src/features/subscription/planArtwork': evaluate(read('src/features/subscription/planArtwork.ts')),
     '../../../src/features/subscription/planName': evaluate(read('src/features/subscription/planName.ts')),
@@ -192,6 +193,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     '../../../src/hooks/useThemeColors': { useThemeColors: () => ({ isDark }) },
     '../../../src/stores/health-feed-preference': { getHealthFeedPreference: async () => true, setHealthFeedPreference: async enabled => enabled },
   };
+  imports['../../../src/hooks/useDropdownHeight'] = evaluate(read('src/hooks/useDropdownHeight.ts'), imports);
   const { default: ProfileScreen } = evaluate(read('src/features/profile/ProfileScreen.tsx'), imports);
   const preferenceImports = {
     'react-native': { ...imports['react-native'], Text: 'NativeText', useWindowDimensions: () => ({ fontScale: 1 }) },
@@ -284,7 +286,7 @@ for (const language of ['vi', 'en']) {
     const entries = nodes(menu).filter(node => ['button', 'link'].includes(node.props.accessibilityRole));
     assert.deepEqual(entries.map(node => node.props.accessibilityLabel), [
       h.t('personalInfo'), h.t('sectionPreferences'), h.t('supportHotline'),
-      h.t('rateApp'), h.t('sectionPolicies'), h.ts('deleteAccount'), h.t('logout'),
+      h.t('rateApp'), h.t('sectionPolicies'), h.ts('privacyCenterTitle'), h.ts('deleteAccount'), h.t('logout'),
     ]);
     const hotline = entries.find(node => node.props.accessibilityLabel === h.t('supportHotline'));
     assert.equal(hotline.props.accessibilityRole, 'link');
@@ -361,17 +363,27 @@ for (const language of ['vi', 'en']) {
     const quickActions = read('src/components/HomeFeatureGrid.tsx');
     const quickRoutes = [...quickActions.matchAll(/route:\s*['"]([^'"]+)['"]/g)].map(match => match[1]);
     for (const required of [
-      '/doctor-consultation-history', '/privacy-center', '/doctor-care', '/logs',
+      '/doctor-consultation-history', '/doctor-care', '/logs',
       '/doctor-consultation', '/checkin-call/settings', '/coins', '/coins/redeem',
       '/(tabs)/missions', '/checkin-rewards/history',
     ]) assert.ok(quickRoutes.includes(required), required);
     assert.ok(!quickRoutes.includes('/checkin-rewards'));
+    assert.ok(!quickRoutes.includes('/privacy-center'));
     const tree = h.render();
     const profileRoutes = nodes(tree, true).flatMap(node => [...String(node.props?.onPress || '').matchAll(/router\.push\(['"]([^'"]+)['"]/g)].map(match => match[1]));
     assert.deepEqual(profileRoutes.filter(route => quickRoutes.includes(route)), [], 'Features are opened through Quick actions');
     assert.ok(!nodes(tree, true).some(node => node.type === 'DevicePermissions'));
-    assert.ok(!nodes(tree).some(node => node.props.accessibilityLabel === h.ts('appPermissions')));
+    assert.ok(!nodes(tree).some(node => node.type === 'PermissionModal'));
     assert.ok(!nodes(tree).some(node => node.props.accessibilityLabel === h.t('sectionRewards')));
+  });
+  await test(`${language}: consultation data opens from Profile when consultations are available`, () => {
+    const h = harness({ language, standalone: true });
+    const row = nodes(h.render()).find(node => node.props.accessibilityLabel === h.ts('privacyCenterTitle'));
+    assert.equal(row.props.accessibilityRole, 'button');
+    row.props.onPress();
+    assert.deepEqual(h.calls.routes, ['/privacy-center']);
+    const disabled = harness({ language, expertEnabled: false });
+    assert.ok(!nodes(disabled.render()).some(node => node.props.accessibilityLabel === disabled.ts('privacyCenterTitle')));
   });
   await test(`${language}: an unavailable specialist feature leaves no empty Health dropdown`, () => {
     const h = harness({ language, doctorEnabled: false });
@@ -391,11 +403,40 @@ for (const language of ['vi', 'en']) {
     assert.ok(!nodes(scroll).some(node => node.props.testID === 'profile-identity'), 'The identity stays fixed above the scrolling menu');
     assert.equal(nodes(tree).filter(node => node.type === 'MascotGreeting').length, 0, 'The profile footer has no Asinu greeting');
   });
+  await test(`${language}: the gear sits to the right of the Profile title and opens permissions`, () => {
+    const h = harness({ language, standalone: true });
+    const page = h.render();
+    const header = nodes(page).find(node => Array.isArray(node.props.children) &&
+      node.props.children.some(child => child?.props?.accessibilityRole === 'header' && child.props.children === h.t('headerTitle')));
+    const gear = header.props.children.at(-1);
+    assert.equal(gear.props.accessibilityRole, 'button');
+    assert.equal(gear.props.accessibilityLabel, h.t('settings'));
+    assert.equal(gear.props.accessibilityHint, h.ts('appPermissions'));
+    assert.equal(gear.props.children.props.name, 'settings-outline');
+    assert.equal(gear.props.style.width, 44);
+    assert.equal(gear.props.style.height, 44);
+    assert.ok(!nodes(page).some(node => node.props.accessibilityLabel === h.ts('appPermissions')));
+    assert.equal(nodes(page).find(node => node.type === 'PermissionModal'), undefined);
+    gear.props.onPress();
+    const dialog = nodes(h.render()).find(node => node.type === 'PermissionModal');
+    assert.equal(dialog.props.visible, true);
+    dialog.props.onClose();
+    assert.equal(nodes(h.render()).find(node => node.type === 'PermissionModal').props.visible, false);
+    assert.ok(!nodes(h.showPersonalInformation()).some(node => node.props.testID === 'profile-header-settings'));
+  });
+  await test(`${language}: an Assistant permissions link opens the existing modal once`, () => {
+    const h = harness({ language, standalone: true, assistantPermissions: '1' });
+    const dialog = nodes(h.render()).find(node => node.type === 'PermissionModal');
+    assert.equal(dialog.props.visible, true);
+    dialog.props.onClose();
+    assert.equal(nodes(h.render()).find(node => node.type === 'PermissionModal').props.visible, false);
+  });
   await test(`${language}: Delete account is above Sign out and opens its confirmation on first press`, () => {
     const h = harness({ language });
     const buttons = nodes(h.render()).filter(node => node.props.accessibilityRole === 'button');
     const index = buttons.findIndex(node => node.props.accessibilityLabel === h.ts('deleteAccount'));
-    assert.ok(index >= 0);
+    assert.ok(index > 0);
+    assert.equal(buttons[index - 1].props.accessibilityLabel, h.ts('privacyCenterTitle'));
     assert.equal(buttons[index + 1].props.accessibilityLabel, h.t('logout'));
     const button = buttons[index];
     button.props.onPress();
@@ -408,7 +449,7 @@ for (const language of ['vi', 'en']) {
     assert.deepEqual(h.calls.saves, []);
   });
   for (const isDark of [false, true]) {
-    await test(`${language}/${isDark ? 'dark' : 'light'}: profile menus expand independently and consultation tools stay in Quick actions`, () => {
+    await test(`${language}/${isDark ? 'dark' : 'light'}: profile menus expand independently and consultation data stays directly accessible`, () => {
       const h=harness({language,isDark,doctorEnabled:true,profile:{hasPassword:true}});
       const initial=h.render();
       const headings=nodes(initial).filter(node=>node.props.accessibilityRole==='button'&&'expanded' in(node.props.accessibilityState||{})).map(node=>node.props.accessibilityLabel);
@@ -431,7 +472,8 @@ for (const language of ['vi', 'en']) {
       assert.equal(dropdown(all, 'policies').style[1].height, 232);
       assert.ok(text(all).includes(h.ts('privacyPolicy')));
       assert.ok(!nodes(all).some(node=>node.props.accessibilityLabel===h.t('sectionHealth')));
-      assert.ok(!text(all).includes(h.ts('doctorConsultationHistory')));assert.ok(!text(all).includes(h.ts('privacyCenterTitle')));
+      assert.ok(!text(all).includes(h.ts('doctorConsultationHistory')));
+      assert.ok(text(all).includes(h.ts('privacyCenterTitle')));
       const closed=h.toggleSection(h.t('sectionPreferences'));
       assert.equal(dropdown(closed, 'preferences').style[1].height, 0);
       assert.equal(dropdown(closed, 'policies').style[1].height, 232);
@@ -439,7 +481,7 @@ for (const language of ['vi', 'en']) {
       assert.ok(text(closed).includes(h.ts('privacyPolicy')));
       h.open();assert.equal(h.modal().props.field,'name');
     });
-    await test(`${language}/${isDark ? 'dark' : 'light'}: all data and reminder permissions have moved out of Profile`, () => {
+    await test(`${language}/${isDark ? 'dark' : 'light'}: data and reminder switches stay inside the permissions modal`, () => {
       const h = harness({ language, isDark, doctorEnabled: true });
       for (const section of ['sectionPreferences', 'sectionPolicies']) h.toggleSection(h.t(section));
       const all = nodes(h.render(), true);

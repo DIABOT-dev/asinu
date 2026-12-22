@@ -4,6 +4,7 @@ import ts from 'typescript';
 import React from 'react';
 
 const source = fs.readFileSync('app/checkin-call/settings.tsx', 'utf8');
+const rowSource = fs.readFileSync('src/features/checkin-call/CallConfigurationRow.tsx', 'utf8');
 const defaults = {
   enabled: false, checkin_time: '08:00:00', timezone: 'Asia/Ho_Chi_Minh',
   grace_hours: 6, user_timeout_seconds: 60, family_ring_seconds: 60,
@@ -14,7 +15,7 @@ let checks = 0;
 async function test(label, run) { await run(); checks++; console.log(`PASS ${label}`); }
 
 // Run the real settings screen and its handlers with deterministic native adapters.
-function harness({ language = 'vi', settings = defaults, contacts = [], status, save, width = 390, fontScale = 'normal' } = {}) {
+function harness({ language = 'vi', settings = defaults, contacts = [], status, save, width = 390, fontScale = 'normal', section } = {}) {
   let cursor = 0;
   let focused = true;
   let pending = [];
@@ -72,12 +73,13 @@ function harness({ language = 'vi', settings = defaults, contacts = [], status, 
         return { remove: () => appStateListeners.delete(listener) };
       } },
     },
-    '@expo/vector-icons': { Ionicons: 'Icon' },
+    '@expo/vector-icons': { Ionicons: 'Icon', MaterialCommunityIcons: 'MaterialCommunityIcon' },
     '@/hooks/useGuardedRouter': {
       useGuardedRouter: () => ({ back: () => calls.back++, push: route => calls.pushes.push(route),
         replace: route => calls.replacements.push(route), canGoBack: () => true }),
     },
     'expo-router': {
+      useLocalSearchParams: () => ({ section }),
       useRouter: () => ({ back: () => calls.back++, push: route => calls.pushes.push(route),
         replace: route => calls.replacements.push(route), canGoBack: () => true }),
       useFocusEffect: callback => {
@@ -94,8 +96,12 @@ function harness({ language = 'vi', settings = defaults, contacts = [], status, 
     },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
     'react-i18next': { useTranslation: namespace => ({ t: translations[namespace] }) },
+    './voice-settings': { __esModule: true, default: 'VoiceSettings' },
     '../../src/components/AppAlertModal': { AppAlertModal: 'AppModal' },
     '../../src/components/ScaledText': { ScaledText: 'Text' },
+    '../../components/ScaledText': { ScaledText: 'Text' },
+    '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
+    '../../src/hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
     '../../src/features/checkin-call/CallSettingPicker': { CallSettingPicker: 'SettingPicker' },
     '../../src/stores/font-size.store': { useFontSizeStore: selector => selector({ scale: fontScale }) },
     '../../src/stores/toast.store': { showToast: (...args) => calls.toasts.push(args) },
@@ -117,22 +123,29 @@ function harness({ language = 'vi', settings = defaults, contacts = [], status, 
       },
     } },
   };
-  const module = { exports: {} };
-  const output = ts.transpileModule(source, { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React,
-  } }).outputText;
-  // eslint-disable-next-line no-new-func
-  new Function('module', 'exports', 'require', output)(module, module.exports, id => {
-    assert.ok(id in imports, `Missing settings adapter ${id}`);
-    return imports[id];
-  });
+  const load = input => {
+    const module = { exports: {} };
+    const output = ts.transpileModule(input, { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React,
+    } }).outputText;
+    // eslint-disable-next-line no-new-func
+    new Function('module', 'exports', 'require', output)(module, module.exports, id => {
+      assert.ok(id in imports, `Missing settings adapter ${id}`);
+      return imports[id];
+    });
+    return module.exports;
+  };
+  const rowModule = load(rowSource);
+  imports['../../src/features/checkin-call/CallConfigurationRow'] = rowModule;
+  const screen = load(source);
   const render = () => {
     cursor = 0;
-    const tree = module.exports.default();
+    const tree = screen.default();
     const nodes = [];
     const visit = node => {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) return node.forEach(visit);
+      if (node.type === rowModule.CallConfigurationRow) return visit(node.type(node.props));
       nodes.push(node); visit(node.props?.children);
     };
     visit(tree);
@@ -168,6 +181,39 @@ function harness({ language = 'vi', settings = defaults, contacts = [], status, 
 }
 
 for (const language of ['vi', 'en']) {
+  await test(`${language}: the call switch, voice preferences and timing appear in order with Save below the scroll view`, async () => {
+    const h = harness({ language, contacts: [{ id: 1, name: 'Family' }] });
+    await h.settle();
+    const nodes = h.render();
+    const index = label => nodes.findIndex(node => node.props.accessibilityLabel === h.t(label));
+    const voice = nodes.findIndex(node => node.type === 'VoiceSettings');
+    const scroll = nodes.find(node => node.type === 'ScrollView');
+    assert.equal(nodes[voice].props.embedded, true);
+    assert.equal(nodes[voice].props.openNarrator, false);
+    assert.ok(index('enable') < voice && voice < index('checkinTime'));
+    assert.ok(index('saveSettings') > index('fieldMaxRounds'));
+    const bell = nodes[index('fieldFamilyRing')].props.children[0];
+    const phone = nodes[index('fieldMaxRounds')].props.children[0];
+    assert.equal(bell.type, 'MaterialCommunityIcon');
+    assert.equal(bell.props.name, 'bell-ring-outline');
+    assert.equal(phone.type, 'MaterialCommunityIcon');
+    assert.equal(phone.props.name, 'phone-in-talk-outline');
+    const screenChildren = nodes[0].props.children;
+    assert.equal(screenChildren[1], scroll);
+    assert.equal(screenChildren[2].props.children, nodes[index('saveSettings')]);
+    h.unmount();
+  });
+  await test(`${language}: voice remains available without an An Tam call plan`, async () => {
+    const h = harness({ language, status: { callCenterEnabled: false }, section: 'voice' });
+    await h.settle();
+    assert.equal(h.calls.settings, 0);
+    assert.equal(h.toggle(), undefined);
+    const voice = h.render().find(node => node.type === 'VoiceSettings');
+    assert.equal(voice.props.embedded, true);
+    assert.equal(voice.props.openNarrator, true);
+    assert.ok(h.text().includes(h.t('accessRequiredTitle')));
+    h.unmount();
+  });
   await test(`${language}: Save rejects unchanged settings and returns to disabled after reverting a toggle`, async () => {
     const h = harness({ language, contacts: [{ id: 1, name: 'Family' }] }); await h.settle();
     const initial = h.button('saveSettings'); assert.equal(initial.props.disabled, true);
@@ -268,9 +314,13 @@ await test('duplicate taps cannot send two saves before React updates the busy s
   assert.equal(h.calls.saves.length, 1); assert.equal(h.button('saveSettings').props.disabled, true);
   assert.equal(h.toggle().props.disabled, true); complete(); await Promise.all([first, second]); h.unmount();
 });
-await test('expired subscription still blocks configuration with the app modal', async () => {
+await test('expired subscriptions show an inline upgrade action while call controls stay locked', async () => {
   const h = harness({ status: { isAnTam: false, callCenterEnabled: false } }); await h.settle();
-  assert.equal(h.calls.settings, 0); assert.ok(h.render().some(node => node.type === 'AppModal'));
+  assert.equal(h.calls.settings, 0);
+  assert.equal(h.toggle(), undefined);
+  assert.equal(h.modal(), undefined);
+  h.button('viewPlans').props.onPress();
+  assert.deepEqual(h.calls.pushes, ['/subscription']);
   h.unmount();
 });
 await test('a failed refresh cannot save under an unknown entitlement and can recover', async () => {
@@ -284,7 +334,9 @@ await test('a failed refresh cannot save under an unknown entitlement and can re
 });
 await test('large text keeps timing controls readable with accessible touch targets', async () => {
   const h = harness({ width: 320, fontScale: 'xlarge' }); await h.settle();
-  const row = h.button('checkinTime'); assert.equal(row.props.style[1].flexDirection, 'column');
+  const row = h.button('checkinTime');
+  assert.equal(row.props.children[1].props.style[1].flexDirection, 'column');
+  assert.ok(row.props.style[0].minHeight >= 48);
   row.props.onPress();
   assert.equal(h.picker().props.value, '08:00');
   h.unmount();

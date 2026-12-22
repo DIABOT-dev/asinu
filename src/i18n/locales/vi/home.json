@@ -637,7 +637,6 @@
   "healthFeedSectionTitle": "Asinu nhắc bạn",
   "quickActions": {
     "consultationHistory": "Lịch sử tư vấn",
-    "consultationData": "Dữ liệu tư vấn",
     "carePlan": "Kế hoạch chăm sóc",
     "title": "Thao tác nhanh",
     "healthHistory": "Lịch sức khỏe",
@@ -648,8 +647,6 @@
     "expert": "Tư vấn chuyên gia",
     "specialistDirectory": "Danh sách chuyên gia",
     "calls": "Cấu hình tổng đài",
-    "callPersonalization": "Cài đặt giọng",
-    "permissions": "Cấp quyền",
     "page": "Thao tác nhanh, trang {{page}} trên {{total}}",
     "family": "Người thân",
     "missions": "Nhiệm vụ",

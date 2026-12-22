@@ -307,6 +307,10 @@ await test('the specialist reopen alert stays scrollable and the busy sheet uses
     assert.ok(modal.attributes.properties.some(attr => attr.name?.getText(file) === prop
       && (attr.initializer === undefined || attr.initializer.expression?.kind === ts.SyntaxKind.TrueKeyword)));
   }
+  assert.match(body, /<ConsultationBusySheet\b/);
+  const sheet = read('src/features/doctor-consultation/ConsultationBusySheet.tsx');
+  assert.match(sheet, /<QueuedModal\b/);
+  assert.match(sheet, /<ScrollView\b/);
 });
 
 // Run the actual updated splash with native adapters: assets, consent/auth
@@ -805,9 +809,10 @@ await test('all automatically displayed first-launch dialogs use the shared pres
   const layout = read('app/_layout.tsx');
   assert.match(layout, /<QueuedModalProvider>/); assert.match(layout, /<QueuedModalHost\s*\/>/);
   assert.ok(layout.indexOf('<QueuedModalProvider>') < layout.indexOf('<SessionProvider>'));
-  for (const file of ['app/checkin-call/voice-settings.tsx', 'src/components/VoiceLogButton.tsx', 'src/components/EmergencySOSButton.tsx']) {
+  for (const file of ['src/components/VoiceLogButton.tsx', 'src/components/EmergencySOSButton.tsx']) {
     assert.match(read(file), /<AppAlertModal\s+queued\b/, `${file} permission explanations must also wait for the presenter`);
   }
+  assert.match(read('app/checkin-call/voice-settings.tsx'), /runNativePermission\(\s*\(\) => Location.requestForegroundPermissionsAsync\(\)/);
   assert.match(read('src/features/profile/AppPermissionsModal.tsx'), /<QueuedModal\b/);
   const guide = read('src/components/CheckinGuideCarousel.tsx');
   assert.doesNotMatch(guide, /entering=|FadeInDown/);

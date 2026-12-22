@@ -45,24 +45,16 @@ const flush = async () => {
 };
 
 function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, fontScale = 1,
-  medicationEnabled = true, coinsEnabled = true, expertEnabled = true, careEnabled = false, assistantPermissions } = {}) {
+  medicationEnabled = true, coinsEnabled = true, expertEnabled = true, careEnabled = false } = {}) {
   const pushes = [], catalog = JSON.parse(read(`src/i18n/locales/${language}/home.json`)).quickActions;
   let cursor = 0;
-  const slots = [], pending = [], scrolls = [];
+  const slots = [];
   const viewport = { width, fontScale };
   const hooks = {
     useState: initial => {
       const index = cursor++;
       if (!(index in slots)) slots[index] = { value: typeof initial === 'function' ? initial() : initial };
       return [slots[index].value, value => { slots[index].value = typeof value === 'function' ? value(slots[index].value) : value; }];
-    },
-    useRef: initial => { const index = cursor++; slots[index] ??= { current: initial }; return slots[index]; },
-    useCallback: work => work,
-    useEffect: (work, deps) => {
-      const index = cursor++;
-      if (!slots[index] || deps.some((value, i) => !Object.is(value, slots[index].deps[i]))) {
-        slots[index] = { deps }; pending.push(work);
-      }
     },
   };
   const source = read('src/components/HomeFeatureGrid.tsx');
@@ -85,51 +77,40 @@ function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, font
       const label = catalog[key.split('.')[1]]; assert.ok(label, `${language}/${key}`);
       return label.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]);
     } }) },
-    'expo-router': { useLocalSearchParams: () => ({ assistant_permissions: assistantPermissions }), useFocusEffect: () => {} },
     '../lib/appEnv': { isDoctorCareEnabled: careEnabled, isExpertConsultationEnabled: expertEnabled },
-    '../hooks/useGuardedRouter': { useGuardedRouter: () => ({ push: route => pushes.push(route), setParams: () => { assistantPermissions = ''; } }) },
+    '../hooks/useGuardedRouter': { useGuardedRouter: () => ({ push: route => pushes.push(route) }) },
     '../hooks/useThemeColors': { useThemeColors: () => ({ colors: palette, isDark: false }) },
     '../stores/font-size.store': { useFontSizeStore: select => select({ multiplier }) },
     '../features/v21/HealthCoinIcon': { HealthCoinIcon: 'GoldCoin' },
-    '../features/profile/AppPermissionsModal': { AppPermissionsModal: 'PermissionModal' },
   });
   const render = () => {
     cursor = 0;
-    const tree = HomeFeatureGrid({ medicationEnabled, coinsEnabled });
-    pending.splice(0).forEach(work => work());
-    return tree;
+    return HomeFeatureGrid({ medicationEnabled, coinsEnabled });
   };
   const nodes = tree => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(nodes)
     : typeof tree.type === 'function' ? nodes(tree.type(tree.props))
-      : (() => {
-        if (tree.type === 'ScrollView') tree.props.ref.current = { scrollTo: value => scrolls.push(value) };
-        return [tree, ...nodes(typeof tree.props?.children === 'function' ? tree.props.children({ pressed: false }) : tree.props?.children)];
-      })();
+      : [tree, ...nodes(typeof tree.props?.children === 'function' ? tree.props.children({ pressed: false }) : tree.props?.children)];
   const tiles = () => nodes(render()).filter(node => node.type === 'Pressable' && node.props.testID && !node.props.testID.startsWith('home-feature-page-'));
-  return { render, nodes, tiles, pushes, catalog, scrolls, viewport };
+  return { render, nodes, tiles, pushes };
 }
 
 for (const language of ['vi', 'en']) {
   await test(`${language}: Action groups expose the real destinations with labels and a gold coin`, () => {
     const h = featureGridHarness({ language }), tree = h.render(), nodes = h.nodes(tree);
     const buttons = h.tiles();
-    assert.equal(buttons.length, 16);
-    assert.ok(!buttons.some(button => ['home-feature-reminderSchedule', 'home-feature-journal'].includes(button.props.testID)));
+    assert.equal(buttons.length, 13);
+    assert.ok(!buttons.some(button => ['home-feature-reminderSchedule', 'home-feature-journal', 'home-feature-consultationData', 'home-feature-permissions', 'home-feature-callPersonalization'].includes(button.props.testID)));
     assert.equal(buttons[0].props.testID, 'home-feature-healthHistory');
     for (const button of buttons) {
       assert.equal(button.props.accessibilityRole, 'button'); assert.ok(button.props.accessibilityLabel);
       assert.ok(flatten(button.props.style({ pressed: false })).minHeight >= 44);
       button.props.onPress();
     }
-    assert.deepEqual(h.pushes, ['/(tabs)/tree', '/medication', '/logs/glucose', '/logs/blood-pressure', '/doctor-consultation', '/doctor-consultation-history', '/doctor-specialists', '/privacy-center', '/care-circle', '/checkin-call/settings', '/checkin-call/voice-settings',
+    assert.deepEqual(h.pushes, ['/(tabs)/tree', '/medication', '/logs/glucose', '/logs/blood-pressure', '/doctor-consultation', '/doctor-consultation-history', '/doctor-specialists', '/care-circle', '/checkin-call/settings',
       '/(tabs)/missions', '/coins', '/coins/redeem', '/checkin-rewards/history']);
     const shop = buttons.find(node => node.props.testID === 'home-feature-coinShop');
     assert.equal(shop.props.accessibilityLabel, language === 'vi' ? 'Đổi xu' : 'Coin shop');
     assert.ok(h.nodes(shop).some(node => node.type === 'Icon' && node.props.name === 'storefront-outline'));
-    const dialog = h.nodes(h.render()).find(node => node.type === 'PermissionModal');
-    assert.equal(dialog.props.visible, true);
-    dialog.props.onClose();
-    assert.equal(h.nodes(h.render()).find(node => node.type === 'PermissionModal').props.visible, false);
     assert.equal(nodes.filter(node => node.type === 'GoldCoin').length, 1);
     assert.ok(nodes.filter(node => node.type === 'Text').every(node => node.props.allowFontScaling && !node.props.numberOfLines));
     assert.ok(nodes.filter(node => node.type === 'Image').every(node => node.props.accessible === false));
@@ -137,7 +118,7 @@ for (const language of ['vi', 'en']) {
   await test(`${language}: disabled medication and coin features have no Action groups`, () => {
     const h = featureGridHarness({ language, medicationEnabled: false, coinsEnabled: false });
     const ids = h.tiles().map(node => node.props.testID);
-    assert.equal(ids.length, 13);
+    assert.equal(ids.length, 10);
     for (const id of ['medication', 'coins', 'coinShop', 'dailyGift']) {
       assert.ok(!ids.includes(`home-feature-${id}`));
     }
@@ -164,7 +145,7 @@ await test('the care plan flag restores its shortcut while the consultation flag
   assert.deepEqual(enabled.pushes, ['/doctor-care']);
   const h = featureGridHarness({ expertEnabled: false, careEnabled: true });
   const ids = h.tiles().map(node => node.props.testID);
-  for (const id of ['expert', 'consultationHistory', 'specialistDirectory', 'consultationData', 'carePlan']) assert.ok(!ids.includes(`home-feature-${id}`));
+  for (const id of ['expert', 'consultationHistory', 'specialistDirectory', 'carePlan']) assert.ok(!ids.includes(`home-feature-${id}`));
   assert.ok(ids.includes('home-feature-family'));
 });
 
@@ -174,8 +155,8 @@ for (const [width, multiplier] of [[393, 1], [320, 1], [393, 1.6]]) {
     assert.ok(!nodes.some(n => n.type === 'ScrollView'));
     const groups = nodes.filter(n => n.props?.testID?.startsWith('operations-group-'));
     assert.deepEqual(groups.map(n => n.props.testID), ['operations-group-health', 'operations-group-consultation', 'operations-group-connections', 'operations-group-rewards']);
-    assert.deepEqual(groups.map(g => h.nodes(g).filter(n => n.type === 'Pressable').length), [4, 4, 4, 4]);
-    assert.equal(h.tiles().length, 16);
+    assert.deepEqual(groups.map(g => h.nodes(g).filter(n => n.type === 'Pressable').length), [4, 3, 2, 4]);
+    assert.equal(h.tiles().length, 13);
   });
 }
 await test('a disabled consultation feature removes the entire empty group', () => {
@@ -202,13 +183,24 @@ await test('consultation and directory use distinct illustrations', () => {
   assert.equal(h.pushes.at(-1), '/doctor-specialists');
 });
 
-await test('assistant permissions deep link opens the relocated permissions modal once', () => {
-  const h = featureGridHarness({ assistantPermissions: '1' });
-  h.render();
-  const modal = h.nodes(h.render()).find(n => n.type === 'PermissionModal');
-  assert.equal(modal.props.visible, true);
-  modal.props.onClose();
-  assert.equal(h.nodes(h.render()).find(n => n.type === 'PermissionModal').props.visible, false);
+await test('the old Quick actions permissions link redirects to Profile', () => {
+  const { default: OperationsScreen } = evaluate(read('src/features/operations/OperationsScreen.tsx'), {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { StyleSheet: { create: value => value } },
+    'expo-router': { Redirect: 'Redirect', useLocalSearchParams: () => ({ assistant_permissions: '1' }) },
+    'react-i18next': { useTranslation: () => ({ t: key => key }) },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+    '../../components/Screen': { Screen: 'Screen' },
+    '../../components/ScaledText': { ScaledText: 'Text' },
+    '../../components/HomeFeatureGrid': { HomeFeatureGrid: 'HomeFeatureGrid' },
+    '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
+    '../../styles': { spacing: { md: 16, sm: 8 } },
+    '../profile/ProfileHealthcareBackground': { ProfileHealthcareBackground: 'Background' },
+    '../v21/V21HomeCard': { V21HomeCard: 'V21HomeCard' },
+  });
+  const redirect = OperationsScreen();
+  assert.equal(redirect.type, 'Redirect');
+  assert.equal(redirect.props.href, '/account?assistant_permissions=1');
 });
 await test('Home avatar opens standalone settings and a failed photo falls back to the current account initial', () => {
   const source = read('src/components/HomeProfileAvatar.tsx');
@@ -244,7 +236,8 @@ await test('legacy profile links, assistant destinations and protected standalon
     './app-assistant.api': { isAssistantActionEnabled: () => true },
   });
   assert.equal(routes.assistantRoute('profile'), '/account');
-  assert.equal(routes.assistantRoute('app_permissions'), '/operations?assistant_permissions=1');
+  assert.equal(routes.assistantRoute('app_permissions'), '/account?assistant_permissions=1');
+  assert.equal(routes.assistantRoute('voice_settings'), '/checkin-call/settings?section=voice');
   const legacy = evaluate(read('app/(tabs)/profile/index.tsx'), {
     'react/jsx-runtime': { jsx }, 'expo-router': { Redirect: 'Redirect' },
   });

@@ -23,7 +23,7 @@
     "sections": {
       "permissions": "Permissions",
       "address": "How to address you",
-      "weather": "Weather area"
+      "weather": "Region"
     },
     "open": "Personalize call reminders",
     "title": "Reminders for you",
@@ -46,6 +46,8 @@
     "weather_enabled": "Include regional weather reminders",
     "weather_enabledHint": "Read only after you confirm you are okay. Never interrupt an urgent response; skip if no forecast is available.",
     "regionTitle": "Choose a weather region",
+    "regionUnselected": "Not selected",
+    "clearRegion": "Clear weather region",
     "regionHint": "Choose a listed region or get your current location once. Your current location may not be where you live. Only rounded coordinates are stored, with no continuous tracking.",
     "regions": {
       "hanoi": "Hanoi",
@@ -66,7 +68,7 @@
       "unavailable": "Location saved. The area name service has not responded. Please retry."
     },
     "retryAreaName": "Retry the area name",
-    "locationDenied": "Location was not permitted. Choose a region manually or turn off weather reminders; check-in still works.",
+    "locationDenied": "Location access was denied. You can choose a region manually.",
     "locationFailed": "Could not get your location. Retry or choose a region manually.",
     "chooseRegion": "Choose an area to turn on weather reminders.",
     "weatherForecastAt": "Forecast time: {{time}}",

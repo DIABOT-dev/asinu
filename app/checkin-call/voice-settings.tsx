@@ -6,18 +6,17 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import Animated from 'react-native-reanimated';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import * as Location from 'expo-location';
 import { ScaledText as Text } from '../../src/components/ScaledText';
-import { AppAlertModal } from '../../src/components/AppAlertModal';
 import { showToast } from '../../src/stores/toast.store';
 import { useAuthStore } from '../../src/features/auth/auth.store';
 import {
@@ -29,7 +28,6 @@ import {
   REGION_OPTIONS,
   VOICE_DEFAULTS,
   coarsePoint,
-  weatherRegionReady,
 } from '../../src/features/checkin-call/voice-preferences';
 import { getApiErrorMessage } from '../../src/lib/apiClient';
 import {
@@ -40,19 +38,21 @@ import {
   type NarratorId,
 } from '../../src/features/checkin-call/narrator-preference';
 import { createNarratorPreview } from '../../src/features/checkin-call/narrator-preview';
+import { CallConfigurationRow } from '../../src/features/checkin-call/CallConfigurationRow';
 import type { CallAudioState } from '../../src/features/checkin-call/checkin-call.audio';
 import { colors } from '../../src/styles';
 import { useThemeColors } from '../../src/hooks/useThemeColors';
+import { useDropdownHeight } from '../../src/hooks/useDropdownHeight';
 import {
   resolveWeatherArea,
   type WeatherAreaIssue,
 } from '../../src/features/checkin-call/weather-area';
 
-type PersonalizationSection = 'narrator' | 'permissions' | 'address' | 'weather';
-type ConsentChoice = {
-  field: 'use_name' | 'use_health' | 'weather_enabled';
-  region?: CheckinVoicePreferences['region'];
-  deviceLocation?: boolean;
+type PersonalizationSection = 'narrator' | 'address' | 'weather';
+type VoiceSettingsProps = {
+  embedded?: boolean;
+  stackedFields?: boolean;
+  openNarrator?: boolean;
 };
 type SettingsIcon = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -60,12 +60,6 @@ const narratorIcons: Record<NarratorId, SettingsIcon> = {
   'tuan-anh': 'mic-outline',
   'anh-khoi': 'radio-outline',
   'ngoc-lan': 'musical-notes-outline',
-};
-
-const permissionIcons: Record<ConsentChoice['field'], SettingsIcon> = {
-  use_name: 'id-card-outline',
-  use_health: 'pulse-outline',
-  weather_enabled: 'partly-sunny-outline',
 };
 
 const addressIcons: Record<(typeof ADDRESS_OPTIONS)[number], SettingsIcon> = {
@@ -87,24 +81,38 @@ const regionImages: Record<(typeof REGION_OPTIONS)[number], number> = {
   hue: require('../../assets/images/checkin-call/weather/hue.webp'),
 };
 
-export default function VoiceSettingsRoute() {
+export default function VoiceSettingsRoute({
+  embedded = false,
+  stackedFields,
+  openNarrator,
+}: VoiceSettingsProps = {}) {
   const token = useAuthStore((state) => state.token);
   const hydrated = useAuthStore((state) => state.hydrated);
   const id = useAuthStore((state) => state.profile?.id);
   if (!hydrated) return <LoadingIndicator color={colors.primaryDark} />;
   if (!token || !id) return <Redirect href="/login" />;
-  return <VoiceSettings key={id} userId={id} />;
+  return (
+    <VoiceSettings key={id} userId={id} embedded={embedded} stackedFields={stackedFields} openNarrator={openNarrator} />
+  );
 }
 
-export function VoiceSettings({ userId }: { userId: string }) {
+export function VoiceSettings({
+  userId,
+  embedded = false,
+  stackedFields,
+  openNarrator,
+}: VoiceSettingsProps & { userId: string }) {
   useThemeColors();
-  const styles = createStyles();
+  const styles = createStyles(embedded, stackedFields);
   const { t, i18n } = useTranslation('checkinCall');
   const language = i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'vi';
   const { t: tc } = useTranslation('common');
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [section, setSection] = useState<PersonalizationSection | null>(null);
+  const [section, setSection] = useState<PersonalizationSection | null>(openNarrator ? 'narrator' : null);
+  useEffect(() => {
+    if (openNarrator) setSection('narrator');
+  }, [openNarrator]);
   const [narrator, setNarrator] = useState<NarratorId | null>(null);
   const narratorName = NARRATOR_OPTIONS.find(
     (voice) => voice.id === (narrator ?? DEFAULT_NARRATOR)
@@ -140,8 +148,6 @@ export function VoiceSettings({ userId }: { userId: string }) {
     loading: boolean;
     issue: WeatherAreaIssue | null;
   } | null>(null);
-  const [consent, setConsent] = useState<ConsentChoice | null>(null);
-  const weatherConsentGranted = useRef(false);
   const mounted = useRef(true);
   const initialized = useRef(false);
   const inFlight = useRef(false);
@@ -192,7 +198,6 @@ export function VoiceSettings({ userId }: { userId: string }) {
           if (!active || !current()) return;
           const loaded = { ...VOICE_DEFAULTS, ...result.preferences };
           setValue(loaded);
-          weatherConsentGranted.current = loaded.weather_enabled;
           initialized.current = true;
           setError('');
         })
@@ -209,7 +214,6 @@ export function VoiceSettings({ userId }: { userId: string }) {
     const result = await checkinCallApi.saveVoicePreferences(next);
     if (!current()) return;
     setValue(result.preferences);
-    weatherConsentGranted.current = result.preferences.weather_enabled;
     setFailedChoice(null);
     showToast(t('personalization.saved'), 'success');
   };
@@ -222,10 +226,6 @@ export function VoiceSettings({ userId }: { userId: string }) {
   };
   const persistSelection = async (next: CheckinVoicePreferences) => {
     if (!value || inFlight.current || !current()) return;
-    if (!weatherRegionReady(next)) {
-      setSection('weather');
-      return;
-    }
     setError('');
     setFailedChoice(null);
     if (JSON.stringify(next) === JSON.stringify(value)) return;
@@ -240,35 +240,8 @@ export function VoiceSettings({ userId }: { userId: string }) {
       if (current()) setBusy(false);
     }
   };
-  const changeConsent = (
-    field: 'use_name' | 'use_health' | 'weather_enabled',
-    enabled: boolean
-  ) => {
-    if (!value || inFlight.current || !current()) return;
-    setError('');
-    if (enabled) {
-      if (
-        field === 'weather_enabled' &&
-        !weatherRegionReady({ ...value, weather_enabled: true })
-      ) {
-        setSection('weather');
-        return;
-      }
-      setConsent({ field });
-      return;
-    }
-    return persistSelection({
-      ...value,
-      [field]: false,
-      ...(field === 'weather_enabled' ? { region: null, location: null } : {}),
-    });
-  };
   const selectRegion = (region: (typeof REGION_OPTIONS)[number]) => {
-    if (!value || inFlight.current || !current()) return;
-    if (!value.weather_enabled && !weatherConsentGranted.current) {
-      setConsent({ field: 'weather_enabled', region });
-      return;
-    }
+    if (!value) return;
     return persistSelection({
       ...value,
       weather_enabled: true,
@@ -331,16 +304,6 @@ export function VoiceSettings({ userId }: { userId: string }) {
     []
   );
 
-  const selectDeviceRegion = () => {
-    if (!value || inFlight.current || !current()) return;
-    if (!value.weather_enabled && !weatherConsentGranted.current) {
-      setConsent({ field: 'weather_enabled', deviceLocation: true });
-      return;
-    }
-    return locate();
-  };
-  const ready = value && weatherRegionReady(value);
-  const permissionsOpen = section === 'permissions' || (section === 'weather' && !value?.weather_enabled);
   const areaLatitude =
     value?.region === 'device' ? value.location?.latitude : undefined;
   const areaLongitude =
@@ -351,6 +314,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
       : '';
   const selectedDeviceArea = deviceArea?.key === areaKey ? deviceArea : null;
   const areaLoading = Boolean(areaKey) && selectedDeviceArea?.loading !== false;
+  const showWeatherArea = embedded || section === 'weather';
   useEffect(() => {
     // iOS temporarily becomes inactive while a system permission sheet is open.
     // Revisit saved area metadata when it returns; never start GPS on resume.
@@ -361,7 +325,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
   }, [current]);
   useEffect(() => {
     if (
-      section !== 'weather' ||
+      !showWeatherArea ||
       areaLatitude === undefined ||
       areaLongitude === undefined ||
       !current()
@@ -390,58 +354,58 @@ export function VoiceSettings({ userId }: { userId: string }) {
     return () => {
       active = false;
     };
-  }, [areaLatitude, areaLongitude, areaRetry, current, section, userId]);
+  }, [areaLatitude, areaLongitude, areaRetry, current, showWeatherArea, userId]);
   const renderOptionIcon = (icon: SettingsIcon) => (
     <View style={[styles.optionVisual, styles.iconTile]}>
-      <Ionicons name={icon} size={22} color={colors.primaryText} accessible={false} />
+      <Ionicons name={icon} size={embedded ? 17 : 22} color={colors.primaryText} accessible={false} />
     </View>
   );
   const renderRadio = (checked: boolean) => (
     <Ionicons
       name={checked ? 'radio-button-on' : 'radio-button-off'}
-      size={20}
+      size={embedded ? 17 : 20}
       color={checked ? colors.primaryText : colors.textSecondary}
       accessible={false}
     />
   );
 
-  const permissionSwitch = (field: ConsentChoice['field']) =>
-    value && (
-      <View key={field} style={styles.toggleRow}>
-        {renderOptionIcon(permissionIcons[field])}
-        <View style={styles.toggleCopy}>
-          <Text style={styles.subheading}>{t(`personalization.${field}`)}</Text>
-        </View>
-        <Switch
-          accessibilityLabel={t(`personalization.${field}`)}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: value[field], disabled: busy }}
-          value={value[field]}
-          disabled={busy}
-          onValueChange={(enabled) => changeConsent(field, enabled)}
-          trackColor={{ false: colors.border, true: colors.primaryDark }}
-        />
-      </View>
-    );
+  const renderOptions = (id: PersonalizationSection, children: React.ReactNode) =>
+    embedded ? <VoiceDropdown expanded={section === id}>{children}</VoiceDropdown> : section === id && children;
 
   const renderSectionCard = (
     id: PersonalizationSection,
     icon: SettingsIcon,
     summary?: string
   ) => {
-    const expanded = id === 'permissions' ? permissionsOpen : section === id;
+    const expanded = section === id;
     const disabled = id !== 'narrator' && !value;
     const label = t(
       id === 'narrator' ? 'personalization.narrator' : `personalization.sections.${id}`
     );
+    const testID = id === 'narrator' ? 'voice-narrator-list' : `voice-action-${id}`;
+    const toggleSection = () => setSection(currentSection => currentSection === id ? null : id);
+    if (embedded) {
+      return (
+        <CallConfigurationRow
+          testID={testID}
+          icon={icon}
+          label={label}
+          value={summary}
+          stacked={stackedFields}
+          expanded={expanded}
+          disabled={disabled}
+          onPress={toggleSection}
+        />
+      );
+    }
     return (
       <Pressable
-        testID={id === 'narrator' ? 'voice-narrator-list' : `voice-action-${id}`}
+        testID={testID}
         accessibilityRole="button"
         accessibilityLabel={summary ? `${label}, ${summary}` : label}
         accessibilityState={{ expanded, disabled }}
         disabled={disabled}
-        onPress={() => setSection(expanded ? null : id)}
+        onPress={toggleSection}
         style={({ pressed }) => [
           styles.sectionCard,
           disabled && styles.disabledCard,
@@ -468,17 +432,10 @@ export function VoiceSettings({ userId }: { userId: string }) {
     );
   };
 
-  const weatherOptions = value && section === 'weather' && (
+  const weatherOptions = value && (
     <View style={styles.panel}>
       <>
-        {!value.weather_enabled && (
-          <Text style={styles.copy}>
-            {t('personalization.chooseRegion')}
-          </Text>
-        )}
-        <Text style={styles.subheading}>
-          {t('personalization.regionTitle')}
-        </Text>
+        {!embedded && <Text style={styles.subheading}>{t('personalization.regionTitle')}</Text>}
         <View style={styles.options}>
           {value.region === 'device' && (
             <View
@@ -530,7 +487,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
                     accessibilityState={{ disabled: busy }}
                     onPress={() =>
                       selectedDeviceArea?.issue === 'permission'
-                        ? selectDeviceRegion()
+                        ? locate()
                         : setAreaRetry((count) => count + 1)
                     }
                   >
@@ -580,7 +537,7 @@ export function VoiceSettings({ userId }: { userId: string }) {
           accessibilityLabel={t('personalization.useLocation')}
           disabled={busy}
           accessibilityState={{ busy, disabled: busy }}
-          onPress={selectDeviceRegion}
+          onPress={locate}
           style={styles.action}
         >
           {renderOptionIcon('location-outline')}
@@ -588,18 +545,33 @@ export function VoiceSettings({ userId }: { userId: string }) {
             {t('personalization.useLocation')}
           </Text>
         </Pressable>
-        {!ready && (
-          <Text style={styles.error}>
-            {t('personalization.chooseRegion')}
-          </Text>
+        {value.region && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('personalization.clearRegion')}
+            disabled={busy}
+            style={styles.action}
+            onPress={() => persistSelection({ ...value, region: null, location: null })}
+          >
+            {renderOptionIcon('close-outline')}
+            <Text style={styles.optionText}>{t('personalization.clearRegion')}</Text>
+          </Pressable>
         )}
       </>
     </View>
   );
 
+  const region = value?.region;
+  const regionName = region === 'device'
+    ? selectedDeviceArea?.label || t('personalization.deviceRegion')
+    : region ? t(`personalization.regions.${region}`) : t('personalization.regionUnselected');
+  const addressName = value ? t(`personalization.address.${value.address}`) : undefined;
+  const Content = embedded ? View : ScrollView;
+  const contentProps = embedded ? {} : { contentContainerStyle: [styles.body, { paddingBottom: insets.bottom + 24 }] };
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+    <View style={embedded ? undefined : [styles.root, { paddingTop: insets.top }]}>
+      {!embedded && <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={tc('back')}
@@ -615,15 +587,11 @@ export function VoiceSettings({ userId }: { userId: string }) {
             accessibilityLabel={tc('saving')}
           />
         )}
-      </View>
-      <ScrollView
-        contentContainerStyle={[
-          styles.body,
-          { paddingBottom: insets.bottom + 24 },
-        ]}
-      >
-        {renderSectionCard('narrator', 'volume-medium-outline', narratorName)}
-        {section === 'narrator' && (
+      </View>}
+      <Content {...contentProps}>
+        {embedded && busy && <LoadingIndicator color={colors.primaryDark} accessibilityLabel={tc('saving')} />}
+        {renderSectionCard('narrator', embedded ? 'mic-outline' : 'volume-medium-outline', narratorName)}
+        {renderOptions('narrator', (
           <View style={styles.options}>
             {NARRATOR_OPTIONS.map((voice) => {
               const phase = preview?.prompt?.key === voice.id ? preview.phase : 'idle';
@@ -667,22 +635,11 @@ export function VoiceSettings({ userId }: { userId: string }) {
               <Text accessibilityLiveRegion="polite" style={styles.error}>{t('personalization.previewError')}</Text>
             )}
           </View>
-        )}
-        {renderSectionCard('permissions', 'shield-checkmark-outline')}
-        {value && permissionsOpen && (
+        ))}
+        {renderSectionCard('address', 'person-outline', embedded ? addressName : undefined)}
+        {renderOptions('address', value && (
           <View style={styles.panel}>
-            {(['use_name', 'use_health', 'weather_enabled'] as const).map(
-              permissionSwitch
-            )}
-          </View>
-        )}
-        {!value?.weather_enabled && weatherOptions}
-        {value?.use_name && renderSectionCard('address', 'person-outline')}
-        {value?.use_name && section === 'address' && (
-          <View style={styles.panel}>
-            <Text style={styles.subheading}>
-              {t('personalization.addressTitle')}
-            </Text>
+            {!embedded && <Text style={styles.subheading}>{t('personalization.addressTitle')}</Text>}
             <View style={styles.options}>
               {ADDRESS_OPTIONS.map((address) => (
                 <Pressable
@@ -711,31 +668,9 @@ export function VoiceSettings({ userId }: { userId: string }) {
               ))}
             </View>
           </View>
-        )}
-        {value?.weather_enabled && renderSectionCard('weather', 'partly-sunny-outline')}
-        {value?.weather_enabled && weatherOptions}
-        {value && !ready && value.weather_enabled && section !== 'weather' && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('personalization.chooseRegion')}
-            style={styles.action}
-            onPress={() => setSection('weather')}
-          >
-            <Ionicons
-              name="location-outline"
-              size={22}
-              color={colors.primaryDark}
-            />
-            <Text style={styles.error}>
-              {t('personalization.chooseRegion')}
-            </Text>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={colors.primaryDark}
-            />
-          </Pressable>
-        )}
+        ))}
+        {renderSectionCard('weather', 'partly-sunny-outline', embedded && value ? regionName : undefined)}
+        {renderOptions('weather', weatherOptions)}
         {!value && !error && <LoadingIndicator color={colors.primaryDark} />}
         {!!error && (
           <Text style={styles.error} accessibilityLiveRegion="polite">
@@ -772,48 +707,33 @@ export function VoiceSettings({ userId }: { userId: string }) {
             <Text>{tc('retry')}</Text>
           </Pressable>
         )}
-      </ScrollView>
-      <AppAlertModal
-        queued
-        visible={consent !== null}
-        title={t('personalization.consentTitle')}
-        stackButtons
-        scrollable
-        message={t(
-          consent?.field === 'weather_enabled'
-            ? 'personalization.weatherConsent'
-            : 'personalization.voiceConsent'
-        )}
-        buttons={[
-          { text: tc('cancel'), style: 'cancel' },
-          {
-            text: t('personalization.agree'),
-            onPress: async () => {
-              if (!consent || !value || inFlight.current || !current()) return;
-              if (consent.field === 'weather_enabled') {
-                weatherConsentGranted.current = true;
-                if (consent.deviceLocation) {
-                  await locate();
-                  return;
-                }
-              }
-              await persistSelection({
-                ...value,
-                [consent.field]: true,
-                ...(consent.region
-                  ? { region: consent.region, location: null }
-                  : {}),
-              });
-            },
-          },
-        ]}
-        onDismiss={() => setConsent(null)}
-      />
+      </Content>
     </View>
   );
 }
 
-function createStyles() {
+function VoiceDropdown({ expanded, children }: { expanded: boolean; children: React.ReactNode }) {
+  const { heightStyle, onLayout } = useDropdownHeight(expanded);
+  return (
+    <Animated.View
+      style={[dropdownStyles.clip, heightStyle]}
+      pointerEvents={expanded ? 'auto' : 'none'}
+      accessibilityElementsHidden={!expanded}
+      importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
+    >
+      <View collapsable={false} onLayout={onLayout} style={dropdownStyles.content}>{children}</View>
+    </Animated.View>
+  );
+}
+
+const dropdownStyles = StyleSheet.create({
+  clip: { overflow: 'hidden' },
+  // Measure the options independently of the animated height of the outer view.
+  content: { position: 'absolute', top: 0, left: 0, right: 0, paddingLeft: 38, paddingVertical: 4 },
+});
+
+function createStyles(embedded: boolean, stackedFields = false) {
+  const compactNarrator = embedded && !stackedFields;
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background },
     header: {
@@ -837,9 +757,9 @@ function createStyles() {
       color: colors.textPrimary,
     },
     body: { padding: 20, gap: 16 },
-    panel: { gap: 12, paddingTop: 8, paddingBottom: 4 },
+    panel: { gap: embedded ? 4 : 12, paddingVertical: embedded ? 0 : 6 },
     subheading: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
-    copy: { fontSize: 16, color: colors.textSecondary },
+    copy: { fontSize: embedded ? 12 : 16, color: colors.textSecondary },
     itemCopy: { flex: 1, minWidth: 0, gap: 4 },
     selectedArea: {
       flex: 1,
@@ -848,7 +768,7 @@ function createStyles() {
       alignItems: 'center',
       gap: 12,
     },
-    options: { gap: 8 },
+    options: { gap: embedded ? 4 : 8 },
     sectionCard: {
       minHeight: 88,
       flexDirection: 'row',
@@ -861,21 +781,21 @@ function createStyles() {
     disabledCard: { opacity: 0.55 },
     pressedCard: { opacity: 0.78 },
     option: {
-      minHeight: 52,
+      minHeight: embedded ? 44 : 52,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
-      borderRadius: 12,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderWidth: 1,
+      gap: embedded ? 8 : 12,
+      borderRadius: embedded ? 8 : 12,
+      paddingHorizontal: embedded ? 6 : 12,
+      paddingVertical: embedded ? 4 : 8,
+      borderWidth: embedded ? 0 : 1,
       borderColor: colors.border,
     },
     optionVisual: {
-      width: 44,
-      height: 44,
-      borderRadius: 10,
-      backgroundColor: colors.surfaceMuted,
+      width: embedded ? 24 : 44,
+      height: embedded ? 24 : 44,
+      borderRadius: embedded ? 5 : 10,
+      backgroundColor: embedded ? 'transparent' : colors.surfaceMuted,
     },
     iconTile: {
       alignItems: 'center',
@@ -884,29 +804,31 @@ function createStyles() {
     narratorOption: {
       flexDirection: 'row',
       alignItems: 'center',
-      flexWrap: 'wrap',
-      paddingHorizontal: 12,
-      borderWidth: 1,
+      flexWrap: compactNarrator ? 'nowrap' : 'wrap',
+      paddingHorizontal: embedded ? 6 : 12,
+      borderWidth: embedded ? 0 : 1,
       borderColor: colors.border,
-      borderRadius: 12,
+      borderRadius: embedded ? 8 : 12,
     },
     narratorChoice: {
       flexGrow: 1,
+      minWidth: 0,
+      ...(compactNarrator && { flex: 1 }),
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
-      minHeight: 52,
-      paddingVertical: 8,
+      gap: embedded ? 8 : 12,
+      minHeight: embedded ? 44 : 52,
+      paddingVertical: embedded ? 4 : 8,
       paddingRight: 8,
     },
-    narratorCopy: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 4 },
-    narratorName: { fontSize: 17, fontWeight: '600', color: colors.textPrimary },
-    previewButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 48, paddingHorizontal: 6, marginLeft: 'auto' },
-    previewLabel: { fontSize: 16, fontWeight: '600', color: colors.primaryText },
+    narratorCopy: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: embedded ? 0 : 4 },
+    narratorName: { fontSize: embedded ? 14 : 17, fontWeight: '600', color: colors.textPrimary },
+    previewButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: embedded ? 44 : 48, paddingHorizontal: 6, marginLeft: 'auto' },
+    previewLabel: { fontSize: embedded ? 13 : 16, fontWeight: '600', color: colors.primaryText },
     optionText: {
       flex: 1,
       minWidth: 0,
-      fontSize: 17,
+      fontSize: embedded ? 14 : 17,
       fontWeight: '600',
       color: colors.textPrimary,
     },
@@ -914,19 +836,12 @@ function createStyles() {
       backgroundColor: colors.primaryLight,
       borderColor: colors.primaryDark,
     },
-    toggleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingVertical: 8,
-    },
-    toggleCopy: { flex: 1, minWidth: 0, gap: 8 },
     action: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      minHeight: 52,
-      padding: 12,
+      minHeight: embedded ? 44 : 52,
+      padding: embedded ? 6 : 12,
       borderRadius: 12,
     },
     error: { color: colors.danger, fontSize: 16 },

@@ -149,7 +149,7 @@ export default function PrivacyCenterScreen() {
   const closeScreen = () => {
     if (submitting.current) return;
     if (router.canGoBack()) router.back();
-    else router.replace("/(tabs)/profile");
+    else router.replace("/account");
   };
   const receiptLocale = (i18n.resolvedLanguage ?? i18n.language).startsWith("en") ? "en-US" : "vi-VN";
   const dialogAction = selectedAction;

@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '../../components/Screen';
@@ -13,6 +14,8 @@ export default function OperationsScreen() {
   const { t } = useTranslation('common');
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
+  const { assistant_permissions } = useLocalSearchParams<{ assistant_permissions?: string }>();
+  if (assistant_permissions === '1') return <Redirect href="/account?assistant_permissions=1" />;
   return (
     <Screen>
       <ProfileHealthcareBackground />

@@ -263,7 +263,7 @@ async function main() {
   });
   await test('a direct entry returns to Profile when no back stack exists', async () => {
     const h = harness(); (await h.mount()).button('privacyBack').props.onPress();
-    assert.deepEqual(h.navigation, ['/(tabs)/profile']);
+    assert.deepEqual(h.navigation, ['/account']);
   });
   await test('real queued confirmation waits for native dismissal, survives re-render and submits once', async () => {
     const h = harness(); let release;

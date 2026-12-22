@@ -651,7 +651,7 @@ await test('legacy reminder-time links open the app permissions panel', () => {
   });
   const redirect = ReminderConfigRedirect();
   assert.equal(redirect.type, 'Redirect');
-  assert.equal(redirect.props.href, '/operations?assistant_permissions=1');
+  assert.equal(redirect.props.href, '/account?assistant_permissions=1');
 });
 // Isolate the actual message editor expressions and handler from its realtime
 // thread so that unrelated sockets/audio do not mask save-state regressions.
