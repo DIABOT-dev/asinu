@@ -103,7 +103,7 @@ export interface NotificationPreferences {
   inferred_at: string | null;
   effective_morning_hour: number;
   effective_evening_hour: number;
-  effective_water_hour:   number;
+  effective_water_hour:   number | null;
   // HH:MM time strings (new)
   morning_time:   string | null;
   afternoon_time: string | null;

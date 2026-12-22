@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { randomUUID } from 'expo-crypto';
 import { useIsFocused } from 'expo-router';
@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { ScaledText as Text } from '../../components/ScaledText';
 import { ScaledTextInput as TextInput } from '../../components/ScaledTextInput';
+import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { QueuedModal } from '../../components/QueuedModal';
 import { ModalToastHost } from '../../components/GlobalToastHost';
 import { AiDataConsentModal, hasAiDataConsent } from '../../components/AiDataConsentModal';
@@ -19,7 +20,7 @@ import { useLanguageStore } from '../../stores/language.store';
 import { useAuthStore } from '../auth/auth.store';
 import { useLogsStore } from '../logs/logs.store';
 import { renderVoiceAnswerButton, useVoiceAnswer } from '../guidance/VoiceAnswerButton';
-import { executeAssistantActions, saveAssistantReading, applyAssistantTool, type AssistantAction } from './app-assistant.api';
+import { executeAssistantActions, saveAssistantReading, isAssistantActionEnabled, applyAssistantTool, type AssistantAction } from './app-assistant.api';
 import { planAssistantWithReadCache as planAssistantActions } from './assistant-read-cache';
 import { useAssistantConversation } from './useAssistantConversation';
 import type { AssistantMessage } from './assistant-conversation.storage';
@@ -94,7 +95,7 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
   const [consent, setConsent] = useState(false);
   const [visibleMessageCount, setVisibleMessageCount] = useState(MESSAGE_PAGE_SIZE);
   const messageFeedback = useAssistantMessageFeedback();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<FlatList<AssistantMessage>>(null);
   const followLatest = useRef(true);
   useEffect(() => { setVisibleMessageCount(MESSAGE_PAGE_SIZE); }, [owner, token]);
   const [navigationClosing, setNavigationClosing] = useState(false);
@@ -194,6 +195,11 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
         conversation: recentRequestContext(history.messages, requestedText.trim()),
       }, abort.current.signal);
       if (!current(version)) return;
+      if (response.actions.some(action => !isAssistantActionEnabled(action))) {
+        history.append('assistant', t('appAssistant.scope'));
+        setClarification(undefined);
+        return;
+      }
       const actions = response.actions.filter(action => action.type !== 'routine_reminders');
       const hasRetiredAction = actions.length !== response.actions.length;
       if (response.answer) { history.append('assistant', response.answer); setFeedback(''); }
@@ -366,6 +372,51 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
     onInterimText: setInterim, onProcessingChange: setVoiceBusy,
     onText: recognized => { setInterim(''); updateText(`${text.trimEnd()} ${recognized}`.trim().slice(0, 3000)); } });
   const unavailable = !!busy || voiceBusy;
+  const messageDetails = <View style={styles.messageDetails}>
+    {history.storageError && <Text style={{ color: colors.danger }}>{t('appAssistant.historyError')}</Text>}
+    {!!speechText && <View style={styles.composerActions}>
+      <Pressable accessibilityRole="button" onPress={() => void conclusion.play('conclusion', speechText)} style={styles.edit}>
+        <Text style={{ color: colors.primaryText }}>{t('appAssistant.listenConclusion')}</Text>
+      </Pressable>
+      {['loading', 'playing'].includes(conclusion.audio.phase) && <Pressable accessibilityRole="button" onPress={() => void conclusion.stopAudio()} style={styles.edit}>
+        <Text style={{ color: colors.primaryText }}>{t('appAssistant.stopAudio')}</Text>
+      </Pressable>}
+      {conclusion.audio.phase === 'error' && <Text style={{ color: colors.danger }}>{t('appAssistant.audioError')}</Text>}
+    </View>}
+    {preview && <View testID="assistant-action-review" style={styles.review}>
+      <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('appAssistant.review')}</Text>
+      {preview.actions.map((action, index) => <View key={index} style={styles.reading}>
+        {action.type === 'medication' ? <View style={styles.medicationChanges}>
+          {action.changes.map((change, changeIndex) => <View key={changeIndex} style={styles.medicationChange}>
+            <Text style={[styles.readingText, { flex: 0, color: colors.textPrimary }]}>{describe({ ...action, changes: [change] })}</Text>
+            {change.purpose && <AssistantMedicationPurpose purpose={change.purpose} />}
+          </View>)}
+        </View> : <Text style={[styles.readingText, { color: colors.textPrimary }]}>{describe(action)}</Text>}
+        {preview.completed.has(index) && <Text style={[styles.savedItem, { color: colors.primaryText }]}>{t('appAssistant.savedItem')}</Text>}
+      </View>)}
+    </View>}
+    {!!feedback && <Text accessibilityLiveRegion="polite" style={[styles.feedback, { color: error ? colors.danger : colors.primaryText }]}>{feedback}</Text>}
+    {busy && focused && !consent && !permissionPending && !navigationClosing && <AssistantThinkingIndicator
+      label={t(busy === 'saving' ? 'appAssistant.saving' : busy === 'photo' ? 'appAssistant.photoWorking' : 'appAssistant.working')} />}
+
+    {!history.loading && !preview && !busy && !clarification && <View style={styles.suggestionArea}>
+      <View style={[styles.notice, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+        <Ionicons name="shield-checkmark-outline" size={19} color={colors.primaryText} />
+        <Text style={[styles.noticeText, { color: colors.textSecondary }]}>{t('appAssistant.healthNotice')}</Text>
+      </View>
+      {(['profile', 'weight', 'health'] as const).map(key => <Pressable key={key} accessibilityRole="button"
+        accessibilityLabel={t(`appAssistant.suggestions.${key}.label`)} disabled={unavailable}
+        onPress={() => {
+          if (unavailable || !active.current) return;
+          const prompt = t(`appAssistant.suggestions.${key}.prompt`);
+          updateText(prompt); void plan(prompt);
+        }} style={[styles.suggestion, { backgroundColor: colors.surface, borderColor: colors.primaryLight, opacity: unavailable ? 0.5 : 1 }]}>
+        <Ionicons name="sparkles-outline" size={23} color={colors.primaryText} />
+        <Text style={[styles.suggestionText, { color: colors.textPrimary }]}>{t(`appAssistant.suggestions.${key}.label`)}</Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+      </Pressable>)}
+    </View>}
+  </View>;
   return <>
     <AiDataConsentModal visible={consent && focused} onDecline={() => { resume.current = false; resumeVoice.current = false; resumePhoto.current = false; setConsent(false); }}
       onAgree={() => { setConsent(false); if (resume.current) { resume.current = false; void submit.current(); } }} />
@@ -389,65 +440,39 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
             </View>
 
           </View>
-          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={styles.scroll}
-            contentContainerStyle={styles.content} scrollEventThrottle={100}
-            onScroll={event => { const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-              followLatest.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 80; }}
-            onContentSizeChange={() => { if (followLatest.current) scroll.current?.scrollToEnd({ animated: false }); }}>
-            {history.messages.length > visibleMessageCount && <Pressable accessibilityRole="button"
+          <FlatList
+            ref={scroll}
+            testID="asinu-assistant-messages"
+            style={styles.scroll}
+            contentContainerStyle={styles.content}
+            inverted
+            data={history.messages.slice(-visibleMessageCount).reverse()}
+            keyExtractor={message => message.id}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentInsetAdjustmentBehavior="never"
+            automaticallyAdjustContentInsets={false}
+            scrollEventThrottle={100}
+            onScroll={event => { followLatest.current = event.nativeEvent.contentOffset.y < 80; }}
+            onContentSizeChange={() => {
+              if (followLatest.current) scroll.current?.scrollToOffset({ offset: 0, animated: false });
+            }}
+            ListFooterComponent={history.messages.length > visibleMessageCount ? <Pressable accessibilityRole="button"
               testID="asinu-assistant-older-messages" style={styles.edit}
               onPress={() => { followLatest.current = false; setVisibleMessageCount(count => count + MESSAGE_PAGE_SIZE); }}>
               <Text style={{ color: colors.primaryText }}>{t('appAssistant.olderMessages')}</Text>
-            </Pressable>}
-            {history.messages.length === 0 && <AssistantChatMessage message={{ id: 'welcome', role: 'assistant', text: t('appAssistant.welcome') }} />}
-            {history.messages.slice(-visibleMessageCount).map(message => <AssistantChatMessage key={message.id} message={message}
+            </Pressable> : null}
+            ListEmptyComponent={<View>
+              {history.loading ? <LoadingIndicator style={styles.historyLoading} /> : (
+                <AssistantChatMessage message={{ id: 'welcome', role: 'assistant', text: t('appAssistant.welcome') }} />
+              )}
+            </View>}
+            renderItem={({ item: message }) => <AssistantChatMessage message={message}
               rating={messageFeedback.ratings[message.id]} ratingBusy={messageFeedback.loading || messageFeedback.pending[message.id]}
               ratingError={messageFeedback.errors[message.id] ? t('appAssistant.feedbackError') : undefined}
-              onRate={message.role === 'assistant' ? rating => { void messageFeedback.rate(message, rating); } : undefined} />)}
-            {history.storageError && <Text style={{ color: colors.danger }}>{t('appAssistant.historyError')}</Text>}
-            {!!speechText && <View style={styles.composerActions}>
-              <Pressable accessibilityRole="button" onPress={() => void conclusion.play('conclusion', speechText)} style={styles.edit}>
-                <Text style={{ color: colors.primaryText }}>{t('appAssistant.listenConclusion')}</Text>
-              </Pressable>
-              {['loading', 'playing'].includes(conclusion.audio.phase) && <Pressable accessibilityRole="button" onPress={() => void conclusion.stopAudio()} style={styles.edit}>
-                <Text style={{ color: colors.primaryText }}>{t('appAssistant.stopAudio')}</Text>
-              </Pressable>}
-              {conclusion.audio.phase === 'error' && <Text style={{ color: colors.danger }}>{t('appAssistant.audioError')}</Text>}
-            </View>}
-            {preview && <View testID="assistant-action-review" style={styles.review}>
-              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t('appAssistant.review')}</Text>
-              {preview.actions.map((action, index) => <View key={index} style={styles.reading}>
-                {action.type === 'medication' ? <View style={styles.medicationChanges}>
-                  {action.changes.map((change, changeIndex) => <View key={changeIndex} style={styles.medicationChange}>
-                    <Text style={[styles.readingText, { flex: 0, color: colors.textPrimary }]}>{describe({ ...action, changes: [change] })}</Text>
-                    {change.purpose && <AssistantMedicationPurpose purpose={change.purpose} />}
-                  </View>)}
-                </View> : <Text style={[styles.readingText, { color: colors.textPrimary }]}>{describe(action)}</Text>}
-                {preview.completed.has(index) && <Text style={[styles.savedItem, { color: colors.primaryText }]}>{t('appAssistant.savedItem')}</Text>}
-              </View>)}
-            </View>}
-            {!!feedback && <Text accessibilityLiveRegion="polite" style={[styles.feedback, { color: error ? colors.danger : colors.primaryText }]}>{feedback}</Text>}
-            {busy && focused && !consent && !permissionPending && !navigationClosing && <AssistantThinkingIndicator
-              label={t(busy === 'saving' ? 'appAssistant.saving' : busy === 'photo' ? 'appAssistant.photoWorking' : 'appAssistant.working')} />}
-
-            {!preview && !busy && !clarification && <View style={styles.suggestionArea}>
-              <View style={[styles.notice, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-                <Ionicons name="shield-checkmark-outline" size={19} color={colors.primaryText} />
-                <Text style={[styles.noticeText, { color: colors.textSecondary }]}>{t('appAssistant.healthNotice')}</Text>
-              </View>
-              {(['profile', 'weight', 'health'] as const).map(key => <Pressable key={key} accessibilityRole="button"
-                accessibilityLabel={t(`appAssistant.suggestions.${key}.label`)} disabled={unavailable}
-                onPress={() => {
-                  if (unavailable || !active.current) return;
-                  const prompt = t(`appAssistant.suggestions.${key}.prompt`);
-                  updateText(prompt); void plan(prompt);
-                }} style={[styles.suggestion, { backgroundColor: colors.surface, borderColor: colors.primaryLight, opacity: unavailable ? 0.5 : 1 }]}>
-                <Ionicons name="sparkles-outline" size={23} color={colors.primaryText} />
-                <Text style={[styles.suggestionText, { color: colors.textPrimary }]}>{t(`appAssistant.suggestions.${key}.label`)}</Text>
-                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-              </Pressable>)}
-            </View>}
-          </ScrollView>
+              onRate={message.role === 'assistant' ? rating => { void messageFeedback.rate(message, rating); } : undefined} />}
+            ListHeaderComponent={messageDetails}
+          />
           {preview ? <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.surface }]}>
             <Pressable accessibilityRole="button" disabled={unavailable || stalePreview} onPress={() => void apply()} testID="asinu-assistant-apply"
               style={[styles.primary, { backgroundColor: colors.primaryText, opacity: unavailable || stalePreview ? 0.5 : 1 }]}>
@@ -493,7 +518,9 @@ const styles = StyleSheet.create({
   headerText: { flex: 1, minWidth: 0 },
   title: { fontSize: 19, fontWeight: '700' },
   scroll: { flex: 1 },
-  content: { gap: 16, paddingHorizontal: 14, paddingBottom: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  content: { flexGrow: 1, justifyContent: 'flex-end', gap: 16, paddingHorizontal: 14, paddingTop: 20, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  historyLoading: { paddingVertical: 24 },
+  messageDetails: { gap: 16 },
   review: { gap: 16, padding: 16, borderRadius: 20 },
   sectionTitle: { fontSize: 18, fontWeight: '700' },
   reading: { flexDirection: 'row', alignItems: 'center', gap: 10 },

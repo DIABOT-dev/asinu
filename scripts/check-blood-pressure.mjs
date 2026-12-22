@@ -190,7 +190,7 @@ function harness({
     "react-native-safe-area-context": {
       useSafeAreaInsets: () => ({ top: 59, bottom: 34 }),
     },
-    "expo-router": { Stack: { Screen: "StackScreen" }, useFocusEffect: h.useFocusEffect },
+    "expo-router": { Redirect: "Redirect", Stack: { Screen: "StackScreen" }, useFocusEffect: h.useFocusEffect },
     "@/hooks/useGuardedRouter": {
       useGuardedRouter: () => ({ back: () => calls.routes.push("back") }),
     },
@@ -218,6 +218,7 @@ function harness({
         fetchTodayByType: (...args) => { calls.totals++; return today(...args); },
       },
     },
+    "../../src/features/logs/logging-availability": { isFoodAndWaterLoggingEnabled: true },
     "../../src/features/logs/logs.validation": validation,
     "../../src/features/logs/logs.store": {
       useLogsStore: (select) =>
@@ -242,7 +243,7 @@ function harness({
     "../../src/styles": theme,
     "../../src/lib/blood-pressure": rules,
   });
-  const render = () => h.render(Component);
+  const render = () => h.render(screen === "water" ? Component().type : Component);
   const all = () => nodes(render());
   return {
     calls,

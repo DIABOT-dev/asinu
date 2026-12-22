@@ -1,3 +1,4 @@
+import { isFoodAndWaterLoggingEnabled, isJournalScreenEnabled, isLogTypeEnabled } from '../logs/logging-availability';
 import { apiClient } from '../../lib/apiClient';
 import type { AppLanguage } from '../../stores/language.store';
 import type { FontSizeScale } from '../../stores/font-size.store';
@@ -34,6 +35,12 @@ export type AssistantAction =
   | { type: 'navigate'; destination: AssistantDestination }
   | { type: 'profile'; planToken: string; changes: Pick<UpdateProfilePayload, 'name' | 'dateOfBirth' | 'gender' | 'chronicDiseases' | 'heightCm' | 'bloodType'> }
   | { type: 'routine_reminders'; planToken: string; changes: { slot: 'morning' | 'afternoon' | 'evening'; before: string; time: string }[] };
+export function isAssistantActionEnabled(action: Pick<AssistantAction, 'type'> & { destination?: string }) {
+  return isLogTypeEnabled(action.type) && (action.type !== 'navigate' ||
+    ((action.destination !== 'water' || isFoodAndWaterLoggingEnabled) &&
+     (action.destination !== 'logs' || isJournalScreenEnabled)));
+}
+
 export type AssistantPlan = { status: 'ready' | 'clarify' | 'unsupported' | 'answer'; question: string; answer?: string; actions: AssistantAction[]; readCache?: AssistantReadCache };
 export type AssistantRequest = {
   text: string;
@@ -66,6 +73,7 @@ export const applyAssistantTool = (planToken: string) =>
 // Reuse journal ingestion, including its validation, alerts, missions and coins.
 // A stable key + timestamp lets a retry recover a lost response without another log.
 export async function saveAssistantReading(action: AssistantAction, requestId: string, index: number, recordedAt: string) {
+  if (!isAssistantActionEnabled(action)) throw new Error('Logging is unavailable');
   let log_type: string;
   let data: Record<string, unknown>;
   switch (action.type) {

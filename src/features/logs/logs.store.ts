@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { CACHE_KEYS } from '../../lib/cacheKeys';
 import { localCache } from '../../lib/localCache';
 import { logError } from '../../lib/logger';
+import { isLogTypeEnabled } from './logging-availability';
 import { logActivity } from '../wellness/api/wellness.api';
 
 // Debounced fetchRecent - prevents multiple concurrent calls
@@ -104,7 +105,7 @@ export const useLogsStore = create<LogsState>((set, get) => ({
     let usedCache = false;
     const cached = await localCache.getCached<LogEntry[]>(CACHE_KEYS.RECENT_LOGS, todayKey);
     if (cached) {
-      set({ recent: cached.filter(log => String(log.type) !== 'weight'), status: 'success', isStale: true, errorState: 'none' });
+      set({ recent: cached.filter(log => String(log.type) !== 'weight' && isLogTypeEnabled(log.type)), status: 'success', isStale: true, errorState: 'none' });
       usedCache = true;
     } else {
       set({ status: 'loading', errorState: 'none', isStale: false });

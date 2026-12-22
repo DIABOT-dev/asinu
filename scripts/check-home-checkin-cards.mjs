@@ -80,6 +80,7 @@ function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, font
       useWindowDimensions: () => viewport },
     '@expo/vector-icons': { Ionicons: 'Icon' }, './ScaledText': { ScaledText: 'Text' },
     './QuickActionTile': { QuickActionTile },
+    '../features/logs/logging-availability': { isJournalScreenEnabled: false },
     'react-i18next': { useTranslation: () => ({ t: (key, values = {}) => {
       const label = catalog[key.split('.')[1]]; assert.ok(label, `${language}/${key}`);
       return label.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]);
@@ -112,15 +113,15 @@ for (const language of ['vi', 'en']) {
   await test(`${language}: Action groups expose the real destinations with labels and a gold coin`, () => {
     const h = featureGridHarness({ language }), tree = h.render(), nodes = h.nodes(tree);
     const buttons = h.tiles();
-    assert.equal(buttons.length, 15);
-    assert.ok(!buttons.some(button => button.props.testID === 'home-feature-reminderSchedule'));
+    assert.equal(buttons.length, 16);
+    assert.ok(!buttons.some(button => ['home-feature-reminderSchedule', 'home-feature-journal'].includes(button.props.testID)));
     assert.equal(buttons[0].props.testID, 'home-feature-healthHistory');
     for (const button of buttons) {
       assert.equal(button.props.accessibilityRole, 'button'); assert.ok(button.props.accessibilityLabel);
       assert.ok(flatten(button.props.style({ pressed: false })).minHeight >= 44);
       button.props.onPress();
     }
-    assert.deepEqual(h.pushes, ['/(tabs)/tree', '/medication', '/logs', '/doctor-consultation', '/doctor-consultation-history', '/doctor-specialists', '/privacy-center', '/care-circle', '/checkin-call/settings', '/checkin-call/voice-settings',
+    assert.deepEqual(h.pushes, ['/(tabs)/tree', '/medication', '/logs/glucose', '/logs/blood-pressure', '/doctor-consultation', '/doctor-consultation-history', '/doctor-specialists', '/privacy-center', '/care-circle', '/checkin-call/settings', '/checkin-call/voice-settings',
       '/(tabs)/missions', '/coins', '/coins/redeem', '/checkin-rewards/history']);
     const shop = buttons.find(node => node.props.testID === 'home-feature-coinShop');
     assert.equal(shop.props.accessibilityLabel, language === 'vi' ? 'Đổi xu' : 'Coin shop');
@@ -136,7 +137,7 @@ for (const language of ['vi', 'en']) {
   await test(`${language}: disabled medication and coin features have no Action groups`, () => {
     const h = featureGridHarness({ language, medicationEnabled: false, coinsEnabled: false });
     const ids = h.tiles().map(node => node.props.testID);
-    assert.equal(ids.length, 12);
+    assert.equal(ids.length, 13);
     for (const id of ['medication', 'coins', 'coinShop', 'dailyGift']) {
       assert.ok(!ids.includes(`home-feature-${id}`));
     }
@@ -173,8 +174,8 @@ for (const [width, multiplier] of [[393, 1], [320, 1], [393, 1.6]]) {
     assert.ok(!nodes.some(n => n.type === 'ScrollView'));
     const groups = nodes.filter(n => n.props?.testID?.startsWith('operations-group-'));
     assert.deepEqual(groups.map(n => n.props.testID), ['operations-group-health', 'operations-group-consultation', 'operations-group-connections', 'operations-group-rewards']);
-    assert.deepEqual(groups.map(g => h.nodes(g).filter(n => n.type === 'Pressable').length), [3, 4, 4, 4]);
-    assert.equal(h.tiles().length, 15);
+    assert.deepEqual(groups.map(g => h.nodes(g).filter(n => n.type === 'Pressable').length), [4, 4, 4, 4]);
+    assert.equal(h.tiles().length, 16);
   });
 }
 await test('a disabled consultation feature removes the entire empty group', () => {
@@ -239,7 +240,9 @@ await test('Home avatar opens standalone settings and a failed photo falls back 
   assert.ok(read('src/features/operations/OperationsScreen.tsx').includes('<HomeFeatureGrid {...access} />'));
 });
 await test('legacy profile links, assistant destinations and protected standalone settings remain reachable', () => {
-  const routes = evaluate(read('src/features/app-assistant/assistant-navigation.ts'), {});
+  const routes = evaluate(read('src/features/app-assistant/assistant-navigation.ts'), {
+    './app-assistant.api': { isAssistantActionEnabled: () => true },
+  });
   assert.equal(routes.assistantRoute('profile'), '/account');
   assert.equal(routes.assistantRoute('app_permissions'), '/operations?assistant_permissions=1');
   const legacy = evaluate(read('app/(tabs)/profile/index.tsx'), {
@@ -253,6 +256,21 @@ await test('legacy profile links, assistant destinations and protected standalon
       '../src/features/auth/useOnboardingGate': { useOnboardingGate: () => allowed },
     });
     assert.equal(account.default()?.props.standalone ?? null, allowed ? true : null);
+  }
+});
+await test('paused journal, meal and water links route to Quick actions without opening their forms', () => {
+  for (const route of ['index', 'meal', 'water']) {
+    const file = `app/logs/${route}.tsx`;
+    const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const routeEntry = source.statements.find(node => ts.isFunctionDeclaration(node) &&
+      node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword));
+    const flags = route === 'index' ? 'isJournalScreenEnabled' : 'isFoodAndWaterLoggingEnabled';
+    const screen = evaluate(`const ${flags} = false; import { Redirect } from 'expo-router';
+${routeEntry.getText(source)}`, {
+      'react/jsx-runtime': { jsx }, 'expo-router': { Redirect: 'Redirect' },
+    });
+    assert.equal(screen.default().type, 'Redirect');
+    assert.equal(screen.default().props.href, '/(tabs)/operations');
   }
 });
 await test('shared back button has the circular contrast and touch size from the reference', () => {

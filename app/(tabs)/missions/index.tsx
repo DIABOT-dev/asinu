@@ -19,6 +19,7 @@ import { ScreenBackButton } from '../../../src/components/ScreenHeaderButton';
 import { StateEmpty } from '../../../src/components/state/StateEmpty';
 import { StateError } from '../../../src/components/state/StateError';
 import { MissionsTabSkeleton } from '../../../src/components/state/MainScreenSkeletons';
+import { isLogMissionEnabled } from '../../../src/features/logs/logging-availability';
 import { useMissionActions } from '../../../src/features/missions/useMissionActions';
 import { MissionProgressBar } from '../../../src/features/missions/MissionProgressBar';
 import type { Mission } from '../../../src/features/missions/missions.store';
@@ -115,7 +116,7 @@ export default function MissionsScreen() {
     // A missing server task is not an unstarted task. Keep the empty state honest.
     return MISSION_ORDER.flatMap((key) => {
       const existing = map.get(key);
-      if (!existing) {
+      if (!existing || !isLogMissionEnabled(key)) {
         return [];
       }
       const config = MISSION_CONFIG[key];

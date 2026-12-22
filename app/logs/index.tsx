@@ -1,5 +1,6 @@
+import { isJournalScreenEnabled, isLogTypeEnabled } from '../../src/features/logs/logging-availability';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Stack, useFocusEffect } from 'expo-router';
+import { Redirect, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
@@ -33,6 +34,10 @@ type LogCardItem = {
 const HIDDEN_LOG_CARD_KEYS = new Set(['medication', 'insulin']);
 
 export default function LogsIndexScreen() {
+  return isJournalScreenEnabled ? <LogsIndexScreenContent /> : <Redirect href="/(tabs)/operations" />;
+}
+
+function LogsIndexScreenContent() {
   const { t } = useTranslation('logs');
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -158,7 +163,7 @@ export default function LogsIndexScreen() {
 
           {/* Log categories sit directly on the screen background. */}
           <View style={styles.list}>
-            {LOG_CARDS.filter((card) => !HIDDEN_LOG_CARD_KEYS.has(card.key)).map((card, i) => (
+            {LOG_CARDS.filter((card) => !HIDDEN_LOG_CARD_KEYS.has(card.key) && isLogTypeEnabled(card.key)).map((card, i) => (
               <Animated.View
                 key={card.key}
                 entering={FadeInDown.delay(60 + i * 50).duration(400).springify()}

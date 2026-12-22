@@ -1,4 +1,5 @@
 import { apiClient } from '../../lib/apiClient';
+import { isLogTypeEnabled } from './logging-availability';
 import { LogEntry } from './logs.store';
 
 // Frontend payload types - matched with database schema
@@ -156,7 +157,7 @@ const transformToFrontendLogs = (backendLogs: any[]): LogEntry[] => {
 
   }
   
-  return backendLogs.filter(log => log.log_type !== 'weight').map((log, idx) => {
+  return backendLogs.filter(log => log.log_type !== 'weight' && isLogTypeEnabled(log.log_type)).map((log, idx) => {
     const detail = log.detail || {};
 
     const rawStatus =

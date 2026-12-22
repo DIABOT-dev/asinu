@@ -19,6 +19,7 @@ import { HealthJournalCalendar } from '../../../src/components/HealthJournalCale
 import { ApiError, getApiErrorMessage } from '../../../src/lib/apiClient';
 import { useAuthStore } from '../../../src/features/auth/auth.store';
 import { FamilyActionCard, MemberHealthMetrics } from '../../../src/features/care-circle/components/MemberOverviewCards';
+import { isLogTypeEnabled } from '../../../src/features/logs/logging-availability';
 import { useMemberOverview } from '../../../src/features/care-circle/useMemberOverview';
 
 // ── Log type config ──────────────────────────────────────────────
@@ -155,7 +156,7 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
       .then(res => {
         if (!active) return;
         if (res.ok) {
-          setLogs(res.logs || []);
+          setLogs((res.logs || []).filter(log => isLogTypeEnabled(log.log_type)));
           if (res.patientName) setPatientName(res.patientName);
         } else {
           setLogsError(t('noPermissionViewLogs'));
@@ -200,7 +201,7 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
     );
   }, [logFilter, logs]);
 
-  const logFilters: LogFilter[] = [null, ...MAIN_LOG_FILTERS, ...EXTRA_LOG_FILTERS.filter(
+  const logFilters: LogFilter[] = [null, ...MAIN_LOG_FILTERS.filter(isLogTypeEnabled), ...EXTRA_LOG_FILTERS.filter(
     type => logFilter === type || logs.some(log => log.log_type === type)
   )];
   const isLoading = (activeTab === 'logs' && logsLoading) ||
@@ -327,8 +328,10 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
                     onPress={() => setActiveTab('checkins')} />
                 </View>
                 <View style={[styles.topicRow, singleColumn && styles.topicStack]}>
-                  <FamilyActionCard title={tl('meal')} icon="food-apple-outline" tone="meal" tile
-                    onPress={() => { setLogFilter('meal'); setActiveTab('logs'); }} />
+                  {isLogTypeEnabled('meal') && (
+                    <FamilyActionCard title={tl('meal')} icon="food-apple-outline" tone="meal" tile
+                      onPress={() => { setLogFilter('meal'); setActiveTab('logs'); }} />
+                  )}
                   <FamilyActionCard title={tp('height')} icon="ruler" tone="weight" tile
                     description={height > 0 && Number.isFinite(height) ? tp('heightValue', { value: height.toLocaleString(locale) }) : tl('noData')} />
                 </View>

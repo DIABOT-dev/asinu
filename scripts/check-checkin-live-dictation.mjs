@@ -14,8 +14,16 @@ function evaluate(file, imports, globals = {}) {
   return module.exports;
 }
 const tick = async () => { for (let i = 0; i < 30; i++) {await Promise.resolve();} };
-const nodes = tree => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree)
-  ? tree.flatMap(nodes) : [tree, ...nodes(tree.props?.children)];
+const nodes = tree => {
+  if (!tree || typeof tree !== 'object') return [];
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (tree.type === 'FlatList') {
+    const { data, renderItem, ListHeaderComponent, ListEmptyComponent, ListFooterComponent } = tree.props;
+    const items = data.length ? data.map(item => renderItem({ item })) : [ListEmptyComponent];
+    return [tree, ...nodes([ListHeaderComponent, ...items, ListFooterComponent])];
+  }
+  return [tree, ...nodes(tree.props?.children)];
+};
 
 function nativeHarness({ available = true } = {}) {
   const listeners = new Map(), timers = new Map(), starts = [];
@@ -310,7 +318,7 @@ test('stopping speech explicitly never starts a new recorder after a native erro
 
 // Run the real assistant owner, voice controller, modal queue and permission
 // presenter together. Only native capture and the server are replaced.
-function assistantHarness({ granted = false, consent = true, legacy = false, assistantPlan, apply, photo, notificationsGranted = true, initialMessages = [] } = {}) {
+function assistantHarness({ granted = false, consent = true, legacy = false, assistantPlan, apply, photo, notificationsGranted = true, initialMessages = [], conversationLoad } = {}) {
   const settings = JSON.parse(fs.readFileSync('src/i18n/locales/vi/settings.json', 'utf8'));
   const { ModalQueue } = evaluate('src/lib/modalQueue.ts', {});
   const queue = new ModalQueue(), native = nativeHarness(), notices = [], uploads = [], routes = [], scans = [], calls = [], plans = [];
@@ -357,7 +365,7 @@ function assistantHarness({ granted = false, consent = true, legacy = false, ass
         return text.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values[name] ?? ''));
       } }) },
       'react-native': { ...adapters['react-native'], Image: 'Image', Keyboard: { dismiss() {} }, KeyboardAvoidingView: 'Keyboard',
-        Linking: {openURL:async url=>{calls.push(url);}}, Platform: { OS: 'ios' }, ScrollView: 'Scroll', StyleSheet: { create: value => value, absoluteFill: {} } },
+        Linking: {openURL:async url=>{calls.push(url);}}, Platform: { OS: 'ios' }, FlatList: 'FlatList', StyleSheet: { create: value => value, absoluteFill: {} } },
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
       'expo-crypto': { randomUUID: () => 'unused-preview-id' },
       '../../hooks/useGuardedRouter': { useGuardedRouter: () => ({ push: route => routes.push(route) }) },
@@ -368,10 +376,11 @@ function assistantHarness({ granted = false, consent = true, legacy = false, ass
       },
       '../../lib/native-permissions': permissions,
       '../../lib/notifications': { checkNotificationPermission: async () => notificationsGranted },
-      '../notifications/notifications.api': { getNotificationPreferences: async () => ({ ok: true, reminders_enabled: true }), applyReminderTimes: async () => ({}) },
       '../v21/v21.api': { v21Api: { scan: async (...args) => { scans.push(args); return { readable: true, items: [{ display_name: 'Hapacol' }] }; } } },
       '../v21/medication-photo': { prepareMedicationPhoto: async () => ({ body: 'photo-file', dispose() {} }) },
-      './assistant-navigation': evaluate('src/features/app-assistant/assistant-navigation.ts', {}),
+      './assistant-navigation': evaluate('src/features/app-assistant/assistant-navigation.ts', {
+        './app-assistant.api': { isAssistantActionEnabled: () => true },
+      }),
       './AssistantMedicationPurpose': { AssistantMedicationPurpose: 'MedicinePurpose' },
       './AssistantThinkingIndicator': { AssistantThinkingIndicator: 'ThinkingIndicator' },
       './assistant-read-cache': { planAssistantWithReadCache: payload => { plans.push(payload); return assistantPlan || assert.fail('Mic must not submit a plan'); } },
@@ -388,10 +397,15 @@ function assistantHarness({ granted = false, consent = true, legacy = false, ass
       '../health-feed/useHealthFeedDismissals': { useHealthFeedDismissals: () => ({ hiddenIds: new Set(), canShowCurated: true, dismiss: async () => {} }) },
       './useAssistantConversation': { useAssistantConversation: () => {
         const [messages, setMessages] = adapters.react.useState(initialMessages);
-        return { messages, storageError: false, edited() {},
+        const [loading, setLoading] = adapters.react.useState(!!conversationLoad);
+        adapters.react.useEffect(() => {
+          if (conversationLoad) void conversationLoad.then(items => { setMessages(items); setLoading(false); });
+        }, []);
+        return { messages, loading, storageError: false, edited() {},
           append: (role, text) => setMessages(previous => [...previous, { id: String(previous.length), role, text }]) };
       } },
       '../../components/ScaledTextInput': { ScaledTextInput: 'Input' },
+      '../../components/LoadingIndicator': { LoadingIndicator: 'HistoryLoader' },
       '../../components/QueuedModal': { QueuedModal: 'QueuedModal' },
       '../../components/AiDataConsentModal': { AiDataConsentModal: 'Consent', hasAiDataConsent: async () => consented },
       '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {}, isDark: false }) },
@@ -402,6 +416,7 @@ function assistantHarness({ granted = false, consent = true, legacy = false, ass
       '../logs/logs.store': { useLogsStore: { getState: () => ({ fetchRecent: async () => {} }) } },
       '../guidance/VoiceAnswerButton': voiceModule,
       './app-assistant.api': {
+        isAssistantActionEnabled: () => true,
         executeAssistantActions: apply || (() => assert.fail('Mic must not execute actions')),
         planAssistantActions: () => assistantPlan || assert.fail('Mic must not submit a plan'),
       },
@@ -674,9 +689,10 @@ test('a long assistant conversation keeps older messages available and sends onl
   try {
     const dialog = nodes(h.render({ onClose() {} }));
     assert.ok(!dialog.some(node => node.props?.accessibilityLabel === 'Xóa hội thoại'));
-    assert.equal(messages()[0].props.message.id, 'old-4');
+    assert.equal(messages()[0].props.message.id, 'old-51');
+    assert.equal(messages().at(-1).props.message.id, 'old-4');
     h.find('asinu-assistant-older-messages').props.onPress();
-    assert.equal(messages()[0].props.message.id, 'old-0');
+    assert.equal(messages().at(-1).props.message.id, 'old-0');
     h.find('asinu-assistant-text').props.onChangeText('Thế hôm qua?');
     h.find('asinu-assistant-send').props.onPress();
     await h.settle();
@@ -686,19 +702,41 @@ test('a long assistant conversation keeps older messages available and sends onl
     assert.ok(conversation.every(entry => entry.text.length <= 300));
     assert.match(conversation.at(-1).text, /^Xem huyết áp.*lần cuối vào sáng nay/u);
     assert.equal(messages().find(node => node.props.message.id === 'old-50').props.message.text, longRequest);
-    assert.equal(messages()[0].props.message.id, 'old-0');
+    assert.equal(messages().at(-1).props.message.id, 'old-0');
   } finally { h.dispose(); }
 });
 
-test('assistant navigation waits for the real modal dismissal; reminder access still honors notification permission', async () => {
-  for (const [destination, granted] of [['medication', true], ['reminders', false]]) {
-    const h = assistantHarness({ notificationsGranted: granted, assistantPlan: { status: 'ready', question: '', actions: [{ type: 'navigate', destination }] } });
+test('assistant opens at the latest saved message without showing the welcome message during loading', async () => {
+  for (const messages of [[], [
+    { id: 'first', role: 'user', text: 'Tin nhắn trước' },
+    { id: 'latest', role: 'assistant', text: 'Tin nhắn mới nhất' },
+  ]]) {
+    let restore;
+    const conversationLoad = new Promise(resolve => { restore = resolve; });
+    const h = assistantHarness({ conversationLoad });
+    const content = () => nodes(h.render({ onClose() {} }));
+    try {
+      assert.ok(content().some(node => node.type === 'HistoryLoader'));
+      assert.ok(!content().some(node => node.type === 'ChatMessage'));
+      restore(messages);
+      await h.settle();
+      const settled = content();
+      assert.ok(!settled.some(node => node.type === 'HistoryLoader'));
+      assert.equal(h.find('asinu-assistant-messages').props.inverted, true);
+      assert.equal(settled.find(node => node.type === 'ChatMessage').props.message.id, messages.at(-1)?.id ?? 'welcome');
+    } finally { h.dispose(); }
+  }
+});
+
+test('assistant waits for dismissal before opening medication or reminder permissions', async () => {
+  for (const [destination, route] of [['medication', '/medication'], ['reminders', '/operations?assistant_permissions=1']]) {
+    const h = assistantHarness({ notificationsGranted: false, assistantPlan: { status: 'ready', question: '', actions: [{ type: 'navigate', destination }] } });
     try {
       h.find('asinu-assistant-text').props.onChangeText('mở mục này');
       h.find('asinu-assistant-send').props.onPress(); await h.settle();
       assert.deepEqual(h.routes, []);
-      if (granted) { h.dismiss(); await h.settle(); assert.deepEqual(h.routes, ['/medication']); }
-      else { assert.equal(h.active().phase, 'open'); assert.deepEqual(h.routes, []); }
+      h.dismiss(); await h.settle();
+      assert.deepEqual(h.routes, [route]);
     } finally { h.dispose(); }
   }
 });
@@ -727,10 +765,13 @@ test('history hydration cannot overwrite a new request typed while secure storag
   let snapshot = { text: '', preview: null, feedback: '', stalePreview: false };
   const render = () => h.render(snapshot, value => restores.push(value));
   try {
-    render().edited(); snapshot = { ...snapshot, text: 'new request' }; render();
+    const opening = render();
+    assert.equal(opening.loading, true);
+    opening.edited(); snapshot = { ...snapshot, text: 'new request' }; render();
     resolve({ ...snapshot, text: 'old draft', messages: [{ id: 'old', role: 'assistant', text: 'old reply' }] }); await tick();
     const history = render(); await tick();
     assert.deepEqual(restores, []); assert.equal(history.messages[0].text, 'old reply');
+    assert.equal(history.loading, false);
     assert.equal(saved.at(-1).text, 'new request');
   } finally { h.unmount(); }
 });
@@ -749,7 +790,7 @@ test('a failed history read preserves the old stored conversation instead of ove
     const snapshot = { text: '', preview: null, feedback: '', stalePreview: false };
     h.render(snapshot, () => assert.fail('Unread history must not hydrate')); await tick();
     const value = h.render({ ...snapshot, text: 'new input' }, () => {}); await tick();
-    assert.equal(value.storageError, true); assert.equal(writes, 0);
+    assert.equal(value.storageError, true); assert.equal(value.loading, false); assert.equal(writes, 0);
   } finally { h.unmount(); }
 });
 

@@ -1,18 +1,27 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
+const { compileFunction } = require('node:vm');
 const ts = require('typescript');
 const requests = [];
-const moduleUnderTest = { exports: {} };
-const source = ts.transpileModule(fs.readFileSync('src/features/app-assistant/app-assistant.api.ts', 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
-// eslint-disable-next-line no-new-func -- Run the trusted local API module with an isolated HTTP adapter.
-new Function('module', 'exports', 'require', source)(moduleUnderTest, moduleUnderTest.exports, id => {
-  assert.equal(id, '../../lib/apiClient');
-  return { apiClient: async (url, options) => { requests.push({ url, options }); return { ok: true, log_id: 'saved' }; } };
-});
-const { executeAssistantActions, saveAssistantReading, planAssistantActions, applyAssistantMedication, applyAssistantProfile } = moduleUnderTest.exports;
+function loadApi(foodAndWaterEnabled) {
+  const module = { exports: {} };
+  const availability = { exports: {} };
+  const compilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS };
+  const flags = ts.transpileModule(fs.readFileSync('src/features/logs/logging-availability.ts', 'utf8'), { compilerOptions }).outputText;
+  compileFunction(flags, ['exports', 'process'])(availability.exports, {
+    env: { EXPO_PUBLIC_FOOD_AND_WATER_LOGGING_ENABLED: String(foodAndWaterEnabled) },
+  });
+  const source = ts.transpileModule(fs.readFileSync('src/features/app-assistant/app-assistant.api.ts', 'utf8'), { compilerOptions }).outputText;
+  compileFunction(source, ['module', 'exports', 'require'])(module, module.exports, id => {
+    if (id === '../logs/logging-availability') return availability.exports;
+    assert.equal(id, '../../lib/apiClient');
+    return { apiClient: async (url, options) => { requests.push({ url, options }); return { ok: true, log_id: 'saved' }; } };
+  });
+  return module.exports;
+}
+const api = loadApi(true);
+const { executeAssistantActions, saveAssistantReading, planAssistantActions, applyAssistantMedication, applyAssistantProfile } = api;
 const base = (overrides = {}) => ({
   actions: [], requestId: 'fixed-request', recordedAt: '2026-11-13T10:00:00.000Z', completed: new Set(),
   isCurrent: () => true, saveReading: async () => {}, setLanguage: () => {}, setFontSize: () => {}, ...overrides,
@@ -44,6 +53,15 @@ test('changing accounts during a write blocks all subsequent writes and preferen
     isCurrent: () => current, saveReading: async action => { writes.push(action.type); current = false; }, setLanguage: () => writes.push('language') });
   assert.equal(await executeAssistantActions(run), false);
   assert.deepEqual(writes, ['water']);
+});
+
+test('paused food and water actions cannot be saved even if an older server returns them', async () => {
+  const paused = loadApi(false);
+  const calls = requests.length;
+  for (const action of [{ type: 'water', volume_ml: 500 }, { type: 'meal', meal_text: 'cơm và cá' }]) {
+    await assert.rejects(paused.saveAssistantReading(action, 'old-preview', 0, '2026-11-14T10:00:00Z'), /unavailable/);
+  }
+  assert.equal(requests.length, calls);
 });
 
 test('journal calls use existing ingestion with explicit units and stable idempotency', async () => {
@@ -152,7 +170,13 @@ test('continuing a draft opens only the scoped setup route, never a client-suppl
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   // eslint-disable-next-line no-new-func -- Execute the trusted navigation mapper without native dependencies.
-  new Function('module', 'exports', code)(module, module.exports);
+  new Function('module', 'exports', 'require', code)(module, module.exports, id => {
+    assert.equal(id, './app-assistant.api');
+    return loadApi(false);
+  });
+  assert.equal(module.exports.assistantRoute('water'), null);
+  assert.equal(module.exports.assistantRoute('logs'), null);
+  assert.equal(module.exports.assistantRoute('blood_pressure'), '/logs/blood-pressure');
   const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   assert.equal(module.exports.assistantScreenRoute({ screen: 'medication_draft', params: { id, patientId: '999' } }), `/medication/setup?draftId=${id}`);
   for (const invalid of ['../../admin', 'javascript:alert(1)', '123'])
@@ -214,6 +238,7 @@ function conversationStorageHarness() {
     setItem: async (key, value) => { calls.push(key); values.set(key, value); }, removeItem: async key => values.delete(key) };
   // eslint-disable-next-line no-new-func -- Exercise the trusted storage adapter without a device keychain.
   new Function('module', 'exports', 'require', code)(module, module.exports, id => {
+    if (id === './app-assistant.api') return loadApi(false);
     assert.equal(id, '../../lib/secureStorage'); return { secureStorage: secure };
   });
   return { ...module.exports, values, calls, secure };

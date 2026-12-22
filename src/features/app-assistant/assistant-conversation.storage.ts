@@ -1,5 +1,5 @@
 import { secureStorage } from '../../lib/secureStorage';
-import type { AssistantAction } from './app-assistant.api';
+import { isAssistantActionEnabled, type AssistantAction } from './app-assistant.api';
 
 export type AssistantMessage = { id: string; role: 'user' | 'assistant'; text: string };
 export type ConversationDraft = {
@@ -90,7 +90,7 @@ function medicationPurpose(value: any): boolean {
   } catch { return false; }
 }
 function action(value: any): value is AssistantAction {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || !isAssistantActionEnabled(value)) return false;
   switch (value.type) {
     case 'language': return ['vi', 'en'].includes(value.value);
     case 'font_size': return ['small', 'normal', 'large', 'xlarge'].includes(value.value);

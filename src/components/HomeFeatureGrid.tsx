@@ -7,6 +7,7 @@ import { useGuardedRouter } from '../hooks/useGuardedRouter';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { useFontSizeStore } from '../stores/font-size.store';
 import { HealthCoinIcon } from '../features/v21/HealthCoinIcon';
+import { isJournalScreenEnabled } from '../features/logs/logging-availability';
 import { QuickActionTile } from './QuickActionTile';
 import { AppPermissionsModal } from '../features/profile/AppPermissionsModal';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -22,6 +23,16 @@ const actions = [
     id: 'medication',
     route: '/medication',
     image: require('../../assets/images/notifications/medication-v1.png'),
+  },
+  {
+    id: 'glucose',
+    route: '/logs/glucose',
+    image: require('../../assets/images/missions/icons-v2/glucose-v2.png'),
+  },
+  {
+    id: 'bloodPressure',
+    route: '/logs/blood-pressure',
+    image: require('../../assets/images/missions/icons-v2/blood-pressure-v2.png'),
   },
   {
     id: 'journal',
@@ -90,7 +101,7 @@ const actions = [
 ] as const;
 
 const featureGroups = [
-  { id: 'health', actions: ['healthHistory', 'medication', 'journal'] },
+  { id: 'health', actions: ['healthHistory', 'medication', 'glucose', 'bloodPressure', 'journal'] },
   {
     id: 'consultation',
     actions: ['expert', 'consultationHistory', 'specialistDirectory', 'consultationData', 'carePlan'],
@@ -138,6 +149,7 @@ export function HomeFeatureGrid({
   const tileWidth = (availableWidth - 12 * (columns - 1)) / columns;
   const visible = actions.filter(
     (action) =>
+      (action.id !== 'journal' || isJournalScreenEnabled) &&
       (action.id !== 'medication' || medicationEnabled) &&
       (action.id !== 'carePlan' || isDoctorCareEnabled) &&
       (!('coinsOnly' in action) || coinsEnabled) &&

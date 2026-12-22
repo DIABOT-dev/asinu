@@ -642,6 +642,8 @@
     "title": "Quick actions",
     "healthHistory": "Health history",
     "medication": "Medicines",
+    "glucose": "Blood glucose",
+    "bloodPressure": "Blood pressure",
     "journal": "Health journal",
     "expert": "Expert consultation",
     "specialistDirectory": "Specialist directory",

@@ -1,4 +1,4 @@
-import type { AssistantDestination } from './app-assistant.api';
+import { isAssistantActionEnabled, type AssistantDestination } from './app-assistant.api';
 const routes: Record<Exclude<AssistantDestination, 'early_signal'>, string> = {
   checkin: '/checkin', checkin_history: '/tree', medication: '/medication', logs: '/logs',
   blood_pressure: '/logs/blood-pressure', glucose: '/logs/glucose', water: '/logs/water',
@@ -11,6 +11,7 @@ const routes: Record<Exclude<AssistantDestination, 'early_signal'>, string> = {
   terms: '/legal/content?type=terms', privacy_policy: '/legal/content?type=privacy', medical_sources: '/legal/sources',
 };
 export function assistantRoute(destination: AssistantDestination, owner: string | undefined) {
+  if (!isAssistantActionEnabled({ type: 'navigate', destination })) return null;
   if (destination === 'early_signal') return owner ? `/early-signal/${encodeURIComponent(owner)}` : null;
   return Object.hasOwn(routes, destination) ? routes[destination] : null;
 }

@@ -3,6 +3,7 @@ import i18n from '../../i18n';
 import { CACHE_KEYS } from '../../lib/cacheKeys';
 import { localCache } from '../../lib/localCache';
 import { logError } from '../../lib/logger';
+import { isLogMissionEnabled } from '../logs/logging-availability';
 import { missionsApi } from './missions.api';
 
 export type Mission = {
@@ -65,7 +66,7 @@ const getMissionMeta = (): Record<string, { title: string; description?: string 
 });
 
 const filterVisibleMissions = (missions: MissionRecord[]) =>
-  missions.filter((mission) => VISIBLE_MISSION_KEYS.has(mission.mission_key));
+  missions.filter((mission) => VISIBLE_MISSION_KEYS.has(mission.mission_key) && isLogMissionEnabled(mission.mission_key));
 
 const mapMission = (mission: MissionRecord): Mission => {
   // Always prefer local i18n (follows user's language), backend title only as last fallback

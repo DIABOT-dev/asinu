@@ -42,7 +42,7 @@ export function useAssistantConversation(snapshot: ConversationDraft, restore: (
     });
   }, [serialized, messages, ready, owner, token]);
   return {
-    messages, storageError,
+    messages, storageError, loading: !!owner && !!token && !ready && !storageError,
     edited: () => { edits.current++; },
     append: (role: 'user' | 'assistant', text: string) => {
       if (!text.trim() || !current() || !owner || !token) return;

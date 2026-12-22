@@ -1583,10 +1583,10 @@ for (const leave of ["blur", "account"]) {
 
 // Execute the real screen effects with only their native/UI surroundings removed.
 // This lets request counts and cleanup be tested without duplicating their logic.
-function screenLifecycle(file, select, globals, setup = '', returns = '{}') {
+function screenLifecycle(file, select, globals, setup = '', returns = '{}', name) {
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const component = source.statements.find(node => ts.isFunctionDeclaration(node)
-    && node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword));
+    && (name ? node.name?.text === name : node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword)));
   assert.ok(component?.body, `Missing screen component in ${file}`);
   const statements = component.body.statements.filter(node => select(node.getText(source), node)).map(node => node.getText(source));
   assert.ok(statements.length, `No lifecycle selected in ${file}`);
@@ -1650,7 +1650,7 @@ await test('log refresh survives idle-to-loading rerenders and refreshes after r
   const run = screenLifecycle('app/logs/index.tsx', text =>
     /^use(?:Focus)?Effect\(/.test(text) && text.includes('fetchLogs'), {
     ...r.hooks, ...r.router, store,
-  }, 'const { status, fetchLogs } = store;');
+  }, 'const { status, fetchLogs } = store;', '{}', 'LogsIndexScreenContent');
   await r.settle(run); await r.settle(run);
   assert.equal(signals.length, 1); assert.equal(signals[0].aborted, false);
   r.blur(); assert.equal(signals[0].aborted, true);
@@ -2407,7 +2407,7 @@ await test("Android Back closes only the notification menu, and removing its tar
 
 
 // Daily missions: exercise the production screen with controlled API/native adapters.
-function missionsScreenHarness({ language = 'vi', dark = false } = {}) {
+function missionsScreenHarness({ language = 'vi', dark = false, foodAndWaterEnabled = false } = {}) {
   const r = runtime(), routes = [], requests = [];
   const catalog = JSON.parse(fs.readFileSync(`src/i18n/locales/${language}/missions.json`, 'utf8'));
   const t = (key, args = {}) => {
@@ -2440,6 +2440,9 @@ function missionsScreenHarness({ language = 'vi', dark = false } = {}) {
     '../../../src/components/state/StateError': { StateError: 'Error' },
     '../../../src/components/state/MainScreenSkeletons': { MissionsTabSkeleton: 'Skeleton' },
     '../../../src/features/missions/useMissionActions': { useMissionActions: () => store },
+    '../../../src/features/logs/logging-availability': evaluate('src/features/logs/logging-availability.ts', {}, {
+      process: { env: { EXPO_PUBLIC_FOOD_AND_WATER_LOGGING_ENABLED: String(foodAndWaterEnabled) } },
+    }),
     '../../../src/features/missions/MissionProgressBar': { MissionProgressBar: 'Progress' },
     '../../../src/hooks/useThemeColors': { useThemeColors: () => ({ colors, isDark: dark }) },
     '../../../src/styles': { getBottomTabBarHeight: theme.getBottomTabBarHeight },
@@ -2466,8 +2469,8 @@ for (const language of ['vi', 'en']) {
       assert.equal(h.requests.length, 1);
       assert.equal(h.find('missions-completed'), undefined);
       const rows = journeyNodes(h.find('missions-remaining')).filter(node => node.props?.testID?.startsWith('mission-'));
-      assert.deepEqual(rows.map(row => row.props.testID), ['mission-log_bp', 'mission-log_glucose', 'mission-log_water']);
-      assert.ok(journeyNodes(h.find('missions-summary')).some(node => node.props.children === h.t('completionSummary', { completed: 1, total: 4 })));
+      assert.deepEqual(rows.map(row => row.props.testID), ['mission-log_bp', 'mission-log_glucose']);
+      assert.ok(journeyNodes(h.find('missions-summary')).some(node => node.props.children === h.t('completionSummary', { completed: 1, total: 3 })));
       for (const row of rows) {
         assert.equal(row.props.accessibilityRole, 'button');
         assert.ok(row.props.accessibilityLabel && row.props.accessibilityHint);
@@ -2477,7 +2480,7 @@ for (const language of ['vi', 'en']) {
       h.find('missions-completed-toggle').props.onPress();
       assert.equal(h.find('missions-completed-toggle').props.accessibilityState.expanded, true);
       h.find('mission-daily_checkin').props.onPress();
-      assert.deepEqual(h.routes, ['/logs/blood-pressure', '/logs/glucose', '/logs/water', '/checkin']);
+      assert.deepEqual(h.routes, ['/logs/blood-pressure', '/logs/glucose', '/checkin']);
       assert.ok(h.nodes().filter(node => node.type === 'Text').every(node => node.props.allowFontScaling && !node.props.numberOfLines));
       assert.ok(h.nodes().filter(node => node.type === 'Image').every(node => node.props.resizeMode === 'contain' && node.props.accessible === false));
       const group = flattenMissionStyle(h.find('missions-remaining').props.style);
@@ -2499,12 +2502,12 @@ for (const language of ['vi', 'en']) {
     assert.equal(h.nodes().filter(node => node.type === 'Error').length, 1);
     assert.equal(h.nodes().filter(node => node.type === 'Empty').length, 0);
     h.store.status = 'success'; h.store.errorState = 'none';
-    h.store.missions = [missionFixtures()[0]];
+    h.store.missions = [missionFixtures()[0], missionFixtures()[1]];
     assert.equal(h.nodes().filter(node => node.props?.testID?.startsWith('mission-')).length, 1);
     assert.ok(journeyNodes(h.find('missions-summary')).some(node => node.props.children === h.t('completionSummary', { completed: 0, total: 1 })));
     h.store.errorState = 'remote-failed';
     assert.equal(h.nodes().filter(node => node.type === 'OfflineBanner').length, 1);
-    assert.ok(h.find('mission-log_water')); h.blur();
+    assert.equal(h.find('mission-log_water'), undefined); h.blur();
   });
 }
 await test('mission disclosures neither navigate nor refetch, and completed tasks stay discoverable', async () => {
@@ -2534,7 +2537,7 @@ await test('mission refresh clears its spinner even when the request rejects', a
   assert.equal(h.nodes().find(node => node.type === 'Scroll').props.refreshing, false); h.blur();
 });
 await test('mission progress is bounded and only actual completion moves a row into the completed group', () => {
-  const h = missionsScreenHarness();
+  const h = missionsScreenHarness({ foodAndWaterEnabled: true });
   h.store.missions = [
     { ...missionFixtures()[0], progress: -2 },
     { ...missionFixtures()[1], progress: Number.NaN, goal: 0 },

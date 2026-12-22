@@ -1,5 +1,6 @@
+import { isFoodAndWaterLoggingEnabled } from '../../src/features/logs/logging-availability';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Stack, useFocusEffect } from 'expo-router';
+import { Redirect, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
@@ -38,6 +39,10 @@ import { useThemeColors } from '../../src/hooks/useThemeColors';
 const QUICK_AMOUNTS = [150, 200, 250, 300, 350, 500];
 
 export default function WaterLogScreen() {
+  return isFoodAndWaterLoggingEnabled ? <WaterLogScreenContent /> : <Redirect href="/(tabs)/operations" />;
+}
+
+function WaterLogScreenContent() {
   const { t } = useTranslation('logs');
   const router = useRouter();
   const insets = useSafeAreaInsets();

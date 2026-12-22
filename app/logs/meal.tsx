@@ -1,5 +1,6 @@
+import { isFoodAndWaterLoggingEnabled } from '../../src/features/logs/logging-availability';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Stack } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
@@ -36,6 +37,10 @@ const MEAL_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 };
 
 export default function MealLogScreen() {
+  return isFoodAndWaterLoggingEnabled ? <MealLogScreenContent /> : <Redirect href="/(tabs)/operations" />;
+}
+
+function MealLogScreenContent() {
   const { t } = useTranslation('logs');
   const router = useRouter();
   const insets = useSafeAreaInsets();

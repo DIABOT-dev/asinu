@@ -1,4 +1,5 @@
 import { router, Href } from 'expo-router';
+import { isJournalScreenEnabled, isLogTypeEnabled } from '../features/logs/logging-availability';
 
 export const navigation = {
   goToLogin() {
@@ -9,10 +10,10 @@ export const navigation = {
   },
   goToLogs(type?: 'glucose' | 'blood-pressure' | 'medication' | 'water' | 'meal' | 'insulin') {
     if (!type) {
-      router.navigate('/logs' as Href);
+      router.navigate(isJournalScreenEnabled ? '/logs' : '/(tabs)/operations');
       return;
     }
-    const path = `/logs/${type === 'blood-pressure' ? 'blood-pressure' : type}` as Href;
+    const path = isLogTypeEnabled(type) ? `/logs/${type}` as Href : '/(tabs)/operations';
     router.navigate(path);
   }
 };
