@@ -1659,7 +1659,8 @@ function DoctorConsultationThread({
     }
   }, [statusIsTerminal]);
 
-  const assignedDoctor = taskStatus?.doctor;
+  const waitingForAcceptance = awaitingDoctor(currentStatus);
+  const assignedDoctor = waitingForAcceptance ? null : taskStatus?.doctor;
   const outcomeEntries = consultationOutcomeFields.flatMap(([field, label]) => {
     const text = taskStatus?.consultation_summary?.[field]?.trim();
     return text ? [{ field, label, text }] : [];
@@ -1896,7 +1897,7 @@ function DoctorConsultationThread({
       </Text>
     ) : null;
 
-  const canCall = taskStatus?.call_available === true && !statusIsTerminal;
+  const canCall = taskStatus?.call_available === true && !waitingForAcceptance && !statusIsTerminal;
 
   const openCall = async (
     { video_room: videoRoom, mode, request_id: requestId }: Pick<CallRequestResponse, "mode" | "video_room"> & { request_id?: string },
@@ -2028,8 +2029,9 @@ function DoctorConsultationThread({
           return;
         }
         setTaskStatus(liveStatus);
-        if (!liveStatus.call_available || !liveStatus.video_room) {
-          showToast(t(liveStatus.call_available ? "doctorConsultationInvitationExpired" : "doctorConsultationCallUnavailable"), "info");
+        const callAvailable = !awaitingDoctor(liveStatus.status) && liveStatus.call_available === true;
+        if (!callAvailable || !liveStatus.video_room) {
+          showToast(t(callAvailable ? "doctorConsultationInvitationExpired" : "doctorConsultationCallUnavailable"), "info");
           return;
         }
         await openCall({ video_room: liveStatus.video_room, mode }, invitation);

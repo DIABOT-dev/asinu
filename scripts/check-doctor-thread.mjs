@@ -1482,6 +1482,29 @@ const assignedDoctor = {
   avatar_url: "https://fixture.invalid/expert.jpg",
 };
 
+await test("an automatically assigned doctor is visible in the chat only after accepting the consultation", async () => {
+  const pending = { status: "assigned", doctor: assignedDoctor, call_available: true };
+  const h = harness("vi", pending, { patientCallControls: true });
+  const profileLabel = h.t("doctorProfileOpenNamed", { name: assignedDoctor.name });
+  try {
+    let tree = await h.settle();
+    assert.ok(h.texts(tree).includes(h.t("doctorConsultationChatProgress.assigned")));
+    assert.ok(!h.texts(tree).includes(assignedDoctor.name));
+    assert.ok(!nodes(tree).some((node) => node.props.accessibilityLabel === profileLabel ||
+      node.props.source?.uri === assignedDoctor.avatar_url));
+    assert.equal(callButton(tree, h.t("doctorConsultationVoiceCall")).props.disabled, true);
+
+    await h.socketOpen();
+    h.status({ ...pending, status: "in_progress" });
+    tree = await h.lifecycle();
+    assert.ok(h.texts(tree).includes(assignedDoctor.name));
+    assert.ok(nodes(tree).some((node) => node.props.accessibilityLabel === profileLabel));
+    assert.equal(callButton(tree, h.t("doctorConsultationVoiceCall")).props.disabled, false);
+  } finally {
+    h.cleanup();
+  }
+});
+
 await test("each specialist message shows its author, including after a removed message", async () => {
   const h = harness("vi", { status: "in_progress", call_available: true, doctor: assignedDoctor });
   const content = "Ca tư vấn của bạn đang được ưu tiên xử lý.";
