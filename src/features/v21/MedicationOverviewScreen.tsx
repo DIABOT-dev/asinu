@@ -9,7 +9,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   TextInput,
   View,
 } from "react-native";
@@ -24,7 +23,6 @@ import { useGuardedRouter } from "../../hooks/useGuardedRouter";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import { useScaledFontSize } from "../../hooks/useScaledTypography";
 import { env } from "../../lib/env";
-import { HealthCoinIcon } from "./HealthCoinIcon";
 import {
   useMedicationOverview,
   type MedicationOverviewController,
@@ -37,7 +35,7 @@ import type { MedDose } from "./v21.api";
 import { validMedicationNote } from "./medication-input";
 import { MedicationPurposeTags } from "./MedicationPurposeTags";
 import { MedicationDraftEntry } from "./MedicationDraftEntry";
-import { MedicationPhotoPreview } from "./MedicationPhotoPreview";
+import { MedicationPhotoPreview, MedicationPhotoViewer } from "./MedicationPhotoPreview";
 import { medicationDoseStatusKey } from "./medication-dose-display";
 import { MedicationTimeField } from "./MedicationTimeField";
 
@@ -185,8 +183,10 @@ export function MedicationOverviewPanel({
         ...theme.colors,
         tabInactive: theme.colors.textSecondary,
         mutedIcon: theme.colors.textSecondary,
+        switchOn: theme.colors.primaryText,
+        switchOff: theme.colors.textSecondary,
+        switchThumb: theme.colors.surface,
         progressTrack: theme.colors.border,
-        weekSurface: theme.colors.primaryLight,
         warningText: "#f0c47a",
       }
     : { ...theme.colors, ...medicationOverviewLightColors };
@@ -198,12 +198,14 @@ export function MedicationOverviewPanel({
     Number(med.patientId) === Number(med.self)
       ? t("myself")
       : med.patients.find((p) => Number(p.id) === Number(med.patientId))?.name;
-  const canChoosePatient = med.patients.length > 1;
-  const refreshing = med.loading && !!med.data;
+  const canChoosePatient = med.patients.length > 0;
+  const { data } = med;
+  const refreshing = med.loading && !!data;
+  const scheduleActionsDisabled = med.busy || med.loading;
   const caption = { color: colors.textSecondary },
     title = { color: colors.textPrimary },
     tint = { color: colors.primaryText };
-  const drafts = med.data?.drafts || (med.data?.draft ? [med.data.draft] : []);
+  const drafts = data?.drafts || (data?.draft ? [data.draft] : []);
   const takenToday = med.doses.filter((dose) => dose.state === "TAKEN").length;
   const totalToday = med.doses.filter(
     (dose) => dose.state !== "CANCELLED"
@@ -381,7 +383,10 @@ export function MedicationOverviewPanel({
         testID="medication-overview-scroll"
         key={`${med.patientId}:${tab}`}
         style={s.scroll}
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          tab === "schedules" && s.schedulesContent,
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -405,7 +410,7 @@ export function MedicationOverviewPanel({
             </Pressable>
           </View>
         )}
-        {!med.data ? (
+        {!data ? (
           <View style={s.empty}>
             {med.loading ? (
               <LoadingIndicator
@@ -429,9 +434,8 @@ export function MedicationOverviewPanel({
                     onContinue={() => onContinue(draft.id)}
                     disabled={med.busy || med.loading}
                     onDelete={() => {
-                      if (!med.data) return;
                       setDraftDeletion({
-                        patientId: med.data.patientId,
+                        patientId: data.patientId,
                         draftId: draft.id,
                         confirm: async () => {
                           await med.removeDraft(draft.id);
@@ -442,7 +446,7 @@ export function MedicationOverviewPanel({
                 ))}
               </View>
             )}
-            {med.data.remindersEnabled === false && (
+            {data.remindersEnabled === false && (
               <View
                 style={[s.notice, { backgroundColor: colors.primaryLight }]}
               >
@@ -452,7 +456,7 @@ export function MedicationOverviewPanel({
                   color={colors.primaryText}
                 />
                 <Text style={[s.caption, caption, s.copy]}>
-                  {med.data.self
+                  {data.self
                     ? t("remindersOff")
                     : personName
                       ? t("remindersOffForMember", { name: personName })
@@ -505,7 +509,7 @@ export function MedicationOverviewPanel({
                 )}
                 {!med.todayLoading && !med.doses.length && !drafts.length && (
                   <Empty title={t("medicationNoDoses")}>
-                    {med.data.schedules.length > 0 && (
+                    {data.schedules.length > 0 && (
                       <Button
                         quiet
                         label={t("medicationGoToSchedules")}
@@ -520,7 +524,7 @@ export function MedicationOverviewPanel({
                       const status = medicationDoseStatusKey(
                         dose,
                         med.now,
-                        med.data!.remindersEnabled !== false
+                        data.remindersEnabled !== false
                       );
                       const color = [
                         "OUT_OF_MEDS",
@@ -615,249 +619,145 @@ export function MedicationOverviewPanel({
                     })}
                   </View>
                 )}
-                {!med.data.schedules.length && !drafts.length && (
+                {!data.schedules.length && !drafts.length && (
                   <Button label={t("addSchedule")} onPress={onAdd} />
-                )}
-                {med.weekly && med.weekly.total > 0 && (
-                  <View style={s.week}>
-                    <View style={s.sectionHeading}>
-                      <MaterialCommunityIcons
-                        name="calendar-blank-outline"
-                        size={24}
-                        color={colors.primaryText}
-                        accessible={false}
-                      />
-                      <Text
-                        accessibilityRole="header"
-                        style={[s.sectionTitle, s.copy, title]}
-                      >
-                        {t("weekTitle")}
-                      </Text>
-                    </View>
-                    <View style={[s.weekCard, { backgroundColor: colors.weekSurface }]}>
-                      <Text style={[s.weekText, title]}>
-                        {t("weekAdherence", med.weekly)}
-                      </Text>
-                      <DoseProgress
-                        taken={med.weekly.taken}
-                        total={med.weekly.total}
-                        label={t("weekTitle")}
-                        trackColor={colors.progressTrack}
-                        fillColor={colors.primaryText}
-                      />
-                      {med.weekly.skipped > 0 && (
-                        <Text style={[s.weekText, title]}>
-                          {t("weekSkipped", { count: med.weekly.skipped })}
-                        </Text>
-                      )}
-                      <View style={[s.status, s.weekReward]}>
-                        <HealthCoinIcon size={22} />
-                        <Text style={[s.weekCoins, s.copy, tint]}>
-                          {t("weekCoins", { count: med.weekly.coins })}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
                 )}
               </>
             ) : (
               <>
-                {!med.data.schedules.length && !drafts.length && (
+                {!data.schedules.length && !drafts.length && (
                   <Empty title={t("medicationEmptyTitle")}>
                     <Button label={t("addSchedule")} onPress={onAdd} />
                   </Empty>
                 )}
-                {med.data.schedules.length > 0 && (
-                  <View style={s.sectionHeader}>
+                {data.schedules.length > 0 && (
+                  <View style={s.scheduleList}>
                     <Text
                       accessibilityRole="header"
-                      style={[s.sectionTitle, title]}
+                      style={[s.scheduleSectionTitle, title]}
                     >
                       {t("medicationDailySchedules")}
                     </Text>
-                    <Text style={[s.caption, caption]}>
-                      {t("medicationScheduleCount", {
-                        count: med.data.schedules.length,
-                      })}
-                    </Text>
-                  </View>
-                )}
-                {med.data.schedules.map((schedule) => {
-                  const items = schedule.item_ids.flatMap((id) => {
-                    const item = med.data!.items.find((row) => row.id === id);
-                    return item ? [item] : [];
-                  });
-                  const stateKey = !schedule.active
-                    ? "scheduleOff"
-                    : schedule.consent_state === "PENDING"
-                    ? "pendingConsent"
-                    : schedule.consent_state;
-                  const stateColor = !schedule.active
-                    ? colors.textSecondary
-                    : schedule.consent_state === "ACTIVE"
-                    ? colors.primaryText
-                    : isDark
-                    ? "#f0c47a"
-                    : "#996515";
-                  const timing =
-                    schedule.note ||
-                    (schedule.meal_anchor
-                      ? t(
-                          schedule.meal_anchor === "bedtime"
-                            ? "anchor_bedtime"
-                            : schedule.meal_anchor
-                        )
-                      : "");
-                  return (
-                    <View
-                      key={schedule.id}
-                      style={[s.schedule, { borderColor: colors.border }]}
-                    >
-                      <View style={s.scheduleHeader}>
-                        <Text style={[s.time, title, s.copy]}>
-                          {schedule.time_local.slice(0, 5)}
-                        </Text>
-                        <Switch
-                          accessibilityLabel={t("medicationScheduleEnabled", {
-                            time: schedule.time_local.slice(0, 5),
-                          })}
-                          hitSlop={{ top: 8, bottom: 8, left: 0, right: 0 }}
-                          accessibilityState={{
-                            disabled: med.busy || med.loading,
-                          }}
-                          value={schedule.active}
-                          disabled={med.busy || med.loading}
-                          onValueChange={(value) =>
-                            void med.setScheduleActive(schedule, value)
-                          }
-                          trackColor={{
-                            false: colors.border,
-                            true: colors.primaryText,
-                          }}
-                          thumbColor={colors.surface}
-                        />
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={t("medicationScheduleActions", {
-                            time: schedule.time_local.slice(0, 5),
-                          })}
-                          accessibilityState={{
-                            disabled: med.busy || med.loading,
-                          }}
-                          disabled={med.busy || med.loading}
-                          onPress={() => med.openSchedule(schedule)}
-                          style={({ pressed }) => [
-                            s.iconButton,
-                            (pressed || med.busy || med.loading) && s.disabled,
-                          ]}
-                        >
-                          <Ionicons
-                            name="ellipsis-horizontal"
-                            size={23}
-                            color={colors.textSecondary}
-                          />
-                        </Pressable>
-                      </View>
-                      <View style={s.scheduleItems}>
-                        {items.map((item) => (
-                          <View key={item.id} style={s.scheduleItem}>
-                            {item.photoUrl ? (
-                              <MedicationPhotoPreview
-                                uri={
-                                  item.photoUrl.startsWith("/")
-                                    ? env.apiBaseUrl + item.photoUrl
-                                    : item.photoUrl
+                    {data.schedules.map((schedule) => {
+                      const time = schedule.time_local.slice(0, 5);
+                      const icon = doseTimeIcon(time);
+                      const morningOrAfternoon = icon === "sunrise" || icon === "sun";
+                      const needsConsent =
+                        schedule.active && schedule.consent_state !== "ACTIVE";
+                      return (
+                        <View key={schedule.id} style={s.schedule}>
+                          <View style={s.scheduleRow}>
+                            <View style={s.scheduleSymbol} accessible={false}>
+                              <Feather
+                                name={icon}
+                                size={24}
+                                color={
+                                  morningOrAfternoon ? colors.primaryText : colors.mutedIcon
                                 }
-                                label={item.display_name}
-                                compact
+                                accessible={false}
                               />
-                            ) : (
-                              <View style={s.itemSymbol} accessible={false}>
-                                {item.kind === "SUPPLEMENT" ? (
-                                  <Ionicons
-                                    name="leaf-outline"
-                                    size={22}
-                                    color={colors.textSecondary}
+                            </View>
+                            <View style={s.scheduleCopy}>
+                              <Text style={[s.time, title]}>{time}</Text>
+                              {schedule.item_ids.map((id) => {
+                                const item = data.items.find((row) => row.id === id);
+                                return item && (
+                                  <Text key={id} style={[s.scheduleMedicine, caption]}>
+                                    {item.display_name}
+                                  </Text>
+                                );
+                              })}
+                            </View>
+                            <View style={s.scheduleActions}>
+                              <Pressable
+                                accessibilityRole="switch"
+                                accessibilityLabel={t("medicationScheduleEnabled", { time })}
+                                accessibilityState={{
+                                  checked: schedule.active,
+                                  disabled: scheduleActionsDisabled,
+                                }}
+                                disabled={scheduleActionsDisabled}
+                                onPress={() =>
+                                  void med.setScheduleActive(schedule, !schedule.active)
+                                }
+                                style={({ pressed }) => [
+                                  s.switchButton,
+                                  (pressed || scheduleActionsDisabled) && s.disabled,
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    s.switchTrack,
+                                    {
+                                      backgroundColor: schedule.active
+                                        ? colors.switchOn
+                                        : colors.switchOff,
+                                    },
+                                  ]}
+                                >
+                                  <View
+                                    style={[
+                                      s.switchThumb,
+                                      {
+                                        alignSelf: schedule.active ? "flex-end" : "flex-start",
+                                        backgroundColor: colors.switchThumb,
+                                      },
+                                    ]}
                                   />
-                                ) : (
-                                  <MaterialCommunityIcons
-                                    name="pill"
-                                    size={24}
-                                    color={colors.primaryText}
-                                  />
-                                )}
-                              </View>
-                            )}
-                            <View style={s.copy}>
-                              <Text style={[s.itemName, title]}>
-                                {item.display_name}
-                              </Text>
-                              {!!item.kind && (
-                                <Text style={[s.itemKind, caption]}>
-                                  {t(item.kind)}
-                                </Text>
-                              )}
+                                </View>
+                              </Pressable>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={t("medicationScheduleActions", { time })}
+                                accessibilityState={{ disabled: scheduleActionsDisabled }}
+                                disabled={scheduleActionsDisabled}
+                                onPress={() => med.openSchedule(schedule)}
+                                style={({ pressed }) => [
+                                  s.iconButton,
+                                  (pressed || scheduleActionsDisabled) && s.disabled,
+                                ]}
+                              >
+                                <Ionicons
+                                  name="ellipsis-horizontal"
+                                  size={23}
+                                  color={colors.textSecondary}
+                                  accessible={false}
+                                />
+                              </Pressable>
                             </View>
                           </View>
-                        ))}
-                      </View>
-                      {!!timing && (
-                        <Text style={[s.caption, caption]}>{timing}</Text>
-                      )}
-                      <View style={s.scheduleState}>
-                        <Ionicons
-                          name={
-                            !schedule.active
-                              ? "pause-circle-outline"
-                              : schedule.consent_state === "ACTIVE"
-                              ? "checkmark-circle-outline"
-                              : "time-outline"
-                          }
-                          size={17}
-                          color={stateColor}
-                          accessible={false}
-                        />
-                        <Text
-                          style={[
-                            s.caption,
-                            s.stateCopy,
-                            { color: stateColor },
-                          ]}
-                        >
-                          {t(stateKey)}
-                        </Text>
-                      </View>
-                      {schedule.pushOnly && (
-                        <View style={s.scheduleState}>
-                          <Ionicons
-                            name="notifications-outline"
-                            size={17}
-                            color={colors.textSecondary}
-                            accessible={false}
-                          />
-                          <Text style={[s.caption, caption, s.stateCopy]}>
-                            {t("medicationPushOnly")}
-                          </Text>
+                          {needsConsent && (
+                            <View style={s.scheduleExtra}>
+                              <Text style={[s.caption, { color: colors.warningText }]}>
+                                {t(
+                                  schedule.consent_state === "PENDING"
+                                    ? "pendingConsent"
+                                    : "DECLINED"
+                                )}
+                              </Text>
+                              {data.self && schedule.consent_state === "PENDING" && (
+                                <Button
+                                  quiet
+                                  label={t("medicationReviewConsent")}
+                                  onPress={() => onConsent(schedule.id)}
+                                />
+                              )}
+                            </View>
+                          )}
                         </View>
-                      )}
-                      {med.data!.self &&
-                        schedule.active &&
-                        schedule.consent_state === "PENDING" && (
-                          <Button
-                            quiet
-                            label={t("medicationReviewConsent")}
-                            onPress={() => onConsent(schedule.id)}
-                          />
-                        )}
-                    </View>
-                  );
-                })}
+                      );
+                    })}
+                  </View>
+                )}
               </>
             )}
           </>
         )}
       </ScrollView>
-      <MedicationScheduleSheet med={med} />
+      <MedicationScheduleSheet
+        key={`${med.patientId}:${med.selected?.id ?? ""}`}
+        med={med}
+      />
       <AppAlertModal
         visible={!!draftDeletion && med.data?.patientId === draftDeletion.patientId &&
           drafts.some((draft) => draft.id === draftDeletion.draftId)}
@@ -883,16 +783,29 @@ export function MedicationScheduleSheet({
   const { t } = useTranslation("v21");
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
+  const [photo, setPhoto] = useState<{ uri: string; label: string } | null>(null);
   const title = { color: colors.textPrimary },
     caption = { color: colors.textSecondary };
+  const { selected } = med;
+  const mealAnchor = selected?.meal_anchor;
+  const timing =
+    selected?.note ||
+    (mealAnchor ? t(mealAnchor === "bedtime" ? "anchor_bedtime" : mealAnchor) : "");
+  const canMoveItems = selected?.active && selected.consent_state !== "DECLINED";
   return (
     <QueuedModal
       visible={!!med.selected}
       transparent
       animationType="fade"
-      onRequestClose={med.closeSchedule}
+      onRequestClose={photo ? () => setPhoto(null) : med.closeSchedule}
     >
-      <KeyboardAvoidingView
+      {photo ? (
+        <MedicationPhotoViewer
+          uri={photo.uri}
+          label={photo.label}
+          onClose={() => setPhoto(null)}
+        />
+      ) : <KeyboardAvoidingView
         style={s.modalRoot}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
@@ -942,38 +855,50 @@ export function MedicationScheduleSheet({
           >
             {med.mode === "menu" ? (
               <>
-                {med.selected?.active &&
-                  med.selected.consent_state !== "DECLINED" &&
-                  med.selected.item_ids.map((id) => {
-                    const item = med.data?.items.find((row) => row.id === id);
-                    return (
-                      item && (
+                {selected?.item_ids.map((id) => {
+                  const item = med.data?.items.find((row) => row.id === id);
+                  if (!item) return null;
+                  const photoUrl = item.photoUrl?.startsWith("/")
+                    ? env.apiBaseUrl + item.photoUrl
+                    : item.photoUrl;
+                  const description = (
+                    <View style={s.copy}>
+                      <Text style={[s.title, title]}>{item.display_name}</Text>
+                      {item.kind && (
+                        <Text style={[s.caption, caption]}>{t(item.kind)}</Text>
+                      )}
+                    </View>
+                  );
+                  return (
+                    <View key={id} style={s.sheetItem}>
+                      {!!photoUrl && (
+                        <MedicationPhotoPreview
+                          uri={photoUrl}
+                          label={item.display_name}
+                          compact
+                          onPreview={() => setPhoto({ uri: photoUrl, label: item.display_name })}
+                        />
+                      )}
+                      {canMoveItems ? (
                         <Pressable
-                          key={id}
                           accessibilityRole="button"
-                          accessibilityLabel={t("doseMoveItem", {
-                            name: item.display_name,
-                          })}
+                          accessibilityLabel={t("doseMoveItem", { name: item.display_name })}
                           onPress={() => med.openMove(id)}
-                          style={s.row}
+                          style={[s.row, s.scheduleCopy]}
                         >
-                          <Ionicons
-                            name="time-outline"
-                            size={24}
-                            color={colors.primaryText}
-                          />
-                          <Text style={[s.title, title, s.copy]}>
-                            {item.display_name}
-                          </Text>
-                          <Text
-                            style={[s.caption, { color: colors.primaryText }]}
-                          >
+                          {description}
+                          <Text style={[s.caption, { color: colors.primaryText }]}>
                             {t("doseMove")}
                           </Text>
                         </Pressable>
-                      )
-                    );
-                  })}
+                      ) : description}
+                    </View>
+                  );
+                })}
+                {!!timing && <Text style={[s.caption, caption]}>{timing}</Text>}
+                {selected?.pushOnly && (
+                  <Text style={[s.caption, caption]}>{t("pushOnly")}</Text>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t("editSchedule")}
@@ -1151,7 +1076,7 @@ export function MedicationScheduleSheet({
             )}
           </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoidingView>}
     </QueuedModal>
   );
 }

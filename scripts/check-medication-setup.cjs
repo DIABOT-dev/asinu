@@ -65,7 +65,7 @@ function timeUIHarness(file, exportName, props) {
     '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     'react-native': { View: 'View', Pressable: 'Pressable', TextInput: 'Input', ActivityIndicator: 'Spinner', Image: 'Image', KeyboardAvoidingView: 'View', ScrollView: 'Scroll', Platform: { OS: 'ios' }, StyleSheet: { create: value => value } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
-    'react-i18next': { useTranslation: () => ({ t: key => key }) },
+    'react-i18next': { useTranslation: () => ({ t: (key, params) => key === 'doseSelectTime' ? `${key} ${params.time}` : key }) },
     'expo-router': { Stack: {} },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '../../components/ScaledText': { ScaledText: 'Text' },
@@ -74,7 +74,7 @@ function timeUIHarness(file, exportName, props) {
     '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
     '../checkin-call/CallSettingPicker': { CallSettingPicker: 'Picker' },
     './medication-input': inputs.exports,
-    './useMedicationSetup': { medicationAnchors: [], validMedicationTime: inputs.exports.validMedicationTime, medicationNameHasNoDose: inputs.exports.medicationTextHasNoDose },
+    './useMedicationSetup': { medicationNameHasNoDose: inputs.exports.medicationTextHasNoDose },
     './medication-setup.styles': { medicationSetupStyles: {} },
     './MedicationPhotoPreview': { MedicationPhotoPreview: 'Photo' },
     './MedicationScanOverlay': { MedicationScanOverlay: 'Scan' },
@@ -108,19 +108,21 @@ function timeUIHarness(file, exportName, props) {
     h.props.disabled = true; assert.equal(h.picker(), undefined);
     h.props.disabled = false; assert.equal(h.picker(), undefined); assert.deepEqual(h.changes, []);
   });
-  await test('custom dose time and all four meal times use the picker without creating a default schedule', async () => {
+  await test('confirming a custom time selects it immediately without meal-time fields or a save request', async () => {
     const h = harness(); await h.settle();
     const ui = timeUIHarness('MedicationDosePicker', 'MedicationDosePicker', { setup: h.read() });
-    let tree = ui.render(); assert.ok(!tree.some(node => node.type === 'Input'));
-    tree.find(node => node.type === 'TimeField').props.onChange('06:17');
-    ui.render().find(node => node.type === 'Pressable' && node.props.accessibilityLabel === 'doseAddTime').props.onPress();
+    const tree = ui.render();
+    const fields = tree.filter(node => node.type === 'TimeField');
+    assert.deepEqual(fields.map(node => node.props.label), ['doseOtherTime']);
+    assert.ok(!tree.some(node => node.type === 'Input' || node.props.accessibilityLabel === 'step3'));
+    fields[0].props.onChange('06:17');
     assert.equal(h.read().slots[0].time_local, '06:17');
-    ui.render().find(node => node.type === 'Pressable' && node.props.accessibilityLabel === 'step3').props.onPress();
-    const fields = ui.render().filter(node => node.type === 'TimeField'); assert.equal(fields.length, 5);
-    for (const meal of ['breakfast', 'lunch', 'dinner', 'bedtime']) {
-      fields.find(node => node.props.label === meal).props.onChange('23:59'); assert.equal(h.read().meals[meal], '23:59');
-    }
-    assert.ok(!ui.render().some(node => node.type === 'Input')); assert.ok(!h.calls.some(row => row[0] === 'setup')); h.blur();
+    ui.props.setup = h.read();
+    const selected = ui.render().find(node => node.props.accessibilityLabel === 'doseSelectTime 06:17');
+    assert.equal(selected.props.accessibilityState.checked, true);
+    ui.render().find(node => node.type === 'TimeField').props.onChange('06:17');
+    assert.equal(h.read().slots.length, 1);
+    assert.ok(!h.calls.some(row => row[0] === 'setup')); h.blur();
   });
   await test('review time uses a picker and updates only its own dose without submitting the schedule', async () => {
     const h = harness(); await h.settle(); await h.toReview();
@@ -164,9 +166,26 @@ function timeUIHarness(file, exportName, props) {
     const h=harness();await h.settle();h.read().toggleTime('07:00');h.read().next();h.read().addManual();h.read().addItem('A');h.read().addItem('B');
     assert.deepEqual(h.read().slots[0].item_indexes,[0,1]);h.read().removeItem(0);assert.deepEqual(h.read().slots[0].item_indexes,[0]);assert.equal(h.read().draft[0].display_name,'B');h.blur();
   });
-  await test('routine time hints remain editable and never create a schedule by themselves',async()=>{
-    const h=harness();await h.settle();assert.deepEqual(h.read().anchorTimes,{before_breakfast:'06:00',after_breakfast:'07:00',after_lunch:'12:00',after_dinner:'18:30',bedtime:'21:30'});
-    assert.deepEqual(h.read().slots,[]);h.read().setMeals(old=>({...old,breakfast:'29:00'}));assert.equal(h.read().anchorTimes,null);assert.equal(h.read().canContinue,false);h.blur();
+  await test('four saved reminder times remain selectable, and adding medicine at 00:30 merges into that dose', async () => {
+    const h = harness();
+    h.data.schedules = ['18:30', '00:30:00', '12:00', '07:00'].map(time_local => ({ time_local, active: true, consent_state: 'ACTIVE' }));
+    h.data.schedules.push({ time_local: '22:30', active: false, consent_state: 'ACTIVE' });
+    await h.settle();
+    const ui = timeUIHarness('MedicationDosePicker', 'MedicationDosePicker', { setup: h.read() });
+    const tree = ui.render();
+    assert.ok(!tree.some(node => node.type === 'TimeField'));
+    const choices = tree.filter(node => node.props.accessibilityRole === 'checkbox');
+    assert.deepEqual(choices.map(node => node.props.accessibilityLabel), ['00:30', '07:00', '12:00', '18:30'].map(time => `doseSelectTime ${time}`));
+    choices[0].props.onPress();
+    assert.equal(h.read().canContinue, true);
+    await h.toReview();
+    await h.read().next();
+    await flush();
+    const body = h.calls.find(row => row[0] === 'setup')[2];
+    assert.equal(body.merge_existing, true);
+    assert.deepEqual(body.slots.map(slot => slot.time_local), ['00:30']);
+    assert.deepEqual(body.meals, h.data.meals);
+    h.blur();
   });
   await test('saving for a relative uses the existing consent path and sends confirmed items without UI-only anchors',async()=>{
     const h=harness({self:false});await h.settle();await h.toReview();h.read().next();await flush();

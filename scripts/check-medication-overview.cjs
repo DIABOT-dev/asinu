@@ -21,7 +21,7 @@ function harness(initialPatient) {
   const api = {
     flags: async () => { if (server.fail) throw Error('offline'); return { medication: true, patients: [{ id: 1, name: 'Tôi' }, { id: 2, name: 'Người thân' }] }; },
     overview: async (id, includePaused) => { calls.push(['read', id, includePaused]); if (server.late && id === 1) return server.late; return {...overview(id),draft:server.draft,drafts:server.drafts}; },
-    doses: async () => {server.doseReadCount=(server.doseReadCount||0)+1;const value={items:server.doses||[],serverTime:server.serverTime};if(server.dosesPending)await server.dosesPending;if(server.dosesFail)throw Error('doses unavailable');return value;}, weekly: async () => {if(server.weekPending)await server.weekPending;if(server.weekFail)throw Error('weekly unavailable');return { report: { taken: 2, total: 3, skipped: 1, coins: 10 } };},
+    doses: async () => {server.doseReadCount=(server.doseReadCount||0)+1;const value={items:server.doses||[],serverTime:server.serverTime};if(server.dosesPending)await server.dosesPending;if(server.dosesFail)throw Error('doses unavailable');return value;},
     moveItem: async (...args) => { calls.push(['move', ...args]); if (server.pending) await server.pending; if (server.writeFail) throw Error('offline'); return {}; },
     saveSchedule: async (...args) => { calls.push(['save', ...args]); if (server.pending) await server.pending; if (server.writeFail) throw Error('offline'); Object.assign(schedule, args[2]); },
     remove: async (...args) => { calls.push(['remove', ...args]); },
@@ -76,14 +76,13 @@ function answerActions(med, tab = 'today') {
     '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {}, isDark: false }) },
     '../../hooks/useScaledTypography': { useScaledFontSize: x => x },
     '../../lib/env': { env: { apiBaseUrl: 'https://api.example.test' } },
-    './HealthCoinIcon': { HealthCoinIcon: 'Coin' },
     './useMedicationOverview': { useMedicationOverview: () => med },
     './medication-overview.styles': { medicationStyles: {}, medicationOverviewLightColors: {} },
     './medication-input': { validMedicationNote: () => true },
     './MedicationPurposeTags': { MedicationPurposeTags: 'Tags' },
     './MedicationBackground': { MedicationBackground: 'Background' },
     './MedicationDraftEntry': { MedicationDraftEntry: 'Draft' },
-    './MedicationPhotoPreview': { MedicationPhotoPreview: 'PhotoPreview' },
+    './MedicationPhotoPreview': { MedicationPhotoPreview: 'PhotoPreview', MedicationPhotoViewer: 'PhotoViewer' },
     './medication-dose-display': display.exports,
     './MedicationTimeField': { MedicationTimeField: 'TimeField' },
   };
@@ -96,8 +95,12 @@ function answerActions(med, tab = 'today') {
     return nodes(module.exports.MedicationOverviewPanel({ med: currentMed, tab, onAnswer: id => calls.push(id), onAdd: () => calls.push('add'), onTabChange: value => calls.push(`tab:${value}`), onConsent: id => calls.push(`consent:${id}`) }));
   };
   const rendered = render();
+  const sheetStart = cursor;
   return { calls, render, nodes: rendered, actions: rendered.filter(node => node.type === 'Pressable' && node.props.accessibilityLabel?.startsWith('medicationAnswerAction ')),
-    sheet: () => nodes(module.exports.MedicationScheduleSheet({ med })) };
+    sheet: () => {
+      cursor = sheetStart;
+      return nodes(module.exports.MedicationScheduleSheet({ med }));
+    } };
 }
 (async () => {
   await test('a draft confirmation uses the app modal and becomes invalid after changing patient', async () => {
@@ -147,7 +150,7 @@ function answerActions(med, tab = 'today') {
     const h = harness(2);
     const med = await h.settle();
     const view = answerActions({ ...med, data: { ...med.data, problemsOnly: false } }, 'schedules');
-    assert.ok(view.nodes.some(node => node.type === 'Switch'));
+    assert.ok(view.nodes.some(node => node.props.accessibilityRole === 'switch'));
     assert.ok(!view.nodes.some(node =>
       node.props.accessibilityLabel === 'problemsOnly' || node.props.children === 'problemsOnly'
     ));
@@ -164,7 +167,7 @@ function answerActions(med, tab = 'today') {
     }
     h.blur();
   });
-  await test('today and weekly progress use their own totals and show the selected owner', async () => {
+  await test('today shows one progress bar for the selected owner’s current doses', async () => {
     const h = harness();
     const med = await h.settle();
     const doses = [
@@ -176,12 +179,11 @@ function answerActions(med, tab = 'today') {
     const progress = view.nodes.filter(node => node.type?.name === 'DoseProgress').map(node => node.type(node.props));
     assert.deepEqual(progress.map(node => node.props.accessibilityValue), [
       { min: 0, max: 2, now: 1 },
-      { min: 0, max: 3, now: 2 },
     ]);
     assert.ok(progress.every(node => node.props.accessibilityRole === 'progressbar'));
     assert.equal(progress[0].props.children.props.style[1].width, '50%');
     assert.ok(view.nodes.some(node => node.type === 'Feather' && node.props.name === 'sunrise'));
-    for (const label of ['myself', 'TAKEN', 'medicationLater', 'weekCoins']) {
+    for (const label of ['myself', 'TAKEN', 'medicationLater']) {
       assert.ok(view.nodes.some(node => node.type === 'Text' && node.props.children === label));
     }
     h.blur();
@@ -206,10 +208,12 @@ function answerActions(med, tab = 'today') {
     h.schedule.consent_state = 'PENDING';
     let view = answerActions(h.read(), 'schedules');
     assert.ok(view.nodes.some(node => node.type === 'Text' && node.props.children === 'Tên đã xác nhận'));
-    const toggle = view.nodes.find(node => node.type === 'Switch' && node.props.accessibilityLabel === 'medicationScheduleEnabled');
-    assert.equal(toggle.props.value, true); await toggle.props.onValueChange(false);
+    assert.ok(!view.nodes.some(node => node.type === 'Text' && node.props.children === 'medicationScheduleCount'));
+    const toggle = view.nodes.find(node => node.props.accessibilityRole === 'switch' && node.props.accessibilityLabel === 'medicationScheduleEnabled');
+    assert.equal(toggle.props.accessibilityState.checked, true); await toggle.props.onPress();
     assert.equal(h.calls.find(row => row[0] === 'save')[2], 'schedule-1');
     await h.settle();
+    assert.equal(view.render(h.read()).find(node => node.props.accessibilityRole === 'switch').props.accessibilityState.checked, false);
     await h.read().setScheduleActive(h.schedule, true);
     await h.settle();
     view = answerActions(h.read(), 'schedules');
@@ -219,14 +223,26 @@ function answerActions(med, tab = 'today') {
     assert.ok(consent); consent.props.onPress(); assert.deepEqual(view.calls, ['consent:schedule-1']);
     h.blur();
   });
-  await test('schedule photos resolve signed relative URLs and preserve absolute URLs', async () => {
+  await test('the schedule menu preserves photos, timing notes and notification details', async () => {
     const h = harness(); await h.settle();
+    h.schedule.note = 'Sau bữa ăn';
+    h.schedule.pushOnly = true;
+    h.read().openSchedule(h.schedule);
     for (const photoUrl of ['/api/media/medicine?signature=synthetic', 'https://media.example.test/medicine?signature=synthetic']) {
       const current = h.read();
       const view = answerActions({ ...current, data: { ...current.data, items: current.data.items.map(item => ({ ...item, photoUrl })) } }, 'schedules');
-      const photo = view.nodes.find(node => node.type === 'PhotoPreview');
+      assert.ok(!view.nodes.some(node => node.type === 'PhotoPreview'));
+      const menu = view.sheet();
+      const photo = menu.find(node => node.type === 'PhotoPreview');
       assert.equal(photo.props.uri, photoUrl.startsWith('/') ? `https://api.example.test${photoUrl}` : photoUrl);
       assert.equal(photo.props.label, 'Tên đã xác nhận'); assert.equal(photo.props.compact, true);
+      assert.ok(menu.some(node => node.props.children === 'Sau bữa ăn'));
+      assert.ok(menu.some(node => node.props.children === 'pushOnly'));
+      photo.props.onPreview();
+      const viewer = view.sheet().find(node => node.type === 'PhotoViewer');
+      assert.equal(viewer.props.uri, photo.props.uri);
+      viewer.props.onClose();
+      assert.ok(view.sheet().some(node => node.type === 'PhotoPreview'));
     }
     h.blur();
   });
@@ -392,20 +408,10 @@ function answerActions(med, tab = 'today') {
     assert.equal(h.read().loading,false);assert.equal(h.read().data.patientId,1);
     await h.settle();assert.equal(h.read().loading,false);h.blur();
   });
-  await test('a slow or failed weekly report cannot delay saved schedules or today doses',async()=>{
-    const h=harness(),week=defer();h.server.weekPending=week.promise;h.server.doses=[{id:'dose-1'}];await h.settle();
-    assert.equal(h.read().data.patientId,1);assert.deepEqual(h.read().doses,[{id:'dose-1'}]);assert.equal(h.read().loading,false);assert.equal(h.read().failed,false);
-    h.server.weekFail=true;week.resolve();await flush();assert.equal(h.read().data.patientId,1);assert.equal(h.read().failed,false);assert.equal(h.read().weekly,null);h.blur();
-  });
   await test('a slow today request never blocks the schedule list or invents an empty day',async()=>{
     const h=harness(),today=defer();h.server.dosesPending=today.promise;h.server.doses=[{id:'dose-late'}];await h.settle();
     assert.equal(h.read().data.schedules[0],h.schedule);assert.equal(h.read().loading,false);assert.equal(h.read().todayLoading,true);
     today.resolve();await flush();assert.deepEqual(h.read().doses,[{id:'dose-late'}]);assert.equal(h.read().todayLoading,false);h.blur();
-  });
-  await test('late optional statistics are ignored after a patient or account changes',async()=>{
-    const h=harness(),oldWeek=defer();h.server.weekPending=oldWeek.promise;await h.settle();
-    h.server.weekPending=null;h.read().selectPatient(2);await h.settle();const current=h.read().weekly;oldWeek.resolve();await flush();
-    assert.equal(h.read().data.patientId,2);assert.equal(h.read().weekly,current);h.blur();
   });
   await test('upcoming is limited to five minutes and never replaces a real answered state',async()=>{
     const m={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync('src/features/v21/medication-dose-display.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(m,m.exports);

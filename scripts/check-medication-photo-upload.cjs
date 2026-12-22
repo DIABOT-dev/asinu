@@ -174,14 +174,16 @@ async function test(name, run) { await run(); checks++; console.log(`PASS ${name
     let cursor=0;const slots=[];
     const hooks={useState(initial){const i=cursor++;slots[i]??=initial;return [slots[i],v=>slots[i]=v];},useEffect:()=>{}};
     const jsx=(type,props)=>({type,props});
-    const {MedicationPhotoPreview}=evaluate('src/features/v21/MedicationPhotoPreview.tsx',{
+    const {MedicationPhotoPreview,MedicationPhotoViewer}=evaluate('src/features/v21/MedicationPhotoPreview.tsx',{
       react:hooks,'react/jsx-runtime':{jsx,jsxs:jsx},'@expo/vector-icons':{Ionicons:'Icon'},
       'react-native':{View:'View',Image:'Image',Pressable:'Pressable',ScrollView:'ScrollView',StyleSheet:{create:x=>x},useWindowDimensions:()=>({height:800})},
       'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'react-i18next':{useTranslation:()=>({t:key=>key})},
       '../../components/QueuedModal':{QueuedModal:'Modal'},'../../components/ScaledText':{ScaledText:'Text'},'../../hooks/useThemeColors':{useThemeColors:()=>({colors:{}})},
     });
     const read=()=>{cursor=0;return MedicationPhotoPreview({uri:'fixture://photo.jpg',label:'Photo'});};
-    const nodes=value=>!value||typeof value!=='object'?[]:Array.isArray(value)?value.flatMap(nodes):[value,...nodes(value.props?.children)];
+    const nodes=value=>!value||typeof value!=='object'?[]:Array.isArray(value)?value.flatMap(nodes):[
+      value,...nodes(value.type===MedicationPhotoViewer?MedicationPhotoViewer(value.props):value.props?.children),
+    ];
     let view=nodes(read());view.find(n=>n.type==='Pressable').props.onPress();view=nodes(read());
     const images=view.filter(n=>n.type==='Image');images[failedImage==='preview'?0:1].props.onError();view=nodes(read());
     assert.ok(view.some(n=>n.type==='Text'&&n.props.children==='medicationPhotoUnavailable'));

@@ -42,8 +42,6 @@ import {
   prepareMedicationPhoto,
   type MedicationPhotoUpload,
 } from "./medication-photo";
-export { validMedicationTime } from "./medication-input";
-
 export type MedicationDraft = {
   clientId: string;
   existingItemId?: string;
@@ -64,7 +62,8 @@ export type MedicationDraft = {
   };
   selectedPurposeCodes?: MedPurposeCode[];
 };
-export const medicationAnchors: Anchor[] = [
+const MAX_REMINDER_TIMES = 4;
+const medicationAnchors: Anchor[] = [
   "before_breakfast",
   "after_breakfast",
   "after_lunch",
@@ -80,27 +79,6 @@ const blank = (): MedicationDraft => ({
   confirmed: false,
   anchors: [],
 });
-function clock(value: string, offset: number) {
-  const [h, m] = value.slice(0, 5).split(":").map(Number),
-    n = (h * 60 + m + offset + 1440) % 1440;
-  return `${Math.floor(n / 60)
-    .toString()
-    .padStart(2, "0")}:${(n % 60).toString().padStart(2, "0")}`;
-}
-function medicationAnchorTime(anchor: Anchor, meals: Meals) {
-  switch (anchor) {
-    case "before_breakfast":
-      return clock(meals.breakfast, -30);
-    case "after_breakfast":
-      return clock(meals.breakfast, 30);
-    case "after_lunch":
-      return clock(meals.lunch, 30);
-    case "after_dinner":
-      return clock(meals.dinner, 30);
-    case "bedtime":
-      return meals.bedtime;
-  }
-}
 const draftItem = ({ photo_uri: _uri, ...item }: MedicationDraft) => ({
   ...item,
   ...(item.purposeLookup?.result
@@ -772,21 +750,13 @@ export function useMedicationSetup() {
       }
     }
   };
-  const anchorTimes = Object.values(meals).every(validMedicationTime)
-    ? (Object.fromEntries(
-        medicationAnchors.map((anchor) => [
-          anchor,
-          medicationAnchorTime(anchor, meals),
-        ])
-      ) as Record<Anchor, string>)
-    : null;
   const selectedTimeCount = new Set([
     ...(data?.schedules || [])
       .filter((row) => row.active && row.consent_state !== "DECLINED")
       .map((row) => row.time_local.slice(0, 5)),
     ...slots.map((slot) => slot.time_local),
   ]).size;
-  const timingLimitExceeded = selectedTimeCount > 4;
+  const timingLimitExceeded = selectedTimeCount > MAX_REMINDER_TIMES;
   const validSlots =
     !!slots.length &&
     !timingLimitExceeded &&
@@ -830,8 +800,8 @@ export function useMedicationSetup() {
     step: owned ? step : 1,
     draft: owned ? draft : [],
     meals,
-    anchorTimes,
     selectedTimeCount,
+    canAddTime: selectedTimeCount < MAX_REMINDER_TIMES,
     timingLimitExceeded,
     slots: owned ? slots : [],
     loading,
@@ -891,9 +861,6 @@ export function useMedicationSetup() {
     },
     setDraft: (value: Parameters<typeof setDraft>[0]) => {
       if (current(viewVersion)) setDraft(value);
-    },
-    setMeals: (value: Parameters<typeof setMeals>[0]) => {
-      if (current(viewVersion)) setMeals(value);
     },
     setSlots: (value: Parameters<typeof setSlots>[0]) => {
       if (current(viewVersion)) setSlots(value);

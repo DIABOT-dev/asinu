@@ -18,15 +18,15 @@ export function MedicationPhotoPreview({
   uri,
   label,
   compact = false,
+  onPreview,
 }: {
   uri: string;
   label: string;
   compact?: boolean;
+  onPreview?: () => void;
 }) {
   const { t } = useTranslation("v21");
   const { colors } = useThemeColors();
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const [visible, setVisible] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -40,7 +40,7 @@ export function MedicationPhotoPreview({
         accessibilityLabel={t("medicationViewPhoto", { name: label })}
         accessibilityState={{ disabled: failed }}
         disabled={failed}
-        onPress={() => setVisible(true)}
+        onPress={onPreview ?? (() => setVisible(true))}
         style={[
           compact ? styles.thumbnail : styles.preview,
           { backgroundColor: colors.surfaceMuted },
@@ -69,72 +69,103 @@ export function MedicationPhotoPreview({
           />
         )}
       </Pressable>
-      <QueuedModal
-        visible={visible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setVisible(false)}
-      >
-        <View
-          accessibilityViewIsModal
-          style={[
-            styles.viewer,
-            {
-              backgroundColor: colors.background,
-              paddingTop: insets.top,
-              paddingBottom: insets.bottom,
-            },
-          ]}
+      {!onPreview && (
+        <QueuedModal
+          visible={visible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setVisible(false)}
         >
-          <View style={styles.header}>
-            <Text style={[styles.label, { color: colors.textPrimary }]}>
-              {label}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("close")}
-              onPress={() => setVisible(false)}
-              style={styles.close}
-            >
-              <Ionicons name="close" size={24} color={colors.textPrimary} />
-            </Pressable>
-          </View>
-          <ScrollView
-            maximumZoomScale={3}
-            minimumZoomScale={1}
-            centerContent
-            contentContainerStyle={styles.viewerContent}
-          >
-            {failed ? (
-              <View style={styles.placeholder}>
-                <Ionicons
-                  name="image-outline"
-                  size={32}
-                  color={colors.textSecondary}
-                />
-                <Text style={{ color: colors.textSecondary }}>
-                  {t("medicationPhotoUnavailable")}
-                </Text>
-              </View>
-            ) : (
-              <Image
-                source={{ uri }}
-                accessibilityLabel={label}
-                resizeMode="contain"
-                onError={() => setFailed(true)}
-                style={{
-                  width: "100%",
-                  height: Math.max(
-                    240,
-                    height - insets.top - insets.bottom - 100
-                  ),
-                }}
-              />
-            )}
-          </ScrollView>
-        </View>
-      </QueuedModal>
+          <MedicationPhotoViewer
+            uri={uri}
+            label={label}
+            failed={failed}
+            onClose={() => setVisible(false)}
+            onError={() => setFailed(true)}
+          />
+        </QueuedModal>
+      )}
     </>
+  );
+}
+
+export function MedicationPhotoViewer({
+  uri,
+  label,
+  failed = false,
+  onClose,
+  onError,
+}: {
+  uri: string;
+  label: string;
+  failed?: boolean;
+  onClose: () => void;
+  onError?: () => void;
+}) {
+  const { t } = useTranslation("v21");
+  const { colors } = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [loadFailed, setLoadFailed] = useState(false);
+  return (
+    <View
+      accessibilityViewIsModal
+      style={[
+        styles.viewer,
+        {
+          backgroundColor: colors.background,
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+    >
+      <View style={styles.header}>
+        <Text style={[styles.label, { color: colors.textPrimary }]}>
+          {label}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("close")}
+          onPress={onClose}
+          style={styles.close}
+        >
+          <Ionicons name="close" size={24} color={colors.textSecondary} />
+        </Pressable>
+      </View>
+      <ScrollView
+        maximumZoomScale={3}
+        minimumZoomScale={1}
+        centerContent
+        contentContainerStyle={styles.viewerContent}
+      >
+        {failed || loadFailed ? (
+          <View style={styles.placeholder}>
+            <Ionicons
+              name="image-outline"
+              size={32}
+              color={colors.textSecondary}
+            />
+            <Text style={{ color: colors.textSecondary }}>
+              {t("medicationPhotoUnavailable")}
+            </Text>
+          </View>
+        ) : (
+          <Image
+            source={{ uri }}
+            accessibilityLabel={label}
+            resizeMode="contain"
+            onError={() => {
+              setLoadFailed(true);
+              onError?.();
+            }}
+            style={{
+              width: "100%",
+              height: Math.max(240, height - insets.top - insets.bottom - 100),
+            }}
+          />
+        )}
+      </ScrollView>
+    </View>
   );
 }
 

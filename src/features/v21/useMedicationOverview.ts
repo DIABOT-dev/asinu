@@ -26,12 +26,6 @@ export function useMedicationOverview(initialPatient?: number) {
   const [patient, setPatient] = useState<number | undefined>(initialPatient);
   const [data, setData] = useState<MedOverview | null>(null);
   const [doses, setDoses] = useState<MedDose[]>([]);
-  const [weekly, setWeekly] = useState<{
-    taken: number;
-    total: number;
-    skipped: number;
-    coins: number;
-  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [todayLoading, setTodayLoading] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -97,7 +91,6 @@ export function useMedicationOverview(initialPatient?: number) {
         if (!id || !flags.medication) {
           setData(null);
           setDoses([]);
-          setWeekly(null);
           latestDoses.current = [];
           activePatient.current = null;
           setFailed(false);
@@ -126,15 +119,6 @@ export function useMedicationOverview(initialPatient?: number) {
               setTodayLoading(false);
             }
             throw error;
-          }
-        );
-        // Optional statistics must never hold back saved schedules or today's doses.
-        void v21Api.weekly(id).then(
-          (value) => {
-            if (valid()) setWeekly(value.report);
-          },
-          () => {
-            if (valid()) setWeekly(null);
           }
         );
         const core = await Promise.allSettled([overview, today]);
@@ -170,7 +154,6 @@ export function useMedicationOverview(initialPatient?: number) {
         latestDoses.current = [];
         activePatient.current = null;
         remindersActive.current = false;
-        setWeekly(null);
         setTodayLoading(false);
       }
       setSelected(null);
@@ -289,7 +272,6 @@ export function useMedicationOverview(initialPatient?: number) {
     patientId: visible ? data?.patientId : undefined,
     data: visible ? data : null,
     doses: visible ? doses : [],
-    weekly: visible ? weekly : null,
     loading: !visible || loading,
     todayLoading: visible && todayLoading,
     now,

@@ -210,49 +210,11 @@ export function MedicationSetupPanel({
           {[1, 2, 3, 4].map((n) => (
             <View
               key={n}
-              style={[s.progressSegment, n === 4 && s.progressLast]}
-            >
-              <View
-                style={[
-                  s.progressDot,
-                  {
-                    backgroundColor:
-                      n <= step ? colors.primaryLight : colors.surfaceMuted,
-                  },
-                ]}
-              >
-                {n < step ? (
-                  <Ionicons
-                    name="checkmark"
-                    size={18}
-                    color={colors.primaryText}
-                  />
-                ) : (
-                  <Text
-                    style={[
-                      s.stepNumber,
-                      {
-                        color:
-                          n <= step ? colors.primaryText : colors.textSecondary,
-                      },
-                    ]}
-                  >
-                    {n}
-                  </Text>
-                )}
-              </View>
-              {n < 4 && (
-                <View
-                  style={[
-                    s.progressLine,
-                    {
-                      backgroundColor:
-                        n < step ? colors.primary : colors.border,
-                    },
-                  ]}
-                />
-              )}
-            </View>
+              style={[
+                s.progressSegment,
+                { backgroundColor: n <= step ? colors.primaryText : colors.border },
+              ]}
+            />
           ))}
         </View>
       </View>
@@ -270,6 +232,7 @@ export function MedicationSetupPanel({
         <Text accessibilityRole="header" style={[s.stepTitle, title]}>
           {t(`doseStep${step}`)}
         </Text>
+        {data && step === 1 && <MedicationDosePicker setup={setup} />}
         {(setup.draftStatus !== "idle" || hasDraft) && (
           <View style={s.draftControls}>
             {setup.draftStatus !== "idle" && (
@@ -355,7 +318,6 @@ export function MedicationSetupPanel({
           </View>
         ) : (
           <>
-            {step === 1 && <MedicationDosePicker setup={setup} />}
             {step === 2 && (
               <>
                 {data.items.length > 0 && (

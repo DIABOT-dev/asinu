@@ -242,10 +242,6 @@ export const v21Api = {
       `/api/mobile/rewards/${encodeURIComponent(code)}/redeem`,
       { method: "POST", body: { request_id, payload } },
     ),
-  weekly: (patient?: number) =>
-    apiClient<{
-      report: { taken: number; total: number; skipped: number; coins: number };
-    }>(`/api/mobile/medication/weekly-report?patientId=${patient || ""}`),
   overview: (patient?: number, includePaused = false) =>
     apiClient<MedOverview>(
       `/api/mobile/med-schedules?patientId=${patient || ""}${
