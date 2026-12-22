@@ -85,6 +85,7 @@ function answerActions(med, tab = 'today') {
     './MedicationPhotoPreview': { MedicationPhotoPreview: 'PhotoPreview', MedicationPhotoViewer: 'PhotoViewer' },
     './medication-dose-display': display.exports,
     './MedicationTimeField': { MedicationTimeField: 'TimeField' },
+    '../checkin-call/CallSettingPicker': { CallSettingPicker: 'Picker' },
   };
   const module = { exports: {} };
   const code = ts.transpileModule(fs.readFileSync('src/features/v21/MedicationOverviewScreen.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -245,7 +246,7 @@ function answerActions(med, tab = 'today') {
     }
     h.blur();
   });
-  await test('editing and moving a medicine use the time picker while notes remain editable', async () => {
+  await test('editing a schedule uses the time picker and keeps its note editable', async () => {
     const h = harness(); h.schedule.note = 'Uống thuốc trước ngủ'; (await h.settle()).openSchedule(h.schedule);
     h.read().setMode('edit');
     const edited = answerActions(h.read()).sheet();
@@ -255,9 +256,6 @@ function answerActions(med, tab = 'today') {
     const note = edited.find(node => node.type === 'Input' && node.props.accessibilityLabel === 'medicationNoteLabel');
     assert.equal(note.props.value, 'Uống thuốc trước ngủ');
     time.props.onChange('08:17'); assert.equal(h.read().time, '08:17'); assert.equal(h.read().canSave, true);
-    h.read().openMove('item-1');
-    const moving = answerActions(h.read()).sheet().find(node => node.type === 'TimeField');
-    moving.props.onChange('23:59'); assert.equal(h.read().time, '23:59'); assert.equal(h.read().canMove, true);
     assert.ok(h.calls.every(row => row[0] === 'read'), 'Picking a time must not submit a schedule'); h.blur();
   });
   await test('today exposes missed-call answers only within the server two-hour window and never changes a final answer', async () => {
@@ -286,19 +284,42 @@ function answerActions(med, tab = 'today') {
     h.auth.token = 'other-account'; h.auth.profile.id = 2;
     assert.equal(answerActions(h.read()).actions.length, 0); h.blur();
   });
-  await test('moving one medicine requires an explicit new time and sends one request under repeated presses', async () => {
-    const h=harness();(await h.settle()).openSchedule(h.schedule);h.read().openMove('item-1');assert.equal(h.read().mode,'move');assert.equal(h.read().canMove,false);
-    h.read().setTime('07:30');assert.equal(h.read().canMove,false);h.read().setTime('19:00');assert.equal(h.read().canMove,true);
-    const done=defer();h.server.pending=done.promise;const old=h.read(),first=old.move();await old.move();
-    assert.equal(h.calls.filter(row=>row[0]==='move').length,1);assert.deepEqual(h.calls.find(row=>row[0]==='move').slice(1,3),[1,'schedule-1']);
-    done.resolve();await first;assert.equal(h.read().selected,null);h.blur();
+  await test('moving a medicine opens the picker directly and confirming a new time moves it once', async () => {
+    const h = harness();
+    (await h.settle()).openSchedule(h.schedule);
+    const open = () => answerActions(h.read()).sheet().find(node => node.props.accessibilityLabel === 'doseMoveItem').props.onPress();
+    open();
+    answerActions(h.read()).sheet().find(node => node.type === 'Picker').props.onClose();
+    assert.equal(h.read().mode, 'menu');
+    open();
+    const med = h.read();
+    const otherTime = { ...h.schedule, id: 'other-schedule', time_local: '12:00' };
+    const sheet = answerActions({ ...med, data: { ...med.data, schedules: [...med.data.schedules, otherTime] } }).sheet();
+    assert.ok(!sheet.some(node => node.props.accessibilityRole === 'radio' || node.props.label === 'doseMove'));
+    const picker = sheet.find(node => node.type === 'Picker');
+    assert.equal(picker.props.value, '07:30');
+    await picker.props.onConfirm('07:30');
+    await picker.props.onConfirm('24:00');
+    assert.ok(h.calls.every(row => row[0] === 'read'));
+    const done = defer();
+    h.server.pending = done.promise;
+    const first = picker.props.onConfirm('19:00');
+    await picker.props.onConfirm('19:00');
+    const writes = h.calls.filter(row => row[0] === 'move');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].slice(1, 3), [1, 'schedule-1']);
+    assert.equal(writes[0][3].time_local, '19:00');
+    done.resolve();
+    await first;
+    assert.equal(h.read().selected, null);
+    h.blur();
   });
   await test('move retries preserve the request ID until the destination changes, and stale patient actions cannot move', async () => {
-    const h=harness();(await h.settle()).openSchedule(h.schedule);h.read().openMove('item-1');h.read().setTime('19:00');h.server.writeFail=true;
-    await h.read().move();await h.read().move();const attempts=()=>h.calls.filter(row=>row[0]==='move');
+    const h=harness();(await h.settle()).openSchedule(h.schedule);h.read().openMove('item-1');h.server.writeFail=true;
+    await h.read().move('19:00');await h.read().move('19:00');const attempts=()=>h.calls.filter(row=>row[0]==='move');
     assert.equal(attempts()[0][3].request_id,attempts()[1][3].request_id);assert.equal(h.read().selected.id,'schedule-1');
-    h.read().setTime('18:30');await h.read().move();assert.notEqual(attempts()[1][3].request_id,attempts()[2][3].request_id);
-    const old=h.read();h.read().selectPatient(2);await h.settle();await old.move();assert.equal(attempts().length,3);h.blur();
+    await h.read().move('18:30');assert.notEqual(attempts()[1][3].request_id,attempts()[2][3].request_id);
+    const old=h.read();h.read().selectPatient(2);await h.settle();await old.move('17:00');assert.equal(attempts().length,3);h.blur();
   });
   await test('opening medication only loads data; schedule actions never write without a chosen action', async () => {
     const h = harness(); const view = await h.settle(); assert.equal(view.data.patientId, 1);

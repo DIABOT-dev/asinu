@@ -62,7 +62,6 @@ export type MedicationDraft = {
   };
   selectedPurposeCodes?: MedPurposeCode[];
 };
-const MAX_REMINDER_TIMES = 4;
 const medicationAnchors: Anchor[] = [
   "before_breakfast",
   "after_breakfast",
@@ -750,16 +749,8 @@ export function useMedicationSetup() {
       }
     }
   };
-  const selectedTimeCount = new Set([
-    ...(data?.schedules || [])
-      .filter((row) => row.active && row.consent_state !== "DECLINED")
-      .map((row) => row.time_local.slice(0, 5)),
-    ...slots.map((slot) => slot.time_local),
-  ]).size;
-  const timingLimitExceeded = selectedTimeCount > MAX_REMINDER_TIMES;
   const validSlots =
     !!slots.length &&
-    !timingLimitExceeded &&
     slots.every(
       (slot) =>
         validMedicationTime(slot.time_local) &&
@@ -800,9 +791,6 @@ export function useMedicationSetup() {
     step: owned ? step : 1,
     draft: owned ? draft : [],
     meals,
-    selectedTimeCount,
-    canAddTime: selectedTimeCount < MAX_REMINDER_TIMES,
-    timingLimitExceeded,
     slots: owned ? slots : [],
     loading,
     draftSessionId: owned ? viewedDraftSession?.id : undefined,

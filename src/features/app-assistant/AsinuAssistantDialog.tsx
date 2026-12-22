@@ -275,7 +275,7 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
         setStalePreview(stale);
         setFeedback(t(reason instanceof Error && reason.message === 'REMINDER_TIMES_FIXED' ? 'appAssistant.reminderTimesFixed'
           : reason instanceof Error && reason.message === 'REMINDERS_PERMISSION_REQUIRED' ? 'appAssistant.reminderPermission'
-          : stale ? 'appAssistant.requestStale' : code === 'MED_SCHEDULE_LIMIT' ? 'appAssistant.medicationLimit' : 'appAssistant.saveError'));
+          : stale ? 'appAssistant.requestStale' : 'appAssistant.saveError'));
         if (!stale && reason instanceof ApiError && typeof reason.data?.error === 'string')
           setFeedback(getApiErrorMessage(reason, t, 'appAssistant.saveError'));
       }

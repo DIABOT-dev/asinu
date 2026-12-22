@@ -225,20 +225,18 @@ export function v21Error(
       ? "insufficient"
       : code === "COIN_REWARD_LIMIT"
         ? "rewardLimit"
-        : code === "MED_SCHEDULE_LIMIT"
-          ? "scheduleLimit"
-          : code === "MED_CONSENT_COOLDOWN"
-            ? "consentCooldown"
-            : code === "MED_TIME_EXISTS"
-              ? "timeExists"
-              : code === "AI_CONSENT_REQUIRED" ||
-                  code === "MED_PATIENT_AI_CONSENT_REQUIRED"
-                ? "aiConsentNeeded"
-                : code === "V21_FEATURE_DISABLED"
-                  ? "featureUnavailable"
-                  : code === "MED_DOSE_NOT_DUE"
-                    ? "notDue"
-                    : "error";
+        : code === "MED_CONSENT_COOLDOWN"
+          ? "consentCooldown"
+          : code === "MED_TIME_EXISTS"
+            ? "timeExists"
+            : code === "AI_CONSENT_REQUIRED" ||
+                code === "MED_PATIENT_AI_CONSENT_REQUIRED"
+              ? "aiConsentNeeded"
+              : code === "V21_FEATURE_DISABLED"
+                ? "featureUnavailable"
+                : code === "MED_DOSE_NOT_DUE"
+                  ? "notDue"
+                  : "error";
   useToastStore.getState().show(
     key === "error"
       ? getApiErrorMessage(

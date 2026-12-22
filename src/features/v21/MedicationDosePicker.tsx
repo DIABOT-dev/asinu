@@ -61,27 +61,17 @@ export function MedicationDosePicker({
           })}
         </View>
       )}
-      {setup.canAddTime && (
-        <MedicationTimeField
-          label={t("doseOtherTime")}
-          value=""
-          disabled={disabled}
-          onChange={(time) => {
-            if (!selectedTimes.has(time)) setup.toggleTime(time);
-          }}
-        />
-      )}
+      <MedicationTimeField
+        label={t("doseOtherTime")}
+        value=""
+        disabled={disabled}
+        onChange={(time) => {
+          if (!selectedTimes.has(time)) setup.toggleTime(time);
+        }}
+      />
       {notificationTimes.length > 0 && (
         <Text style={[s.caption, { color: colors.textSecondary }]}>
           {t("doseNotificationOnly", { times: notificationTimes.join(", ") })}
-        </Text>
-      )}
-      {setup.timingLimitExceeded && (
-        <Text
-          accessibilityRole="alert"
-          style={[s.error, { color: colors.danger }]}
-        >
-          {t("setupTooManyTimes")}
         </Text>
       )}
     </View>

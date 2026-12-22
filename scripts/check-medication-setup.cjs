@@ -150,12 +150,6 @@ function timeUIHarness(file, exportName, props) {
     const body=h.calls.find(row=>row[0]==='setup')[2];assert.equal(body.merge_existing,true);
     assert.deepEqual(body.slots.map(row=>row.item_indexes),[[0,1],[0]]);h.blur();
   });
-  await test('existing active groups count toward the cap but selecting the same time never counts twice',async()=>{
-    const h=harness();h.data.schedules=['07:00','11:00','15:00','19:00'].map(time_local=>({time_local,active:true,consent_state:'ACTIVE'}));await h.settle();
-    h.read().toggleTime('07:00');assert.equal(h.read().selectedTimeCount,4);assert.equal(h.read().canContinue,true);
-    h.read().toggleTime('21:00');assert.equal(h.read().timingLimitExceeded,true);assert.equal(h.read().canContinue,false);
-    h.read().toggleTime('21:00');assert.equal(h.read().canContinue,true);h.blur();
-  });
   await test('reusing a saved medicine sends only its identifier and cannot duplicate or rename it',async()=>{
     const h=harness();h.data.items=[{id:'saved-item',display_name:'Thuốc đã lưu',kind:'MEDICINE',source:'CHIP'}];await h.settle();
     h.read().toggleTime('07:30');h.read().next();h.read().selectExisting('saved-item');h.read().selectExisting('saved-item');
@@ -166,24 +160,32 @@ function timeUIHarness(file, exportName, props) {
     const h=harness();await h.settle();h.read().toggleTime('07:00');h.read().next();h.read().addManual();h.read().addItem('A');h.read().addItem('B');
     assert.deepEqual(h.read().slots[0].item_indexes,[0,1]);h.read().removeItem(0);assert.deepEqual(h.read().slots[0].item_indexes,[0]);assert.equal(h.read().draft[0].display_name,'B');h.blur();
   });
-  await test('four saved reminder times remain selectable, and adding medicine at 00:30 merges into that dose', async () => {
+  await test('saved times remain selectable while a custom fifth time can be added and submitted', async () => {
     const h = harness();
     h.data.schedules = ['18:30', '00:30:00', '12:00', '07:00'].map(time_local => ({ time_local, active: true, consent_state: 'ACTIVE' }));
     h.data.schedules.push({ time_local: '22:30', active: false, consent_state: 'ACTIVE' });
     await h.settle();
     const ui = timeUIHarness('MedicationDosePicker', 'MedicationDosePicker', { setup: h.read() });
     const tree = ui.render();
-    assert.ok(!tree.some(node => node.type === 'TimeField'));
+    const addTime = tree.find(node => node.type === 'TimeField');
+    assert.equal(addTime.props.disabled, false);
     const choices = tree.filter(node => node.props.accessibilityRole === 'checkbox');
     assert.deepEqual(choices.map(node => node.props.accessibilityLabel), ['00:30', '07:00', '12:00', '18:30'].map(time => `doseSelectTime ${time}`));
     choices[0].props.onPress();
+    addTime.props.onChange('21:30');
     assert.equal(h.read().canContinue, true);
-    await h.toReview();
+    h.read().next();
+    h.read().addManual();
+    h.read().update(0, { display_name: 'Tên đã kiểm tra', confirmed: true });
+    h.read().assignItem(0, 0);
+    h.read().assignItem(0, 1);
+    h.read().next();
+    assert.equal(h.read().step, 4);
     await h.read().next();
     await flush();
     const body = h.calls.find(row => row[0] === 'setup')[2];
     assert.equal(body.merge_existing, true);
-    assert.deepEqual(body.slots.map(slot => slot.time_local), ['00:30']);
+    assert.deepEqual(body.slots.map(slot => slot.time_local), ['00:30', '21:30']);
     assert.deepEqual(body.meals, h.data.meals);
     h.blur();
   });

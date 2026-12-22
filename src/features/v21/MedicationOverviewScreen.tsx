@@ -23,6 +23,7 @@ import { useGuardedRouter } from "../../hooks/useGuardedRouter";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import { useScaledFontSize } from "../../hooks/useScaledTypography";
 import { env } from "../../lib/env";
+import { CallSettingPicker } from "../checkin-call/CallSettingPicker";
 import {
   useMedicationOverview,
   type MedicationOverviewController,
@@ -928,52 +929,23 @@ export function MedicationScheduleSheet({
                       ?.display_name
                   }
                 </Text>
-                {med.data?.schedules
-                  .filter(
-                    (row) =>
-                      row.id !== med.selected?.id &&
-                      row.active &&
-                      row.consent_state !== "DECLINED"
-                  )
-                  .map((row) => (
-                    <Pressable
-                      key={row.id}
-                      accessibilityRole="radio"
-                      accessibilityLabel={row.time_local.slice(0, 5)}
-                      accessibilityState={{
-                        checked: med.time === row.time_local.slice(0, 5),
-                        disabled: med.busy,
-                      }}
-                      disabled={med.busy}
-                      onPress={() => med.setTime(row.time_local.slice(0, 5))}
-                      style={s.row}
-                    >
-                      <Ionicons
-                        name={
-                          med.time === row.time_local.slice(0, 5)
-                            ? "radio-button-on"
-                            : "radio-button-off"
-                        }
-                        size={22}
-                        color={colors.primaryText}
-                      />
-                      <Text style={[s.title, title]}>
-                        {row.time_local.slice(0, 5)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                <MedicationTimeField
-                  label={t("doseOtherTime")}
-                  value={med.time}
-                  onChange={med.setTime}
-                  disabled={med.busy}
-                />
-                <Button
-                  label={t("doseMove")}
-                  disabled={!med.canMove}
-                  busy={med.busy}
-                  onPress={() => void med.move()}
-                />
+                {med.busy ? (
+                  <LoadingIndicator />
+                ) : (
+                  <CallSettingPicker
+                    inline
+                    title={t("doseOtherTime")}
+                    value={med.time}
+                    onClose={() => {
+                      if (!selected) return;
+                      med.setTime(selected.time_local.slice(0, 5));
+                      med.setMode("menu");
+                    }}
+                    onConfirm={(time) => {
+                      if (typeof time === "string") return med.move(time);
+                    }}
+                  />
+                )}
               </>
             ) : med.mode === "edit" ? (
               <>

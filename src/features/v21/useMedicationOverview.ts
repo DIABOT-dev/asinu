@@ -293,15 +293,6 @@ export function useMedicationOverview(initialPatient?: number) {
     },
     canSave,
     movingItem,
-    canMove:
-      current(viewVersion) &&
-      !busy &&
-      !loading &&
-      mode === "move" &&
-      !!movingItem &&
-      !!selected?.item_ids.includes(movingItem) &&
-      /^([01]\d|2[0-3]):[0-5]\d$/.test(time) &&
-      time !== selected.time_local.slice(0, 5),
     openMove: (itemId: string) => {
       if (
         !current(viewVersion) ||
@@ -312,13 +303,14 @@ export function useMedicationOverview(initialPatient?: number) {
       )
         return;
       setMovingItem(itemId);
-      setTime("");
+      setTime(selected.time_local.slice(0, 5));
       moveRequest.current = null;
       setMode("move");
     },
-    move: () => {
+    move: (nextTime: string) => {
       if (
         !current(viewVersion) ||
+        operation.current ||
         busy ||
         loading ||
         !selected ||
@@ -326,15 +318,16 @@ export function useMedicationOverview(initialPatient?: number) {
         mode !== "move" ||
         !movingItem ||
         !selected.item_ids.includes(movingItem) ||
-        !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) ||
-        time === selected.time_local.slice(0, 5)
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(nextTime) ||
+        nextTime === selected.time_local.slice(0, 5)
       )
         return;
+      setTime(nextTime);
       const fingerprint = JSON.stringify([
         data.patientId,
         selected.id,
         movingItem,
-        time,
+        nextTime,
       ]);
       if (moveRequest.current?.fingerprint !== fingerprint)
         moveRequest.current = { fingerprint, id: randomUUID() };
@@ -343,7 +336,7 @@ export function useMedicationOverview(initialPatient?: number) {
         () =>
           v21Api.moveItem(data.patientId, selected.id, {
             item_id: movingItem,
-            time_local: time,
+            time_local: nextTime,
             request_id: request.id,
           }),
         "doseMoved"
