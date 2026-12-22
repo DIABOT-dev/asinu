@@ -221,6 +221,26 @@ function harness(language = "vi", initialStatus = null, media = {}) {
         runNativePermission: (run) => run(),
       },
       "../../src/features/doctor-consultation/ConsultationCallScreen": { ConsultationCallScreen: "ConsultationCall" },
+      "../../src/features/doctor-consultation/ConsultationBusySheet": evaluate(
+        "src/features/doctor-consultation/ConsultationBusySheet.tsx",
+        {
+          "@expo/vector-icons": { Ionicons: "Icon", MaterialCommunityIcons: "Icon" },
+          "expo-blur": { BlurView: "Blur" },
+          "expo-modules-core": { requireOptionalNativeModule: () => media.nativeBlur ? {} : null },
+          "react-native": {
+            Platform: { OS: "ios" }, Pressable: "Button", ScrollView: "SheetScroll", View: "View",
+            StyleSheet: { create: (value) => value, absoluteFill: {} },
+          },
+          "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 34 }) },
+          "react-i18next": { useTranslation: () => ({ t }) },
+          "../../components/QueuedModal": { QueuedModal: "BusySheetModal" },
+          "../../components/ScaledText": { ScaledText: "Text" },
+          "../../hooks/useThemeColors": { useThemeColors: () => ({
+            colors: media.isDark ? theme.darkColors : theme.lightColors,
+            isDark: Boolean(media.isDark),
+          }) },
+        },
+      ),
       "../../src/features/doctor-consultation/ConsultationPhotoViewer": { ConsultationPhotoViewer: "PhotoViewer" },
       "../../src/features/doctor-consultation/EncryptedConsultationChat": {
         ConsultationEncryptionPending: "EncryptionPending",
@@ -1167,6 +1187,19 @@ for (const status of [
       );
       assert.equal(Boolean(continueSearch), status === "expired");
       if (continueSearch) {
+        const sheet = nodes(tree).find(({ type }) => type?.name === "ConsultationBusySheet");
+        assert.ok(sheet);
+        const renderedSheet = sheet.type(sheet.props);
+        assert.equal(renderedSheet.type, "BusySheetModal");
+        assert.equal(renderedSheet.props.animationType, "slide");
+        assert.ok(!nodes(renderedSheet).some(({ type }) => type === "Blur"));
+        const keepWaiting = nodes(renderedSheet).find(({ props }) =>
+          props.accessibilityLabel === h.t("doctorConsultationKeepWaiting")
+        );
+        keepWaiting.props.onPress();
+        assert.deepEqual(h.navigation, []);
+        assert.equal(h.calls.filter(({ url }) => url.endsWith("/retry")).length, 0);
+        assert.ok(!nodes(await h.settle()).some(({ type }) => type?.name === "ConsultationBusySheet"));
         continueSearch.props.onPress();
         await h.settle();
         assert.deepEqual(h.navigation, ["/doctor-consultation"]);
@@ -1180,12 +1213,16 @@ await test("expired paid consultations find a doctor directly from the thread", 
   let waiting = true;
   const h = harness("vi", { status: "expired", rateable: false }, {
     retryResponse: () => ({ task_id: "retry-task", tenant_id: "fixture-clinic", waiting_for_doctor: waiting }),
+    nativeBlur: true,
   });
   try {
     const findAction = (tree) => nodes(tree).find(({ props }) =>
       props.accessibilityLabel === h.t("doctorConsultationContinueFindingDoctor")
     );
-    const action = findAction(await h.settle());
+    const sheet = nodes(await h.settle()).find(({ type }) => type?.name === "ConsultationBusySheet");
+    const renderedSheet = sheet.type(sheet.props);
+    assert.ok(nodes(renderedSheet).some(({ type }) => type === "Blur"));
+    const action = findAction(renderedSheet);
     action.props.onPress();
     action.props.onPress();
     let tree = await h.settle();

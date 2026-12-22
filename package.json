@@ -95,6 +95,7 @@
     "expo-asset": "~57.0.17",
     "expo-audio": "57.0.5",
     "expo-auth-session": "~57.0.12",
+    "expo-blur": "~57.0.3",
     "expo-build-properties": "~57.0.20",
     "expo-camera": "~57.0.6",
     "expo-clipboard": "~57.0.2",

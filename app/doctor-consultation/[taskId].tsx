@@ -4,6 +4,7 @@ import {
   DoctorIvrInvitation,
 } from "../../src/features/doctor-ivr/DoctorIvrEntry";
 import { ConsultationCallScreen } from "../../src/features/doctor-consultation/ConsultationCallScreen";
+import { ConsultationBusySheet } from "../../src/features/doctor-consultation/ConsultationBusySheet";
 import { ConsultationPhotoViewer } from "../../src/features/doctor-consultation/ConsultationPhotoViewer";
 import {
   ConsultationEncryptionPending,
@@ -3213,48 +3214,30 @@ function DoctorConsultationThread({
         )}
         onDismiss={() => setActionMessageId(null)}
       />
-      <AppAlertModal
-        visible={busyModalVisible}
-        stackButtons
-        scrollable
-        title={
-          reopenOpen
-            ? t("doctorConsultationReopenTitle")
-            : t("doctorConsultationBusyTitle")
-        }
-        message={
-          reopenOpen
-            ? t("doctorConsultationReopenMessage")
-            : t("doctorConsultationBusyMessage")
-        }
-        icon={{ name: "clock-alert-outline", color: "#D97706" }}
-        onDismiss={() => setBusyModalVisible(false)}
-        buttons={
-          reopenOpen
-            ? [
-                {
-                  text: t("doctorConsultationContinue"),
-                  onPress: () => setBusyModalVisible(false),
-                },
-                {
-                  text: t("doctorConsultationBusyDismiss"),
-                  style: "cancel",
-                },
-              ]
-            : [
-                {
-                  text: t(currentStatus === "expired" ? "doctorConsultationContinueFindingDoctor" : "doctorConsultationChooseAnother"),
-                  onPress: currentStatus === "expired"
-                    ? continueDoctorSearch
-                    : () => router.replace("/doctor-consultation"),
-                },
-                {
-                  text: t("doctorConsultationBusyDismiss"),
-                  style: "cancel",
-                },
-              ]
-        }
-      />
+      {focused && busyModalVisible && (
+        reopenOpen ? (
+          <AppAlertModal
+            visible
+            stackButtons
+            scrollable
+            title={t("doctorConsultationReopenTitle")}
+            message={t("doctorConsultationReopenMessage")}
+            icon={{ name: "clock-alert-outline", color: "#D97706" }}
+            onDismiss={() => setBusyModalVisible(false)}
+            buttons={[
+              { text: t("doctorConsultationContinue") },
+              { text: t("doctorConsultationBusyDismiss"), style: "cancel" },
+            ]}
+          />
+        ) : (
+          <ConsultationBusySheet
+            onClose={() => setBusyModalVisible(false)}
+            onFindDoctor={currentStatus === "expired"
+              ? continueDoctorSearch
+              : () => router.replace("/doctor-consultation")}
+          />
+        )
+      )}
       {assignedDoctor && assignedDoctor.id === profileDoctorId ? (
         <ProfessionalProfileModal
           key={assignedDoctor.id}

@@ -513,7 +513,7 @@
   "doctorConsultationEtaAvailable": "A specialist is available to receive your request",
   "doctorConsultationEtaUnavailable": "No specialist is online yet; your request will remain in the queue.",
   "doctorConsultationBusyTitle": "The specialist is busy",
-  "doctorConsultationBusyMessage": "The specialist has not responded within the response window. You can ask Asinu to find another specialist or keep waiting.",
+  "doctorConsultationBusyMessage": "The specialist hasn’t responded in time. You can find another doctor or keep waiting.",
   "doctorConsultationReopenTitle": "Continue the consultation",
   "doctorConsultationReopenMessage": "The consultation was temporarily closed because we did not receive your response. You can send more information within 24 hours to reopen it and find an available specialist.",
   "doctorConsultationContinue": "Continue sending",

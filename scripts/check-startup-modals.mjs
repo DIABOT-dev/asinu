@@ -292,17 +292,14 @@ await test('updated app-modal buttons have readable wrapping text and 48px touch
     assert.equal(label.props.numberOfLines, undefined);
   }
 });
-await test('the specialist busy/reopen modal opts into stacked buttons and scrolling', () => {
+await test('the specialist reopen alert stays scrollable and the busy sheet uses the shared presenter', () => {
   const body = read('app/doctor-consultation/[taskId].tsx');
   const file = ts.createSourceFile('doctor.tsx', body, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let modal;
   const find = node => {
-    if (ts.isJsxOpeningElement(node) && node.tagName.getText(file) === 'AppAlertModal'
-      && node.attributes.properties.some(attr => attr.name?.getText(file) === 'visible'
-        && attr.initializer?.expression?.getText(file) === 'busyModalVisible')) modal = node;
     if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(file) === 'AppAlertModal'
-      && node.attributes.properties.some(attr => attr.name?.getText(file) === 'visible'
-        && attr.initializer?.expression?.getText(file) === 'busyModalVisible')) modal = node;
+      && node.attributes.properties.some(attr => attr.name?.getText(file) === 'title'
+        && attr.initializer?.expression?.getText(file).includes('doctorConsultationReopenTitle'))) modal = node;
     ts.forEachChild(node, find);
   };
   find(file); assert.ok(modal);

@@ -513,7 +513,7 @@
   "doctorConsultationEtaAvailable": "Có chuyên gia sẵn sàng tiếp nhận",
   "doctorConsultationEtaUnavailable": "Chưa có chuyên gia online; yêu cầu sẽ ở trong hàng đợi.",
   "doctorConsultationBusyTitle": "Chuyên gia đang bận",
-  "doctorConsultationBusyMessage": "Chuyên gia chưa phản hồi trong thời gian quy định. Bạn có thể để hệ thống tìm chuyên gia khác hoặc tiếp tục chờ.",
+  "doctorConsultationBusyMessage": "Chuyên gia chưa phản hồi đúng hạn. Bạn có thể tìm bác sĩ khác hoặc tiếp tục chờ.",
   "doctorConsultationReopenTitle": "Tiếp tục ca tư vấn",
   "doctorConsultationReopenMessage": "Ca tư vấn đã tạm đóng vì chưa nhận được phản hồi của bạn. Bạn vẫn có thể gửi thêm thông tin trong 24 giờ để hệ thống mở lại và tìm chuyên gia phù hợp.",
   "doctorConsultationContinue": "Tiếp tục gửi thông tin",
