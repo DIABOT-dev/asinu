@@ -23,6 +23,7 @@ const evaluate = (file, dependencies) => {
   return module.exports;
 };
 const theme = evaluate('src/styles/theme.ts', {});
+const planArtwork = evaluate('src/features/subscription/planArtwork.ts', {});
 const nodes = tree => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree)
   ? tree.flatMap(nodes) : [tree, ...nodes(tree.props?.children)];
 const style = value => typeof value === 'function' ? style(value({ pressed: false }))
@@ -175,6 +176,7 @@ for (const language of ['vi', 'en']) {
         purchaseSubscription: async (...args) => { calls.push(args); if (defer) await completion; return { kind: 'success' }; },
       },
       './SubscriptionFeedbackModal': { SubscriptionFeedbackModal: 'Feedback' }, './RestoreLink': { RestoreLink: 'Restore' },
+      '../subscription/planArtwork': planArtwork,
       '../subscription/planName': { localizedPlanName },
     });
     let props = { onPurchased: () => calls.push('refreshed'), ...initialProps };
@@ -472,6 +474,7 @@ for (const language of ['vi', 'en']) {
           fetchAvailableProducts: async () => products, purchaseSubscription: async (...args) => { calls.push(args); return { kind: 'success' }; },
         },
         './SubscriptionFeedbackModal': { SubscriptionFeedbackModal: 'Feedback' }, './RestoreLink': { RestoreLink: 'Restore' },
+        '../subscription/planArtwork': planArtwork,
         '../subscription/planName': { localizedPlanName: code => code },
       });
       const props = { onPurchased: () => calls.push('refreshed') };
@@ -480,6 +483,8 @@ for (const language of ['vi', 'en']) {
       const planStacked = width < 360 || multiplier * fontScale > 1.15;
       assert.equal(planRows.length, planStacked ? 3 : 2);
       assert.deepEqual(planRows.map(row => nodes(row).filter(node => node.type === 'Pressable').length), planStacked ? [1, 1, 1] : [2, 1]);
+      assert.deepEqual(planRows.flatMap(row => nodes(row).filter(node => node.type === 'Image').map(node => node.props.source)),
+        ['antam_2', 'antam_4', 'antam_8'].map(code => planArtwork.getPlanArtwork(code)));
       for (const row of planRows) for (const card of nodes(row).filter(node => node.type === 'Pressable')) {
         assertCenteredPrice(card, t('iapPerYear'));
         assert.equal(card.props.accessibilityRole, 'radio');

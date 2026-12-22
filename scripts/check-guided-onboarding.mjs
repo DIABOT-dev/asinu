@@ -1327,23 +1327,9 @@ await test('all bundled clips match their fixed translations, voice identity and
   }
 });
 
-await test('the profile System section has no guide replay or read-aloud setting', () => {
+await test('Profile has no guide replay or read-aloud setting', () => {
   const profileSource = read('src/features/profile/ProfileScreen.tsx');
-  const source = ts.createSourceFile('profile.tsx', profileSource,
-    ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const settings = [], sections = [];
-  const visit = node => {
-    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'GuidanceSettings') settings.push(node);
-    if (ts.isJsxElement(node) && node.children.some(child => ts.isJsxExpression(child)
-      && child.expression && /^renderSectionHeader\(/.test(child.expression.getText(source))
-      && /t\("sectionSystem"\)/.test(child.expression.getText(source)))) sections.push(node);
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  assert.equal(settings.length, 0); assert.equal(sections.length, 1);
   assert.doesNotMatch(profileSource, /GuidanceSettings|useReviewGuidance|guidance\.(review|readAloud)/);
-  assert.match(sections[0].getText(source), /ts\("helpSupport"\)/);
-  assert.match(sections[0].getText(source), /t\("shareApp"\)/);
   assert.doesNotMatch(read('src/features/guidance/GuidanceProvider.tsx'), /<Switch\b/,
     'read-aloud has no visible toggle on any guidance screen');
 });

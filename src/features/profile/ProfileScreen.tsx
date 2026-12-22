@@ -1,7 +1,8 @@
 import { formatMeasurementValue } from "./measurement-ruler";
 import { useGuardedRouter as useRouter } from "@/hooks/useGuardedRouter";
-import { FontAwesome5, Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Image as PlanImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
@@ -21,11 +22,17 @@ import {
   Modal,
   Platform,
   Pressable,
-  Share,
   StyleSheet,
   TouchableOpacity,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DeleteAccountModal from "../../../src/components/DeleteAccountModal";
 import { RippleRefreshScrollView } from "../../../src/components/RippleRefresh";
@@ -33,7 +40,6 @@ import { ScaledText as Text } from "../../../src/components/ScaledText";
 import { Screen } from "../../../src/components/Screen";
 import { ScreenBackButton } from "../../../src/components/ScreenHeaderButton";
 import { ProfileTabSkeleton } from "../../../src/components/state/MainScreenSkeletons";
-import { useAppUpdateStore } from "../../../src/features/app-update/app-update.store";
 import { ANDROID_STORE_URL, IOS_STORE_URL } from "../../../src/features/app-update/update-policy";
 import { authApi } from "../../../src/features/auth/auth.api";
 import { useAuthStore } from "../../../src/features/auth/auth.store";
@@ -41,7 +47,9 @@ import { FontSizePickerModal } from "../../../src/features/profile/FontSizePicke
 import { LanguagePickerModal } from "../../../src/features/profile/LanguagePickerModal";
 import { ProfileHealthcareBackground } from "../../../src/features/profile/ProfileHealthcareBackground";
 import { PlanDetailsModal } from "../../../src/features/subscription/components/PlanDetailsModal";
+import { getPlanArtwork } from "../../../src/features/subscription/planArtwork";
 import { localizedPlanName } from "../../../src/features/subscription/planName";
+import type { SubscriptionStatus } from "../../../src/features/subscription/subscription.types";
 import { useInitialLoadingGate } from "../../../src/hooks/useInitialLoadingGate";
 import { useScaledTypography } from "../../../src/hooks/useScaledTypography";
 import { useThemeColors } from "../../../src/hooks/useThemeColors";
@@ -61,22 +69,29 @@ const LOGOUT_ART = require("../../../assets/images/profile/logout_art.png");
 
 const STORAGE_KEY_NOTIFICATIONS = "@app/notifications_enabled";
 const STORAGE_KEY_REMINDERS = "@app/reminders_enabled";
-const SHOW_WALLET_ENTRY = false;
 
 const ChangePasswordModal = React.lazy(
   () => import("../../../src/components/ChangePasswordModal")
 );
 
-type SubStatus = {
-  tier: "free" | "antam";
-  planCode: "free" | "antam_2" | "antam_4" | "antam_8";
-  planName: string;
-  isAnTam: boolean;
-  callCenterEnabled?: boolean;
-  expiresAt: string | null;
+type ProfileSection = "preferences" | "policies";
+type ActivePlan = Pick<SubscriptionStatus, "planCode" | "expiresAt"> & { profileId: string };
+const dropdownMotion = {
+  duration: 340,
+  easing: Easing.inOut(Easing.cubic),
+  reduceMotion: ReduceMotion.System,
 };
 
-type ProfileSection = "account" | "settings" | "system";
+function useProfileDropdown(expanded: boolean) {
+  const [contentHeight, setContentHeight] = useState(0);
+  const heightStyle = useAnimatedStyle(() => ({
+    height: withTiming(expanded ? contentHeight : 0, dropdownMotion),
+  }));
+  const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
+    setContentHeight(nativeEvent.layout.height);
+  };
+  return { heightStyle, onLayout };
+}
 
 export default function ProfileScreen({
   personalInformation = false,
@@ -86,21 +101,8 @@ export default function ProfileScreen({
   const { t: tc } = useTranslation("common");
   const { t: ts } = useTranslation("settings");
   const { t: tSubscription } = useTranslation("subscription");
-  const checkingUpdate = useAppUpdateStore((state) => state.checking);
-  const checkForUpdate = async () => {
-    const result = await useAppUpdateStore.getState().check(true);
-    if (result.status !== "available") {
-      showToast(
-        tc(
-          result.status === "current"
-            ? "appUpdate.current"
-            : "appUpdate.unavailable"
-        ),
-        "info"
-      );
-    }
-  };
   const profile = useAuthStore((state) => state.profile);
+  const profileId = profile?.id;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const scaledTypography = useScaledTypography();
@@ -117,58 +119,88 @@ export default function ProfileScreen({
   const { language, setLanguage } = useLanguageStore();
 
   // Modals & Popups
-  const [showPlanInfoModal, setShowPlanInfoModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const [showFontPicker, setShowFontPicker] = useState(false);
-  const [showLangPicker, setShowLangPicker] = useState(false);
+  const [preferencePicker, setPreferencePicker] = useState<"font" | "language" | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [planDetailsProfileId, setPlanDetailsProfileId] = useState<string | null>(null);
   const [expandedSections, setExpandedSections] = useState<
     Record<ProfileSection, boolean>
   >({
-    account: false,
-    settings: false,
-    system: false,
+    preferences: false,
+    policies: false,
   });
+  const dropdowns = {
+    preferences: useProfileDropdown(expandedSections.preferences),
+    policies: useProfileDropdown(expandedSections.policies),
+  };
 
-  const renderSectionHeader = (
-    section: ProfileSection,
-    title: string,
-    icon: React.ReactNode
-  ) => (
+  const toggleSection = (section: ProfileSection) =>
+    setExpandedSections((previous) => ({
+      ...previous,
+      [section]: !previous[section],
+    }));
+
+  const renderDropdown = (section: ProfileSection, children: React.ReactNode) => {
+    const expanded = expandedSections[section];
+    const { heightStyle, onLayout } = dropdowns[section];
+    return (
+      <Animated.View
+        style={[styles.dropdownClip, heightStyle]}
+        pointerEvents={expanded ? "auto" : "none"}
+        accessibilityElementsHidden={!expanded}
+        importantForAccessibility={expanded ? "auto" : "no-hide-descendants"}
+      >
+        <View style={styles.cardsStack} onLayout={onLayout}>
+          {children}
+        </View>
+      </Animated.View>
+    );
+  };
+
+  const renderMenuRow = ({
+    title,
+    icon,
+    onPress,
+    expanded,
+    role = "button",
+    hint,
+  }: {
+    title: string;
+    icon: React.ComponentProps<typeof Ionicons>["name"];
+    onPress: () => void;
+    expanded?: boolean;
+    role?: "button" | "link";
+    hint?: string;
+  }) => (
     <TouchableOpacity
-      style={styles.sectionHeaderRow}
-      onPress={() =>
-        setExpandedSections((previous) => ({
-          ...previous,
-          [section]: !previous[section],
-        }))
-      }
+      style={[styles.menuSection, styles.sectionHeaderRow]}
+      onPress={onPress}
       activeOpacity={0.7}
-      accessibilityRole="button"
+      accessibilityRole={role}
       accessibilityLabel={title}
-      accessibilityState={{ expanded: expandedSections[section] }}
+      accessibilityHint={hint}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
     >
       <View style={styles.sectionHeaderLeft}>
-        <View style={styles.sectionIcon}>{icon}</View>
+        <View style={styles.sectionIcon}>
+          <Ionicons name={icon} size={26} color={colors.primaryText} accessible={false} />
+        </View>
         <Text
           allowFontScaling
-          style={[
-            styles.sectionHeading,
-            expandedSections[section] && styles.sectionHeadingExpanded,
-          ]}
+          style={[styles.sectionHeading, expanded && styles.sectionHeadingExpanded]}
         >
           {title}
         </Text>
       </View>
-      <Ionicons
-        name={expandedSections[section] ? "chevron-up" : "chevron-forward"}
-        size={26}
-        color={
-          expandedSections[section] ? colors.primaryText : colors.textSecondary
-        }
-        accessible={false}
-      />
+      {expanded !== undefined && (
+        <Ionicons
+          name={expanded ? "chevron-up" : "chevron-forward"}
+          size={26}
+          color={expanded ? colors.primaryText : colors.textSecondary}
+          accessible={false}
+        />
+      )}
     </TouchableOpacity>
   );
 
@@ -181,6 +213,37 @@ export default function ProfileScreen({
       ? ts("fontLarge")
       : ts("fontXLarge");
   const langLabel = language === "vi" ? ts("languageVi") : ts("languageEn");
+  const preferences = [
+    { picker: "language", label: ts("language"), icon: "language-outline", value: langLabel },
+    { picker: "font", label: ts("fontSize"), icon: "text-outline", value: fontLabel },
+  ] as const;
+
+  const [plan, setPlan] = useState<ActivePlan | null>(null);
+  const planRequestRef = useRef(0);
+  const activePlan = !personalInformation && plan?.profileId === profileId ? plan : null;
+  const planName = activePlan ? localizedPlanName(activePlan.planCode, tSubscription) : "";
+
+  const refreshPlan = useCallback(async () => {
+    if (personalInformation || !profileId) return;
+
+    const request = ++planRequestRef.current;
+    const status = await apiClient<SubscriptionStatus>("/api/subscriptions/status").catch(() => null);
+    if (request !== planRequestRef.current) return;
+
+    if (!status?.ok || !status.isAnTam || status.planCode === "free") {
+      setPlan(null);
+      setPlanDetailsProfileId(null);
+      return;
+    }
+    setPlan({ profileId, planCode: status.planCode, expiresAt: status.expiresAt });
+  }, [personalInformation, profileId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshPlan();
+      return () => { planRequestRef.current++; };
+    }, [refreshPlan])
+  );
 
   // Edit form state
   const [selectedField, setSelectedField] =
@@ -189,8 +252,8 @@ export default function ProfileScreen({
   const avatarPickerInFlightRef = useRef(false);
   useEffect(() => {
     setSelectedField(null);
-  }, [profile?.id]);
-  const [subStatus, setSubStatus] = useState<SubStatus | null>(null);
+    setPlanDetailsProfileId(null);
+  }, [profileId]);
   const profileReadyRef = useRef(false);
   const [profileReady, setProfileReady] = useState(false);
   const showInitialSkeleton = useInitialLoadingGate(
@@ -199,7 +262,6 @@ export default function ProfileScreen({
     Boolean(profile)
   );
 
-  // Refresh the profile and plan actually displayed on this screen.
   const lastFetchRef = useRef(0);
   useFocusEffect(
     useCallback(() => {
@@ -208,12 +270,6 @@ export default function ProfileScreen({
       lastFetchRef.current = now;
       let cancelled = false;
       if (!profileReadyRef.current) setProfileReady(false);
-      if (!personalInformation)
-        apiClient<SubStatus>("/api/subscriptions/status")
-          .then((status) => {
-            if (!cancelled) setSubStatus(status);
-          })
-          .catch(() => {});
       authApi
         .fetchProfile()
         .then((fullProfile) => {
@@ -235,8 +291,7 @@ export default function ProfileScreen({
           setProfileReady(true);
         }
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [personalInformation])
+    }, [])
   );
 
   const [refreshing, setRefreshing] = useState(false);
@@ -250,14 +305,10 @@ export default function ProfileScreen({
           if (p) useAuthStore.setState({ profile: p });
         })
         .catch(() => {}),
-      !personalInformation &&
-        apiClient<SubStatus>("/api/subscriptions/status")
-          .then(setSubStatus)
-          .catch(() => {}),
+      refreshPlan(),
     ]);
     setRefreshing(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [personalInformation]);
+  }, [refreshPlan]);
 
   const name = profile?.name?.trim() ?? "";
   const avatarInitial =
@@ -269,14 +320,6 @@ export default function ProfileScreen({
     : phone
     ? t("newCustomer")
     : t("notLoggedIn");
-  const handleShareApp = useCallback(async () => {
-    try {
-      await Share.share({ message: t("shareMessage"), title: "Asinu" });
-    } catch {
-      // ignore
-    }
-  }, [t]);
-
   const handleRateApp = async () => {
     const url =
       Platform.OS === "ios" ? `${IOS_STORE_URL}?action=write-review` : ANDROID_STORE_URL;
@@ -560,49 +603,34 @@ export default function ProfileScreen({
               {identityTitle}
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.planCard}
-            onPress={() => setShowPlanInfoModal(true)}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={`${tSubscription(
-              "v2CurrentPlan"
-            )}: ${localizedPlanName(subStatus?.planCode, tSubscription)}`}
-            accessibilityHint={tSubscription("v2ViewBenefits")}
-            accessibilityState={{ disabled: !subStatus }}
-            disabled={!subStatus}
-          >
-            <LinearGradient
-              colors={isDark ? ["#153D36", "#206658"] : ["#DFF6F1", "#B9E9E0"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0.4 }}
-              style={styles.planCardContent}
+          {activePlan && (
+            <TouchableOpacity
+              testID="profile-current-plan"
+              style={styles.planCard}
+              onPress={() => setPlanDetailsProfileId(activePlan.profileId)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`${tSubscription("v2CurrentPlan")}: ${planName}`}
+              accessibilityHint={tSubscription("v2ViewBenefits")}
             >
-              <View pointerEvents="none" style={styles.planCardArc} />
               <LinearGradient
-                colors={["#FFE79D", "#E9AD2B"]}
+                colors={isDark ? ["#153D36", "#206658"] : ["#DFF6F1", "#B9E9E0"]}
                 start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.planCrown}
+                end={{ x: 1, y: 0.4 }}
+                style={styles.planCardContent}
               >
-                <FontAwesome5
-                  name="crown"
-                  size={20}
-                  color="#704409"
+                <View pointerEvents="none" style={styles.planCardArc} />
+                <PlanImage
                   accessible={false}
+                  cachePolicy="memory-disk"
+                  contentFit="contain"
+                  source={getPlanArtwork(activePlan.planCode)}
+                  style={styles.planArtwork}
                 />
+                <Text allowFontScaling style={styles.planCardText}>{planName}</Text>
               </LinearGradient>
-              <Text allowFontScaling style={styles.planCardText}>
-                {localizedPlanName(subStatus?.planCode, tSubscription)}
-              </Text>
-              <Ionicons
-                name="chevron-forward"
-                size={23}
-                color={colors.primaryText}
-                accessible={false}
-              />
-            </LinearGradient>
-          </TouchableOpacity>
+            </TouchableOpacity>
+          )}
         </View>
       )}
       <RippleRefreshScrollView
@@ -643,425 +671,185 @@ export default function ProfileScreen({
               {t("healthInfo")}
             </Text>
             {renderInformationRows(healthFields)}
+            {profile?.hasPassword && renderMenuRow({
+              title: t("changePassword"),
+              icon: "key-outline",
+              onPress: () => setShowChangePasswordModal(true),
+            })}
           </View>
         ) : (
           <>
             <View style={styles.dropdownPanel}>
-              <View style={styles.profileGroup} testID="profile-group-personal">
-                <View style={styles.profileGroupSurface}>
-                  <TouchableOpacity
-                    style={[styles.sectionHeaderRow, styles.menuSection]}
-                    onPress={openPersonalInformation}
-                    activeOpacity={0.7}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("personalInfo")}
-                  >
-                    <View style={styles.sectionHeaderLeft}>
-                      <View style={styles.sectionIcon}>
-                        <Ionicons
-                          name="person-outline"
-                          size={26}
-                          color={colors.primaryText}
-                        />
+              {renderMenuRow({
+                title: t("personalInfo"),
+                icon: "person-circle-outline",
+                onPress: openPersonalInformation,
+              })}
+              <View style={styles.menuSection} testID="profile-group-preferences">
+                {renderMenuRow({
+                  title: t("sectionPreferences"),
+                  icon: "language-outline",
+                  onPress: () => toggleSection("preferences"),
+                  expanded: expandedSections.preferences,
+                })}
+                {renderDropdown(
+                  "preferences",
+                  preferences.map(({ picker, label, icon, value }) => (
+                    <TouchableOpacity
+                      key={picker}
+                      style={styles.actionCard}
+                      onPress={() => setPreferencePicker(picker)}
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityValue={{ text: value }}
+                    >
+                      <View style={styles.rowIconWrap}>
+                        <Ionicons name={icon} size={24} color={colors.primaryText} accessible={false} />
                       </View>
-                      <Text style={styles.sectionHeading}>
-                        {t("personalInfo")}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={26}
-                      color={colors.textSecondary}
-                      accessible={false}
-                    />
-                  </TouchableOpacity>
-                </View>
+                      <View style={styles.preferenceRowText}>
+                        <Text allowFontScaling style={[styles.sectionHeading, styles.preferenceLabel]}>
+                          {label}
+                        </Text>
+                        <Text allowFontScaling style={styles.rowMeta}>{value}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))
+                )}
               </View>
-              <View style={styles.profileGroup} testID="profile-group-benefits">
-                <View style={styles.profileGroupSurface}>
-                  {/* ==================== 02 MIDDLE: TÀI KHOẢN ==================== */}
-                  <View style={styles.menuSection}>
-                    {renderSectionHeader(
-                      "account",
-                      t("sectionAccount"),
-                      <Ionicons
-                        name="person-circle-outline"
-                        size={26}
-                        color={colors.primaryText}
-                      />
-                    )}
-                    {expandedSections.account && (
-                      <View style={styles.cardsStack}>
-                        <TouchableOpacity
-                          style={styles.actionCard}
-                          onPress={() => router.push("/subscription")}
-                          activeOpacity={0.7}
-                        >
-                          <View style={styles.rowIconWrap}>
-                            <Ionicons
-                              name="star-outline"
-                              size={24}
-                              color="#f59e0b"
-                            />
-                          </View>
-                          <Text allowFontScaling style={styles.rowLabel}>
-                            {t("subscription")}
-                          </Text>
-                        </TouchableOpacity>
-
-                        {SHOW_WALLET_ENTRY && (
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={() => router.push("/wallet")}
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="wallet-outline"
-                                size={24}
-                                color="#0d9488"
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {t("wallet")}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-
-                        {/* Đổi mật khẩu (nếu tài khoản dùng mật khẩu) */}
-                        {profile?.hasPassword ? (
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={() => setShowChangePasswordModal(true)}
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="key-outline"
-                                size={24}
-                                color="#6366f1"
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {t("changePassword")}
-                            </Text>
-                          </TouchableOpacity>
-                        ) : null}
-                        <TouchableOpacity
-                          style={styles.actionCard}
-                          onPress={() => setShowDeleteModal(true)}
-                          activeOpacity={0.75}
-                          accessibilityRole="button"
-                          accessibilityLabel={ts("deleteAccountForever")}
-                        >
-                          <View style={styles.rowIconWrap}>
-                            <Ionicons
-                              name="trash-outline"
-                              size={24}
-                              color={colors.danger}
-                            />
-                          </View>
-                          <Text
-                            allowFontScaling
-                            style={[styles.rowLabel, styles.deleteAccountText]}
-                          >
-                            {ts("deleteAccountForever")}
-                          </Text>
-                        </TouchableOpacity>
+              {renderMenuRow({
+                title: t("supportHotline"),
+                icon: "headset-outline",
+                role: "link",
+                hint: ts("helpSupportDesc"),
+                onPress: () => Linking.openURL("https://zalo.me/0898888917"),
+              })}
+              {renderMenuRow({
+                title: t("rateApp"),
+                icon: "star-outline",
+                role: "link",
+                onPress: handleRateApp,
+              })}
+              <View style={styles.menuSection} testID="profile-group-policies">
+                {renderMenuRow({
+                  title: t("sectionPolicies"),
+                  icon: "document-text-outline",
+                  onPress: () => toggleSection("policies"),
+                  expanded: expandedSections.policies,
+                })}
+                {renderDropdown("policies", (
+                  <>
+                    <TouchableOpacity
+                      style={styles.actionCard}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/legal/content",
+                          params: { type: "terms" },
+                        })
+                      }
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel={ts("termsOfService")}
+                    >
+                      <View style={styles.rowIconWrap}>
+                        <Ionicons name="document-text-outline" size={24} color="#8b5cf6" accessible={false} />
                       </View>
-                    )}
-                  </View>
-                </View>
-              </View>
-              <View style={styles.profileGroup} testID="profile-group-app">
-                <View style={styles.profileGroupSurface}>
-                  {/* ==================== 02 MIDDLE: CÀI ĐẶT ==================== */}
-                  <View style={styles.menuSection}>
-                    {renderSectionHeader(
-                      "settings",
-                      t("sectionSettings"),
-                      <Ionicons
-                        name="settings-outline"
-                        size={26}
-                        color={colors.primaryText}
-                      />
-                    )}
-                    {expandedSections.settings && (
-                      <View style={styles.cardsStack}>
-                        <TouchableOpacity
-                          style={styles.actionCard}
-                          onPress={() => {
-                            setShowFontPicker(true);
-                            setShowLangPicker(false);
-                          }}
-                          activeOpacity={0.7}
-                          accessibilityRole="button"
-                          accessibilityLabel={ts("fontSize")}
-                        >
-                          <View style={styles.rowIconWrap}>
-                            <Ionicons
-                              name="text-outline"
-                              size={24}
-                              color="#0d9488"
-                            />
-                          </View>
-                          <Text allowFontScaling style={styles.rowLabel}>
-                            {ts("fontSize")}
-                          </Text>
-                          <Text allowFontScaling style={styles.rowMeta}>
-                            {fontLabel}
-                          </Text>
-                        </TouchableOpacity>
+                      <Text allowFontScaling style={styles.rowLabel}>{ts("termsOfService")}</Text>
+                    </TouchableOpacity>
 
-                        <TouchableOpacity
-                          style={styles.actionCard}
-                          onPress={() => {
-                            setShowLangPicker(true);
-                            setShowFontPicker(false);
-                          }}
-                          activeOpacity={0.7}
-                          accessibilityRole="button"
-                          accessibilityLabel={ts("language")}
-                        >
-                          <View style={styles.rowIconWrap}>
-                            <Ionicons
-                              name="language-outline"
-                              size={24}
-                              color="#10b981"
-                            />
-                          </View>
-                          <Text allowFontScaling style={styles.rowLabel}>
-                            {ts("language")}
-                          </Text>
-                          <Text allowFontScaling style={styles.rowMeta}>
-                            {langLabel}
-                          </Text>
-                        </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.actionCard}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/legal/content",
+                          params: { type: "privacy" },
+                        })
+                      }
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel={ts("privacyPolicy")}
+                    >
+                      <View style={styles.rowIconWrap}>
+                        <Ionicons name="shield-checkmark-outline" size={24} color="#14b8a6" accessible={false} />
                       </View>
-                    )}
-                  </View>
+                      <Text allowFontScaling style={styles.rowLabel}>{ts("privacyPolicy")}</Text>
+                    </TouchableOpacity>
 
-                  {/* ==================== 03 BOTTOM: TRỢ GIÚP & THÔNG TIN ==================== */}
-                  <View style={styles.menuSection}>
-                    {renderSectionHeader(
-                      "system",
-                      t("sectionSystem"),
-                      <Ionicons
-                        name="help-circle-outline"
-                        size={26}
-                        color={colors.primaryText}
-                      />
-                    )}
-                    {expandedSections.system && (
-                      <>
-                        <View style={styles.cardsStack}>
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={() => {
-                              void checkForUpdate();
-                            }}
-                            disabled={checkingUpdate}
-                            accessibilityRole="button"
-                            accessibilityState={{
-                              disabled: checkingUpdate,
-                              busy: checkingUpdate,
-                            }}
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="cloud-download-outline"
-                                size={24}
-                                color={colors.primary}
-                              />
-                            </View>
-                            {checkingUpdate ? (
-                              <LoadingIndicator color={colors.primary} label={tc("appUpdate.checking")}
-                                style={{ flex: 1, justifyContent: "flex-start" }} labelStyle={styles.rowLabel} />
-                            ) : (
-                              <Text allowFontScaling style={styles.rowLabel}>{tc("appUpdate.check")}</Text>
-                            )}
-                          </TouchableOpacity>
-                          {/* Trợ giúp qua Zalo */}
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={() =>
-                              Linking.openURL("https://zalo.me/0898888917")
-                            }
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="chatbubble-ellipses-outline"
-                                size={24}
-                                color="#0ea5e9"
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {ts("helpSupport")}
-                            </Text>
-                          </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.actionCard}
+                      onPress={() => router.push("/legal/sources")}
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel={ts("healthSources")}
+                    >
+                      <View style={styles.rowIconWrap}>
+                        <Ionicons name="book-outline" size={24} color="#0284c7" accessible={false} />
+                      </View>
+                      <Text allowFontScaling style={styles.rowLabel}>{ts("healthSources")}</Text>
+                    </TouchableOpacity>
 
-                          {/* Chia sẻ Asinu */}
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={handleShareApp}
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="share-social-outline"
-                                size={24}
-                                color="#14b8a6"
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {t("shareApp")}
-                            </Text>
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={handleRateApp}
-                            activeOpacity={0.7}
-                            accessibilityRole="link"
-                            accessibilityLabel={t("rateApp")}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="star-outline"
-                                size={24}
-                                color={colors.primaryText}
-                                accessible={false}
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {t("rateApp")}
-                            </Text>
-                          </TouchableOpacity>
-
-                          {/* Điều khoản dịch vụ */}
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={() =>
-                              router.push({
-                                pathname: "/legal/content",
-                                params: { type: "terms" },
-                              } as any)
-                            }
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="document-text-outline"
-                                size={24}
-                                color="#8b5cf6"
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {ts("termsOfService")}
-                            </Text>
-                          </TouchableOpacity>
-
-                          {/* Chính sách bảo mật */}
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={() =>
-                              router.push({
-                                pathname: "/legal/content",
-                                params: { type: "privacy" },
-                              } as any)
-                            }
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="shield-checkmark-outline"
-                                size={24}
-                                color="#14b8a6"
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {ts("privacyPolicy")}
-                            </Text>
-                          </TouchableOpacity>
-
-                          {/* Nguồn tham khảo sức khỏe */}
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={() => router.push("/legal/sources" as any)}
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="book-outline"
-                                size={24}
-                                color="#0284c7"
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {ts("healthSources")}
-                            </Text>
-                          </TouchableOpacity>
-
-                          {/* Yêu cầu xóa dữ liệu */}
-                          <TouchableOpacity
-                            style={styles.actionCard}
-                            onPress={() =>
-                              router.push({
-                                pathname: "/legal/content",
-                                params: { type: "dataDeletion" },
-                              } as any)
-                            }
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.rowIconWrap}>
-                              <Ionicons
-                                name="globe-outline"
-                                size={24}
-                                color="#0d9488"
-                              />
-                            </View>
-                            <Text allowFontScaling style={styles.rowLabel}>
-                              {ts("requestDataDeletion")}
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      </>
-                    )}
-                  </View>
-                </View>
+                    <TouchableOpacity
+                      style={styles.actionCard}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/legal/content",
+                          params: { type: "dataDeletion" },
+                        })
+                      }
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel={ts("requestDataDeletion")}
+                    >
+                      <View style={styles.rowIconWrap}>
+                        <Ionicons name="globe-outline" size={24} color="#0d9488" accessible={false} />
+                      </View>
+                      <Text allowFontScaling style={styles.rowLabel}>{ts("requestDataDeletion")}</Text>
+                    </TouchableOpacity>
+                  </>
+                ))}
               </View>
             </View>
             <View style={styles.profileFooter}>
               <TouchableOpacity
-                style={styles.logoutButton}
+                style={styles.footerButton}
+                onPress={() => setShowDeleteModal(true)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={ts("deleteAccount")}
+              >
+                <View style={styles.sectionIcon}>
+                  <Ionicons name="trash-outline" size={24} color={colors.danger} accessible={false} />
+                </View>
+                <Text allowFontScaling style={[styles.sectionHeading, styles.deleteAccountText]}>
+                  {ts("deleteAccount")}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.footerButton}
                 onPress={() => setShowLogoutModal(true)}
                 activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel={t("logout")}
               >
                 <View style={styles.sectionIcon}>
-                  <Ionicons name="log-out-outline" size={24} color={colors.primaryText} />
+                  <Ionicons name="log-out-outline" size={24} color={colors.primaryText} accessible={false} />
                 </View>
-                <Text allowFontScaling style={styles.sectionHeading}>
-                  {t("logout")}
-                </Text>
+                <Text allowFontScaling style={styles.sectionHeading}>{t("logout")}</Text>
               </TouchableOpacity>
             </View>
           </>
         )}
       </RippleRefreshScrollView>
 
-      {showPlanInfoModal && subStatus && (
+      {activePlan && planDetailsProfileId === activePlan.profileId && (
         <PlanDetailsModal
           visible
-          premium={subStatus.isAnTam}
-          currentPlanCode={subStatus.planCode}
-          expiresAt={subStatus.expiresAt}
-          onClose={() => setShowPlanInfoModal(false)}
+          premium
+          currentPlanCode={activePlan.planCode}
+          expiresAt={activePlan.expiresAt}
+          onClose={() => setPlanDetailsProfileId(null)}
           onChoosePlan={() => {
-            setShowPlanInfoModal(false);
+            setPlanDetailsProfileId(null);
             router.push("/subscription/plans");
           }}
         />
@@ -1077,23 +865,23 @@ export default function ProfileScreen({
       )}
 
       <FontSizePickerModal
-        visible={showFontPicker}
+        visible={preferencePicker === "font"}
         value={fontScale}
         onSelect={(size) => {
           setFontScale(size);
-          setShowFontPicker(false);
+          setPreferencePicker(null);
         }}
-        onClose={() => setShowFontPicker(false)}
+        onClose={() => setPreferencePicker(null)}
       />
 
       <LanguagePickerModal
-        visible={showLangPicker}
+        visible={preferencePicker === "language"}
         value={language}
         onSelect={(lang) => {
           setLanguage(lang);
-          setShowLangPicker(false);
+          setPreferencePicker(null);
         }}
-        onClose={() => setShowLangPicker(false)}
+        onClose={() => setPreferencePicker(null)}
       />
 
       {showDeleteModal && (
@@ -1275,10 +1063,8 @@ function createStyles(
       color: textSecondaryCol,
       textAlign: "right",
     },
-    dropdownPanel: { marginHorizontal: 16 },
-    profileFooter: { marginHorizontal: 16, paddingBottom: 16 },
-    profileGroup: { marginBottom: 12 },
-    profileGroupSurface: { gap: 12 },
+    dropdownPanel: { marginHorizontal: 16, gap: 12, marginBottom: 12 },
+    profileFooter: { marginHorizontal: 16, paddingBottom: 16, gap: 12 },
     menuSection: {
       backgroundColor: cardBg,
       borderRadius: 20,
@@ -1389,13 +1175,7 @@ function createStyles(
       borderWidth: 1,
       borderColor: isDark ? "#3E7F70" : "#D3F0E9",
     },
-    planCrown: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+    planArtwork: { width: 44, height: 44, flexShrink: 0 },
     planCardText: {
       flex: 1,
       fontSize: 18,
@@ -1431,7 +1211,12 @@ function createStyles(
       alignItems: "center",
       justifyContent: "center",
     },
+    dropdownClip: { overflow: "hidden" },
     cardsStack: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
       marginLeft: 14,
       marginRight: 14,
       paddingBottom: 8,
@@ -1460,13 +1245,11 @@ function createStyles(
     rowMeta: {
       fontSize: 13,
       color: textSecondaryCol,
-      marginRight: 6,
     },
-    deleteAccountText: {
-      color: colors.danger,
-      fontWeight: "600",
-    },
-    logoutButton: {
+    preferenceRowText: { flex: 1, gap: 2 },
+    preferenceLabel: { fontSize: 15 },
+    deleteAccountText: { color: colors.danger },
+    footerButton: {
       minHeight: 64,
       borderRadius: 20,
       backgroundColor: cardBg,

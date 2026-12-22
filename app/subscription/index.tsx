@@ -1,3 +1,4 @@
+import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -29,6 +30,7 @@ import { Screen } from "../../src/components/Screen";
 import { ScreenBackButton } from "../../src/components/ScreenHeaderButton";
 import { SubscriptionFAQ } from "../../src/components/SubscriptionFAQ";
 import { PlanDetailsModal } from "../../src/features/subscription/components/PlanDetailsModal";
+import { getPlanArtwork } from "../../src/features/subscription/planArtwork";
 import { localizedPlanName } from "../../src/features/subscription/planName";
 import { SubscriptionScenarioComparison } from "../../src/features/subscription/components/SubscriptionScenarioComparison";
 import { CarePlanBackground } from "../../src/features/subscription/components/CarePlanBackground";
@@ -45,11 +47,6 @@ import { showToast } from "../../src/stores/toast.store";
 import { colors, radius, spacing } from "../../src/styles";
 import { useGuardedRouter as useRouter } from "@/hooks/useGuardedRouter";
 
-const PLAN_FREE_IMG = require("../../assets/images/subscription/plan_free.png");
-const PLAN_ANTAM_IMG = require("../../assets/images/subscription/plan_antam.png");
-const PLAN_ANTAM_2_IMG = require("../../assets/images/subscription/plan_antam_2.png");
-const PLAN_ANTAM_4_IMG = require("../../assets/images/subscription/plan_antam_4.png");
-const PLAN_ANTAM_8_IMG = require("../../assets/images/subscription/plan_antam_8.png");
 const PROTECTED_HERO_SHIELD = require("../../assets/images/subscription/protected_hero_shield.png");
 const PROTECTED_UPSELL_SHIELD = require("../../assets/images/subscription/protected_upsell_shield.png");
 
@@ -71,21 +68,6 @@ function getFallbackProtectedAvatar(userId: number, index: number) {
   return PROTECTED_AVATARS[avatarIndex];
 }
 
-function getPlanImageByCode(planCode?: PlanCode, isAnTam?: boolean) {
-  switch (planCode) {
-    case "antam_2":
-      return PLAN_ANTAM_2_IMG;
-    case "antam_4":
-      return PLAN_ANTAM_4_IMG;
-    case "antam_8":
-      return PLAN_ANTAM_8_IMG;
-    case "free":
-      return PLAN_FREE_IMG;
-    default:
-      return isAnTam ? PLAN_ANTAM_IMG : PLAN_FREE_IMG;
-  }
-}
-
 type ProtectedMember = {
   userId: number;
   name: string;
@@ -102,21 +84,9 @@ type Household = {
   members: ProtectedMember[];
 };
 
-function formatDate(value: string | null, language: string) {
-  if (!value) {
-    return "";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return date.toLocaleDateString(language === "en" ? "en-US" : "vi-VN");
-}
-
 type CurrentPlanCardProps = {
   status: SubscriptionStatus | null;
   loading: boolean;
-  language: string;
   userName?: string;
   onPress: () => void;
   avatarUrl?: string;
@@ -127,13 +97,12 @@ type CurrentPlanCardProps = {
 const CurrentPlanCard = memo(function CurrentPlanCard({
   status,
   loading,
-  language,
   onPress,
   t,
   styles,
 }: CurrentPlanCardProps) {
   const isAnTam = !!status?.isAnTam;
-  const currentPlanImage = getPlanImageByCode(status?.planCode, isAnTam);
+  const currentPlanImage = getPlanArtwork(status?.planCode, isAnTam ? "antam" : "free");
 
   return (
     <Pressable
@@ -189,7 +158,7 @@ const CurrentPlanCard = memo(function CurrentPlanCard({
                   limit: status.protectedMemberLimit,
                   expiry: status.expiresAt
                     ? t("v2PaidExpiry", {
-                        date: formatDate(status.expiresAt, language),
+                        date: formatDisplayDate(status.expiresAt),
                       })
                     : "",
                 })
@@ -276,7 +245,7 @@ const PlanComparison = memo(function PlanComparison({
                 accessible={false}
                 cachePolicy="memory-disk"
                 contentFit="contain"
-                source={plan === "free" ? PLAN_FREE_IMG : PLAN_ANTAM_IMG}
+                source={getPlanArtwork(plan === "free" ? "free" : "antam")}
                 style={[styles.planChoiceImage, plan === "anTam" && styles.premiumChoiceImage]}
               />
             </View>
@@ -357,7 +326,7 @@ function memberFromConnection(
 }
 
 export default function SubscriptionScreen() {
-  const { t, i18n } = useTranslation("subscription");
+  const { t } = useTranslation("subscription");
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const scaledTypography = useScaledTypography();
@@ -571,7 +540,6 @@ export default function SubscriptionScreen() {
 
           <CurrentPlanCard
             avatarUrl={profile?.avatarUrl}
-            language={i18n.language}
             loading={loading}
             onPress={() => setCurrentPlanModal(true)}
             status={status}
@@ -585,8 +553,8 @@ export default function SubscriptionScreen() {
               <Text accessibilityLiveRegion="polite" style={styles.currentPlanSub}>
                 {expiredPlan ? t("v2PlanExpiredNotice", {
                   plan: localizedPlanName(expiredPlan, t),
-                  date: formatDate(status?.expiredAt ?? null, i18n.language),
-                }) : t("v2PlanExpiringNotice", { date: formatDate(status?.expiresAt ?? null, i18n.language) })}
+                  date: formatDisplayDate(status?.expiredAt),
+                }) : t("v2PlanExpiringNotice", { date: formatDisplayDate(status?.expiresAt) })}
               </Text>
               <Pressable accessibilityRole="button"
                 onPress={expiredPlan ? handleChoosePlan : handleManageRenewal}>

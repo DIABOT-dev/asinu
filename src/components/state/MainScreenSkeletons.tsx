@@ -86,9 +86,8 @@ export function ProfileTabSkeleton() {
           <SkeletonBlock width={112} height={112} borderRadius={56} />
         </View>
         <SkeletonBlock width="42%" height={36} />
-        <SkeletonBlock width="100%" height={64} borderRadius={20} />
       </View>
-      {[0, 1, 2, 3, 4].map((item) => (
+      {[0, 1, 2, 3, 4, 5, 6].map((item) => (
         <SkeletonCard key={item} style={styles.profileMenuRow}>
           <SkeletonBlock width={26} height={26} borderRadius={13} />
           <SkeletonBlock width="62%" height={18} />

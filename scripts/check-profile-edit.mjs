@@ -12,7 +12,7 @@ function evaluate(source, imports = {}) {
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', '__DEV__', output)(module, module.exports, id => {
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
-    if (/\.(png|jpg|webp)$/.test(id)) return 'fixture-artwork';
+    if (/\.(png|jpg|webp)$/.test(id)) return id;
     assert.ok(id in imports, `Missing profile adapter: ${id}`);
     return imports[id];
   }, false);
@@ -36,13 +36,14 @@ class ApiError extends Error {
   constructor(statusCode) { super('Fixture API failure'); this.statusCode = statusCode; }
 }
 
-function harness({ personalInformation: initialPersonalInformation = false, canGoBack = true, standalone = false, language = 'vi', bloodType = 'A+', save, uploadAvatar, multiplier = 1, isDark = false, doctorEnabled = false, profile: profileOverrides = {}, coins: coinOverrides = {}, platform = 'ios', linkError = false } = {}) {
+function harness({ personalInformation: initialPersonalInformation = false, canGoBack = true, standalone = false, language = 'vi', bloodType = 'A+', save, uploadAvatar, multiplier = 1, isDark = false, doctorEnabled = false, profile: profileOverrides = {}, coins: coinOverrides = {}, platform = 'ios', linkError = false, readSubscription } = {}) {
   const slots = [];
   let cursor = 0;
   let personalInformation = initialPersonalInformation;
   let pendingEffects = [];
+  let focusEffects = [];
   let needsRender = false;
-  const calls = { saves: [], uploads: [], toasts: [], profileWrites: [], focus: 0, routes: [], fontSizes: [], languages: [], coinReads: 0, links: [] };
+  const calls = { saves: [], uploads: [], toasts: [], profileWrites: [], focus: 0, routes: [], fontSizes: [], languages: [], coinReads: 0, links: [], subscriptionReads: 0 };
   const preferences = { fontScale: 'normal', language };
   const profile = { id: 'profile-fixture', name: 'Demo', phone: '', age: 40, gender: 'Nam',
     heightCm: 170, weightKg: 70, bloodType, chronicDiseases: [], ...profileOverrides };
@@ -100,16 +101,25 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
       Linking: { openURL: async url => {
         calls.links.push(url);
         if (linkError) throw new Error('Fixture link unavailable');
-      } }, Share: { share: async () => {} },
+      } },
     },
     '@expo/vector-icons': { FontAwesome5: 'Icon', Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' },
+    'expo-image': { Image: 'PlanImage' },
     'expo-image-picker': {
       requestMediaLibraryPermissionsAsync: async () => ({ granted: true }),
       launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: 'fixture-avatar' }] }),
       MediaTypeOptions: { Images: 'images' }, UIImagePickerPresentationStyle: { PAGE_SHEET: 'page-sheet' },
-    }, 'expo-router': { useFocusEffect: () => {} },
+    }, 'expo-router': { useFocusEffect: effect => focusEffects.push(effect) },
     '@react-native-async-storage/async-storage': { __esModule: true, default: {} },
-    'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' }, FadeIn: animation },
+    'react-native-reanimated': {
+      __esModule: true,
+      default: { View: 'AnimatedView' },
+      FadeIn: animation,
+      Easing: { inOut: easing => easing, cubic: value => value },
+      ReduceMotion: { System: 'system' },
+      useAnimatedStyle: render => render(),
+      withTiming: target => target,
+    },
     'react-i18next': { useTranslation: ns => ({ t: translate(ns), i18n: { language } }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
@@ -125,6 +135,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     '../../../src/components/GlobalToastHost': { ModalToastHost: 'ModalToastHost' },
     '../../../src/components/state/MainScreenSkeletons': { ProfileTabSkeleton: 'Skeleton' },
     '../../../src/features/auth/auth.api': { authApi: {
+      fetchProfile: async () => auth.profile,
       updateProfile: async payload => {
         calls.saves.push(payload);
         return save ? save(payload) : { ...auth.profile, ...payload };
@@ -139,8 +150,6 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     '../../../src/features/checkin-call/AndroidCallAccessCard': { AndroidCallAccessCard: 'AndroidAccessCard' },
     '../../../src/features/logs/logs.store': { useLogsStore: selector => selector({ fetchRecent: async () => {} }) },
     '../../../src/features/missions/missions.store': { useMissionsStore: selector => selector({ fetchMissions: async () => {} }) },
-    '../../../src/features/subscription/planName': { localizedPlanName: () => 'Fixture plan' },
-    '../../../src/features/subscription/components/PlanDetailsModal': { PlanDetailsModal: 'PlanDetailsModal' },
     '../../../src/stores/font-size.store': { useFontSizeStore: () => ({ scale: preferences.fontScale, multiplier,
       setScale(value) { preferences.fontScale = value; calls.fontSizes.push(value); } }) },
     '../../../src/stores/language.store': { useLanguageStore: () => ({ language: preferences.language,
@@ -150,10 +159,16 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
       scaledSize: Object.fromEntries(Object.entries(theme.typography.size).map(([key, value]) => [key, Math.round(value * multiplier)])),
     }) },
     '../../../src/hooks/useInitialLoadingGate': { useInitialLoadingGate: () => false },
-    '../../../src/lib/apiClient': { ApiError, apiClient: async () => ({}), getApiErrorMessage: (_error, t, key) => t(key) },
+    '../../../src/lib/apiClient': { ApiError, apiClient: async path => {
+      assert.equal(path, '/api/subscriptions/status');
+      calls.subscriptionReads++;
+      return readSubscription?.() ?? { ok: true, isAnTam: false, planCode: 'free' };
+    }, getApiErrorMessage: (_error, t, key) => t(key) },
     '../../../src/lib/appEnv': { isDevBuild: false, isDoctorFeaturesEnabled: doctorEnabled, isCheckinUiGalleryEnabled: false },
-    '../../../src/features/app-update/app-update.store': { useAppUpdateStore: Object.assign(selector => selector({ checking: false }), { getState: () => ({ check: async () => ({ status: 'current' }) }) }) },
     '../../../src/features/app-update/update-policy': evaluate(read('src/features/app-update/update-policy.ts')),
+    '../../../src/features/subscription/planArtwork': evaluate(read('src/features/subscription/planArtwork.ts')),
+    '../../../src/features/subscription/planName': evaluate(read('src/features/subscription/planName.ts')),
+    '../../../src/features/subscription/components/PlanDetailsModal': { PlanDetailsModal: 'PlanDetailsModal' },
     '../../../src/features/profile/ProfileMascotGreeting': { ProfileMascotGreeting: 'MascotGreeting' },
     '../../../src/features/profile/ProfileHealthcareBackground': {
       ProfileHealthcareBackground: () => evaluate(read('src/features/profile/ProfileHealthcareBackground.tsx'), {
@@ -179,7 +194,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
   };
   const { default: ProfileScreen } = evaluate(read('src/features/profile/ProfileScreen.tsx'), imports);
   const preferenceImports = {
-    'react-native': { ...imports['react-native'], Text: 'NativeText' },
+    'react-native': { ...imports['react-native'], Text: 'NativeText', useWindowDimensions: () => ({ fontScale: 1 }) },
     '@expo/vector-icons': imports['@expo/vector-icons'],
     'react-i18next': imports['react-i18next'],
     'react-native-safe-area-context': imports['react-native-safe-area-context'],
@@ -196,6 +211,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     do {
       needsRender = false;
       cursor = 0;
+      focusEffects = [];
       tree = ProfileScreen({ personalInformation, standalone });
       const effects = pendingEffects;
       pendingEffects = [];
@@ -221,7 +237,12 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
       && node.props.accessibilityLabel === title && 'expanded' in (node.props.accessibilityState || {}));
     assert.ok(header, 'Expandable section must exist'); header.props.onPress(); return render();
   };
-  return { render, showPersonalInformation, modal, fontModal, languageModal, open, toggleSection, calls,
+  const focus = () => {
+    render();
+    const cleanup = focusEffects.map(effect => effect());
+    return () => cleanup.forEach(dispose => dispose?.());
+  };
+  return { render, showPersonalInformation, modal, fontModal, languageModal, open, toggleSection, focus, calls,
     updateProfile: patch => { auth.profile = { ...auth.profile, ...patch }; },
     t:translate('profile'),tc:translate('common'),ts:translate('settings') };
 
@@ -240,37 +261,90 @@ await test('personal settings open as a standalone page with a back button above
   assert.deepEqual(direct.calls.routes, ['/(tabs)/home']);
 });
 
-await test('Help & information opens the official app review listing and reports a failed link', async () => {
+await test('Profile opens the official app review listing and reports a failed link', async () => {
   for (const [platform, url] of [
     ['ios', 'https://apps.apple.com/app/id6758967197?action=write-review'],
     ['android', 'https://play.google.com/store/apps/details?id=com.asinu.lite'],
   ]) {
     const h = harness({ platform });
-    const help = h.toggleSection(h.t('sectionSystem'));
-    const review = nodes(help).find(node => node.props.accessibilityLabel === h.t('rateApp'));
+    const review = nodes(h.render()).find(node => node.props.accessibilityLabel === h.t('rateApp'));
     assert.equal(review.props.accessibilityRole, 'link');
     await review.props.onPress();
     assert.deepEqual(h.calls.links, [url]);
   }
   const unavailable = harness({ linkError: true });
-  const help = unavailable.toggleSection(unavailable.t('sectionSystem'));
-  await nodes(help).find(node => node.props.accessibilityLabel === unavailable.t('rateApp')).props.onPress();
+  await nodes(unavailable.render()).find(node => node.props.accessibilityLabel === unavailable.t('rateApp')).props.onPress();
   assert.deepEqual(unavailable.calls.toasts, [[unavailable.t('rateAppLinkError'), 'error']]);
 });
 
 for (const language of ['vi', 'en']) {
-  await test(`${language}: profile, account and app menus keep their existing actions`, () => {
+  await test(`${language}: Profile shows the requested order and opens the support hotline in Zalo`, async () => {
     const h = harness({ language, doctorEnabled: true });
-    const tree = h.render();
-    const groups = nodes(tree).filter(node => /^profile-group-/.test(node.props?.testID || ''));
-    assert.deepEqual(groups.map(group => group.props.testID),
-      ['profile-group-personal', 'profile-group-benefits', 'profile-group-app']);
-    const dropdowns = group => nodes(group).filter(node => node.props.accessibilityRole === 'button'
-      && 'expanded' in (node.props.accessibilityState || {})).map(node => node.props.accessibilityLabel);
-    assert.deepEqual(groups.map(dropdowns), [
-      [],
-      [h.t('sectionAccount')],
-      [h.t('sectionSettings'), h.t('sectionSystem')],
+    const menu = nodes(h.render()).find(node => node.type === 'ScrollView');
+    const entries = nodes(menu).filter(node => ['button', 'link'].includes(node.props.accessibilityRole));
+    assert.deepEqual(entries.map(node => node.props.accessibilityLabel), [
+      h.t('personalInfo'), h.t('sectionPreferences'), h.t('supportHotline'),
+      h.t('rateApp'), h.t('sectionPolicies'), h.ts('deleteAccount'), h.t('logout'),
+    ]);
+    const hotline = entries.find(node => node.props.accessibilityLabel === h.t('supportHotline'));
+    assert.equal(hotline.props.accessibilityRole, 'link');
+    await hotline.props.onPress();
+    assert.deepEqual(h.calls.links, ['https://zalo.me/0898888917']);
+    h.toggleSection(h.t('sectionPreferences'));
+    const expanded = h.toggleSection(h.t('sectionPolicies'));
+    for (const hidden of [h.t('sectionAccount'), h.t('subscription'), h.t('shareApp'), h.t('sectionSettings'), h.tc('appUpdate.check')]) {
+      assert.ok(!nodes(expanded).some(node => node.type === 'Text' && node.props.children === hidden));
+    }
+    const expandedMenu = nodes(expanded).find(node => node.type === 'ScrollView');
+    for (const entry of nodes(expandedMenu).filter(node => ['button', 'link'].includes(node.props.accessibilityRole))) {
+      const hasChevron = nodes(entry).some(node => node.props.name?.startsWith('chevron-'));
+      assert.equal(hasChevron, entry.props.accessibilityState?.expanded !== undefined, entry.props.accessibilityLabel);
+    }
+  });
+  await test(`${language}: the active An Tâm plan appears on Profile and opens its benefits`, async () => {
+    const expiresAt = '2099-12-31T23:59:59.000Z';
+    let status = { ok: true, isAnTam: true, planCode: 'antam_8', expiresAt };
+    const h = harness({ language, readSubscription: () => status });
+    const card = () => nodes(h.render()).find(node => node.props.testID === 'profile-current-plan');
+    assert.equal(card(), undefined);
+    const blur = h.focus();
+    await new Promise(setImmediate);
+    assert.equal(h.calls.subscriptionReads, 1);
+    assert.ok(text(card()).includes(language === 'vi' ? 'An Tâm 8' : 'An Tam 8'));
+    const artwork = nodes(card()).find(node => node.type === 'PlanImage');
+    assert.match(artwork.props.source, /\/subscription\/plan_antam_8\.png$/);
+    assert.ok(!nodes(card()).some(node => node.props.name?.startsWith('chevron-')));
+    card().props.onPress();
+    const details = nodes(h.render()).find(node => node.type === 'PlanDetailsModal');
+    assert.equal(details.props.currentPlanCode, 'antam_8');
+    assert.equal(details.props.expiresAt, expiresAt);
+    assert.equal(details.props.premium, true);
+
+    status = { ok: true, isAnTam: false, planCode: 'free' };
+    await nodes(h.render()).find(node => node.type === 'ScrollView').props.onRefresh();
+    assert.equal(h.calls.subscriptionReads, 2);
+    assert.equal(card(), undefined);
+    assert.ok(!nodes(h.render()).some(node => node.type === 'PlanDetailsModal'));
+
+    blur();
+    h.showPersonalInformation();
+    const blurDetails = h.focus();
+    assert.equal(h.calls.subscriptionReads, 2);
+    assert.equal(card(), undefined);
+    blurDetails();
+  });
+  await test(`${language}: Policies and terms groups the existing legal destinations`, () => {
+    const h = harness({ language });
+    const group = tree => nodes(tree).find(node => node.props.testID === 'profile-group-policies');
+    const keys = ['termsOfService', 'privacyPolicy', 'healthSources', 'requestDataDeletion'];
+    assert.ok(keys.every(key => !nodes(h.render()).some(node => node.props.accessibilityLabel === h.ts(key))));
+    const entries = nodes(group(h.toggleSection(h.t('sectionPolicies'))));
+    for (const key of keys) entries.find(node => node.props.accessibilityLabel === h.ts(key)).props.onPress();
+    assert.deepEqual(h.calls.routes, [
+      { pathname: '/legal/content', params: { type: 'terms' } },
+      { pathname: '/legal/content', params: { type: 'privacy' } },
+      '/legal/sources',
+      { pathname: '/legal/content', params: { type: 'dataDeletion' } },
     ]);
   });
   await test(`${language}: opening Profile never reads coins or shows a duplicate coin entry`, () => {
@@ -279,12 +353,11 @@ for (const language of ['vi', 'en']) {
       const tree = h.render();
       assert.ok(!nodes(tree, true).some(node => node.props?.testID === 'profile-health-coins'));
       assert.equal(h.calls.coinReads, 0, 'A removed shortcut must not keep fetching its balance');
-      assert.equal(nodes(tree).filter(node => /^profile-group-/.test(node.props?.testID || '')).length, 3);
     }
   });
   await test(`${language}: all quick-action destinations stay out of expanded Profile menus`, () => {
     const h = harness({ language, doctorEnabled: true });
-    for (const section of ['sectionAccount', 'sectionSettings', 'sectionSystem']) h.toggleSection(h.t(section));
+    for (const section of ['sectionPreferences', 'sectionPolicies']) h.toggleSection(h.t(section));
     const quickActions = read('src/components/HomeFeatureGrid.tsx');
     const quickRoutes = [...quickActions.matchAll(/route:\s*['"]([^'"]+)['"]/g)].map(match => match[1]);
     for (const required of [
@@ -315,14 +388,16 @@ for (const language of ['vi', 'en']) {
     const scroll = nodes(tree).find(node => node.type === 'ScrollView');
     assert.ok(!nodes(scroll).some(node => node.type === backdrop.type));
     assert.ok(nodes(tree).some(node => node.props.testID === 'profile-identity'));
-    assert.ok(!nodes(scroll).some(node => node.props.testID === 'profile-identity'), 'The identity and plan stay fixed above the scrolling menu');
+    assert.ok(!nodes(scroll).some(node => node.props.testID === 'profile-identity'), 'The identity stays fixed above the scrolling menu');
     assert.equal(nodes(tree).filter(node => node.type === 'MascotGreeting').length, 0, 'The profile footer has no Asinu greeting');
   });
-  await test(`${language}: account deletion is under Account and its confirmation opens on the first press`, () => {
+  await test(`${language}: Delete account is above Sign out and opens its confirmation on first press`, () => {
     const h = harness({ language });
-    const expanded = h.toggleSection(h.t('sectionAccount'));
-    const button = nodes(expanded).find(node => node.props?.accessibilityLabel === h.ts('deleteAccountForever'));
-    assert.ok(button);
+    const buttons = nodes(h.render()).filter(node => node.props.accessibilityRole === 'button');
+    const index = buttons.findIndex(node => node.props.accessibilityLabel === h.ts('deleteAccount'));
+    assert.ok(index >= 0);
+    assert.equal(buttons[index + 1].props.accessibilityLabel, h.t('logout'));
+    const button = buttons[index];
     button.props.onPress();
     const modal = nodes(h.render()).find(node => node.type === 'DeleteAccountModal');
     assert.ok(modal, 'First press must show the confirmation without loading a lazy module');
@@ -337,20 +412,36 @@ for (const language of ['vi', 'en']) {
       const h=harness({language,isDark,doctorEnabled:true,profile:{hasPassword:true}});
       const initial=h.render();
       const headings=nodes(initial).filter(node=>node.props.accessibilityRole==='button'&&'expanded' in(node.props.accessibilityState||{})).map(node=>node.props.accessibilityLabel);
-      assert.deepEqual(headings,[h.t('sectionAccount'),h.t('sectionSettings'),h.t('sectionSystem')]);
-      const account=h.toggleSection(h.t('sectionAccount'));
-      assert.ok(text(account).includes(h.t('subscription')));assert.ok(text(account).includes(h.t('changePassword')));
-      assert.ok(!text(account).includes(h.t('wallet')), 'Wallet is temporarily hidden from Profile');
-      h.toggleSection(h.t('sectionSettings'));const all=h.toggleSection(h.t('sectionSystem'));
-      assert.ok(text(all).includes(h.ts('helpSupport')));
+      assert.deepEqual(headings,[h.t('sectionPreferences'),h.t('sectionPolicies')]);
+      const dropdown = (tree, section) => {
+        const group = nodes(tree).find(node => node.props.testID === `profile-group-${section}`);
+        return nodes(group, true).find(node => node.type === 'AnimatedView').props;
+      };
+      for (const [section, height] of [['preferences', 120], ['policies', 232]]) {
+        const body = dropdown(initial, section);
+        assert.equal(body.style[1].height, 0);
+        assert.equal(body.pointerEvents, 'none');
+        body.children.props.onLayout({ nativeEvent: { layout: { height } } });
+      }
+      const preferences=h.toggleSection(h.t('sectionPreferences'));
+      assert.equal(dropdown(preferences, 'preferences').style[1].height, 120);
+      assert.ok(text(preferences).includes(h.ts('language')));
+      assert.ok(!text(preferences).includes(h.t('wallet')));
+      const all=h.toggleSection(h.t('sectionPolicies'));
+      assert.equal(dropdown(all, 'policies').style[1].height, 232);
+      assert.ok(text(all).includes(h.ts('privacyPolicy')));
       assert.ok(!nodes(all).some(node=>node.props.accessibilityLabel===h.t('sectionHealth')));
       assert.ok(!text(all).includes(h.ts('doctorConsultationHistory')));assert.ok(!text(all).includes(h.ts('privacyCenterTitle')));
-      const closed=h.toggleSection(h.t('sectionAccount'));assert.ok(!text(closed).includes(h.t('subscription')));assert.ok(text(closed).includes(h.ts('helpSupport')));
+      const closed=h.toggleSection(h.t('sectionPreferences'));
+      assert.equal(dropdown(closed, 'preferences').style[1].height, 0);
+      assert.equal(dropdown(closed, 'policies').style[1].height, 232);
+      assert.ok(!nodes(closed).some(node=>node.props.accessibilityLabel===h.ts('language')));
+      assert.ok(text(closed).includes(h.ts('privacyPolicy')));
       h.open();assert.equal(h.modal().props.field,'name');
     });
     await test(`${language}/${isDark ? 'dark' : 'light'}: all data and reminder permissions have moved out of Profile`, () => {
       const h = harness({ language, isDark, doctorEnabled: true });
-      for (const section of ['sectionAccount', 'sectionSettings', 'sectionSystem']) h.toggleSection(h.t(section));
+      for (const section of ['sectionPreferences', 'sectionPolicies']) h.toggleSection(h.t(section));
       const all = nodes(h.render(), true);
       assert.ok(!all.some(node => node.props.testID === 'profile-data-controls'));
       assert.ok(!all.some(node => node.props.accessibilityLabel === h.t('sectionData')));
@@ -358,15 +449,18 @@ for (const language of ['vi', 'en']) {
         assert.ok(!all.some(node => node.type === type));
       assert.ok(!all.some(node => node.type === 'Switch'));
     });
-    await test(`${language}/${isDark ? 'dark' : 'light'}: font and language modals show previews, retain selections and dismiss without changes`, () => {
+    await test(`${language}/${isDark ? 'dark' : 'light'}: expanding preferences shows both controls and preserves their selections`, () => {
       const h = harness({ language, isDark });
-      h.toggleSection(h.t('sectionSettings'));
-      const control = key => nodes(h.render()).find(node => node.props.accessibilityRole === 'button'
+      const group = () => nodes(h.render()).find(node => node.props.testID === 'profile-group-preferences');
+      const control = key => nodes(group()).find(node => node.props.accessibilityRole === 'button'
         && node.props.accessibilityLabel === h.ts(key));
       const groups = () => nodes(nodes(h.render()).find(node => node.type === 'ScrollView'))
         .filter(node => node.props.accessibilityRole === 'radiogroup');
       const fontOptions = () => nodes(h.fontModal()).filter(node => node.props.accessibilityRole === 'radio');
       const languageOptions = () => nodes(h.languageModal()).filter(node => node.props.accessibilityRole === 'radio');
+      assert.equal(control('fontSize'), undefined);
+      assert.equal(control('language'), undefined);
+      h.toggleSection(h.t('sectionPreferences'));
       assert.equal(control('fontSize').props.accessibilityState?.expanded, undefined, 'Font size opens a modal rather than a dropdown');
       assert.equal(control('language').props.accessibilityState?.expanded, undefined, 'Language opens a modal rather than a dropdown');
       control('fontSize').props.onPress();
@@ -382,6 +476,7 @@ for (const language of ['vi', 'en']) {
       fontOptions().find(node => node.props.accessibilityLabel === h.ts('fontLarge')).props.onPress();
       assert.deepEqual(h.calls.fontSizes, ['large']);
       assert.equal(h.fontModal().props.visible, false);
+      assert.equal(control('fontSize').props.accessibilityValue.text, h.ts('fontLarge'));
       control('fontSize').props.onPress();
       assert.equal(fontOptions().find(node => node.props.accessibilityState.checked).props.accessibilityLabel, h.ts('fontLarge'));
       h.fontModal().props.onRequestClose();
@@ -399,18 +494,23 @@ for (const language of ['vi', 'en']) {
       languageOptions().find(node => node.props.accessibilityLabel === nextLabel).props.onPress();
       assert.deepEqual(h.calls.languages, [next]);
       assert.equal(h.languageModal().props.visible, false);
+      assert.equal(control('language').props.accessibilityValue.text, nextLabel);
       control('language').props.onPress();
       assert.equal(languageOptions().find(node => node.props.accessibilityState.checked).props.accessibilityLabel, nextLabel);
       h.languageModal().props.onRequestClose();
       assert.equal(h.languageModal().props.visible, false);
       assert.deepEqual(h.calls.languages, [next]);
       assert.equal(groups().length, 0);
+      h.toggleSection(h.t('sectionPreferences'));
+      assert.equal(control('fontSize'), undefined);
+      assert.equal(control('language'), undefined);
     });
   }
-  await test(`${language}: personal information and the name open a separate page without expanding or saving`, () => {
+  await test(`${language}: Personal information and the name both open the profile editor directly`, () => {
     const h = harness({ language });
+    const findEntry = tree => nodes(tree).find(node => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === h.t('personalInfo'));
     const main = h.render();
-    const entry = nodes(main).find(node => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === h.t('personalInfo'));
+    const entry = findEntry(main);
     assert.equal(entry.props.accessibilityState?.expanded, undefined);
     entry.props.onPress();
     const identity = nodes(main).find(node => node.props.testID === 'profile-identity');
@@ -421,6 +521,13 @@ for (const language of ['vi', 'en']) {
     assert.equal(h.calls.saves.length, 0);
     const menu = nodes(main).find(node => node.type === 'ScrollView');
     assert.ok(!nodes(menu).some(node => node.type === 'Text' && node.props.children === h.t('bloodType')));
+  });
+  await test(`${language}: password accounts can change their password from Personal information`, () => {
+    const h = harness({ language, profile: { hasPassword: true } });
+    const getEntry = tree => nodes(tree).find(node => node.props.accessibilityLabel === h.t('changePassword'));
+    assert.equal(getEntry(h.render()), undefined);
+    getEntry(h.showPersonalInformation()).props.onPress();
+    assert.equal(nodes(h.render()).find(node => node.type === 'LazyModal').props.visible, true);
   });
   await test(`${language}: the information page shows saved rows, opens the existing editor and goes back`, () => {
     const h = harness({ language, profile: { nationalIdentifierLast4: '4237' } });

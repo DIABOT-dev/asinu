@@ -17,12 +17,14 @@ const evaluate = (file, dependencies, extra = '') => {
       jsx: (type, props, key) => React.createElement(type, { ...props, key }),
       jsxs: (type, props, key) => React.createElement(type, { ...props, key }),
     };
+    if (name === '@/lib/display-date') return evaluate('src/lib/display-date.ts', {});
     assert.ok(Object.hasOwn(dependencies, name), `Missing adapter: ${name}`);
     return dependencies[name];
   });
   return module.exports;
 };
 const theme = evaluate('src/styles/theme.ts', {});
+const planArtwork = evaluate('src/features/subscription/planArtwork.ts', {});
 const { localizedPlanName } = evaluate('src/features/subscription/planName.ts', {});
 const native = Object.fromEntries(['View', 'Text', 'ScrollView', 'Pressable', 'Modal', 'ActivityIndicator'].map(name => [name, name]));
 native.StyleSheet = { create: value => value, hairlineWidth: 0.5 };
@@ -165,11 +167,13 @@ for (const language of ['vi', 'en']) for (const mode of ['light', 'dark']) {
     { fontScale: 1, multiplier: 1 },
     { fontScale: 1.5, multiplier: 1 },
     { fontScale: 1, multiplier: 1.25 },
+    { fontScale: 2.5, multiplier: 1 },
   ]) {
   await test(`${language}/${mode}/${os}: compact benefits keep the title, close and action outside scrolling at system scale ${fontScale}, app scale ${multiplier}`, () => {
     theme.applyTheme(mode); const h = hooks(); const t = translate(language); let chosen = 0; let width = 393;
     const preferenceModal = evaluate('src/features/profile/ProfilePreferenceModal.tsx', {
-      'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
+      'react-native': { ...native, useWindowDimensions: () => ({ fontScale }) },
+      '@expo/vector-icons': { Ionicons: 'Icon' },
       'react-i18next': { useTranslation: () => ({ t }) },
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
       '../../components/ScaledText': { ScaledText: 'Text' },
@@ -177,7 +181,7 @@ for (const language of ['vi', 'en']) for (const mode of ['light', 'dark']) {
     });
     const detailsModule = evaluate('src/features/subscription/components/PlanDetailsModal.tsx', {
       'react-native': { ...native, Platform: { OS: os }, useWindowDimensions: () => ({ width, fontScale }) },
-      '@expo/vector-icons': { Ionicons: 'Icon' },
+      '@expo/vector-icons': { MaterialCommunityIcons: 'Icon' },
       'react-i18next': { useTranslation: () => ({ t, i18n: { language } }) },
       '../../../components/ScaledText': { ScaledText: 'Text' },
       '../../../hooks/useThemeColors': { useThemeColors: () => ({ colors: theme.colors, isDark: mode === 'dark' }) },
@@ -197,6 +201,7 @@ for (const language of ['vi', 'en']) for (const mode of ['light', 'dark']) {
       '../../src/components/ScaledText': { ScaledText: 'Text' }, '../../src/components/Screen': { Screen: 'Screen' },
       '../../src/components/ScreenHeaderButton': { ScreenBackButton: 'Back' }, '../../src/components/SubscriptionFAQ': { SubscriptionFAQ: 'FAQ' },
       '../../src/features/subscription/components/PlanDetailsModal': detailsModule,
+      '../../src/features/subscription/planArtwork': planArtwork,
       '../../src/features/subscription/planName': { localizedPlanName },
       '../../src/features/subscription/components/SubscriptionScenarioComparison': { SubscriptionScenarioComparison: 'Comparison' },
       '../../src/features/subscription/components/CarePlanBackground': { CarePlanBackground: 'Background' },
@@ -256,6 +261,7 @@ for (const language of ['vi', 'en']) for (const mode of ['light', 'dark']) {
       assert.ok([...freeKeys, ...premiumKeys].every(key => !texts(nativeDialog).includes(t(`${key}Description`))), 'Quick view omits the long descriptions');
       const title = nodes(nativeDialog).find(node => node.props.accessibilityRole === 'header');
       assert.equal(title.props.children, t(key));
+      assert.equal(style(title.props.style).fontSize, Math.round(23 * Math.min(fontScale, 2)));
       assert.ok(!nodes(scroll).includes(title), 'The plan title never scrolls away');
       assert.ok(nodes(nativeDialog).some(node => node.props.accessibilityViewIsModal));
       assert.equal(nativeDialog.type, 'Modal');
@@ -267,15 +273,21 @@ for (const language of ['vi', 'en']) for (const mode of ['light', 'dark']) {
       const action = control(nativeDialog, premium ? 'iapChooseTitle' : 'upgradeNow');
       assert.ok(action); assert.ok(!nodes(scroll).includes(action), 'Action stays outside the benefit scroll area');
       assert.ok(style(action.props.style).minHeight >= 56);
-      const checkmarks = nodes(scroll).filter(node => node.type === 'View' && node.props.children?.type === 'Icon');
-      assert.equal(checkmarks.length, 6);
-      const expectedLineHeight = Math.round(Math.round(17 * multiplier) * (os === 'android' ? 1.6 : 1.5)) * fontScale;
-      const expectedCheckSize = Math.round(Math.round(16 * multiplier) * fontScale);
-      for (const wrapper of checkmarks) {
-        assert.equal(style(wrapper.props.style).height, expectedLineHeight);
-        assert.equal(style(wrapper.props.style).width, expectedCheckSize + 2);
+      const actionText = nodes(action).find(node => node.type === 'Text');
+      assert.equal(style(actionText.props.style).fontSize, Math.round(17 * Math.min(fontScale, 2)));
+      assert.ok(nodes(scroll).filter(node => node.type === 'Text')
+        .every(node => style(node.props.style).fontSize === Math.round(16 * fontScale)));
+      assert.ok(nodes(action).some(node => node.props.name === 'layers-triple-outline'));
+      const icons = nodes(scroll).filter(node => node.type === 'View' && node.props.children?.type === 'Icon');
+      assert.deepEqual(icons.map(wrapper => wrapper.props.children.props.name), premium ? [
+        'phone-outline', 'account-search-outline', 'trending-up',
+        'account-multiple-outline', 'pulse', 'hand-heart-outline',
+      ] : Array(6).fill('check-circle-outline'));
+      const expectedIconSize = Math.round(Math.round(24 * multiplier) * fontScale);
+      for (const wrapper of icons) {
+        assert.equal(style(wrapper.props.style).width, expectedIconSize);
         assert.equal(style(wrapper.props.style).flexShrink, 0);
-        assert.equal(wrapper.props.children.props.size, expectedCheckSize);
+        assert.equal(wrapper.props.children.props.size, expectedIconSize);
         assert.equal(wrapper.props.children.props.allowFontScaling, false);
         assert.equal(wrapper.props.importantForAccessibility, 'no-hide-descendants');
       }
@@ -327,9 +339,15 @@ for (const language of ['vi', 'en']) for (const mode of ['light', 'dark']) {
     const protectedMember = renderCurrent({ ...annual, isOwner: false, isProtectedMember: true, consultationCreditsAvailable: 1 });
     assert.ok(texts(protectedMember).includes(t('v2PersonalConsultations', { count: 1 })));
     assert.ok(!texts(protectedMember).includes(t('v2OwnerWithoutSlot')));
-    const paid = detailsModule.PlanDetailsModal({ visible: true, premium: true, currentPlanCode: 'antam_4', expiresAt: '2026-12-31T00:00:00Z', onClose() {}, onChoosePlan() {} });
+    const paid = detailsModule.PlanDetailsModal({ visible: true, premium: true, currentPlanCode: 'antam_4', expiresAt: '2027-11-06', onClose() {}, onChoosePlan() {} });
     assert.equal(paid.props.title, t('planNames.antam4'));
-    assert.ok(texts(paid.props.headerContent).some(value => value.includes('2026')), 'The actual expiry stays in the fixed header');
+    assert.equal(paid.props.tintedHeader, true);
+    assert.deepEqual(nodes(paid.props.titleIcon).filter(node => node.type === 'Icon').map(node => node.props.name),
+      ['shield-outline', 'heart-outline']);
+    assert.ok(nodes(paid.props.headerContent).some(node => node.props.name === 'calendar-check-outline'));
+    assert.ok(texts(paid.props.headerContent).includes(t('validUntil', { date: '06/11/2027' })));
+    const expiry = nodes(paid.props.headerContent).find(node => node.type === 'Text');
+    assert.equal(style(expiry.props.style).fontSize, Math.round(15 * Math.min(fontScale, 2)));
     assert.equal(control(paid.props.footer, 'viewPlans').props.disabled, false);
     const blocked = detailsModule.PlanDetailsModal({ visible: true, premium: false, disabled: true, onClose() {}, onChoosePlan() { throw Error('Disabled action navigated'); } });
     const blockedAction = control(blocked.props.footer, 'upgradeNow');

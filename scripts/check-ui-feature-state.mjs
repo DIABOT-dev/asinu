@@ -1970,20 +1970,19 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
-await test('profile focus and mount together request subscription status exactly once', async () => {
+await test('Profile fetches user details once per focus', async () => {
   const r = runtime(); const calls = []; let clock = 10000;
   const run = screenLifecycle('src/features/profile/ProfileScreen.tsx', text =>
-    /^use(?:Focus)?Effect\(/.test(text) && text.includes('/api/subscriptions/status'), {
-    ...r.hooks, ...r.router, personalInformation: false, Date: { now: () => clock }, lastFetchRef: { current: 0 },
-    profileReadyRef: { current: false }, setProfileReady() {}, setSubStatus() {},
-    fetchLogs: async () => { calls.push('unused-logs'); }, fetchMissions: async () => { calls.push('unused-missions'); },
-    apiClient: async path => { calls.push(path); return {}; },
-    authApi: { fetchProfile: async () => null }, useAuthStore: { setState() {} },
+    text.startsWith('useFocusEffect(') && text.includes('authApi'), {
+    ...r.hooks, ...r.router, Date: { now: () => clock }, lastFetchRef: { current: 0 },
+    profileReadyRef: { current: false }, setProfileReady() {},
+    authApi: { fetchProfile: async () => { calls.push('profile'); return null; } },
+    useAuthStore: { setState() {} },
   });
   await r.settle(run); await r.settle(run);
-  assert.deepEqual(calls, ['/api/subscriptions/status']);
+  assert.deepEqual(calls, ['profile']);
   r.blur(); clock += 4000; r.focus(); await flush();
-  assert.equal(calls.length, 2, 'returning to profile still refreshes plan expiry'); r.blur();
+  assert.deepEqual(calls, ['profile', 'profile']); r.blur();
 });
 
 await test('missions mount and focus share one load, and loading status does not cancel it', async () => {

@@ -15,12 +15,9 @@ import {
   type LocalProduct,
 } from "./iap.service";
 import { SubscriptionFeedbackModal, type SubscriptionFeedback } from "./SubscriptionFeedbackModal";
+import { getPlanArtwork } from "../subscription/planArtwork";
 import { localizedPlanName } from "../subscription/planName";
 import { RestoreLink } from "./RestoreLink";
-
-const PLAN_ANTAM_2_IMG = require("../../../assets/images/subscription/plan_antam_2.png");
-const PLAN_ANTAM_4_IMG = require("../../../assets/images/subscription/plan_antam_4.png");
-const PLAN_ANTAM_8_IMG = require("../../../assets/images/subscription/plan_antam_8.png");
 
 const PLAN_ORDER = ["antam_2", "antam_4", "antam_8"] as const;
 const SUPPORTED_PLAN_CODES = new Set<string>(PLAN_ORDER);
@@ -191,32 +188,6 @@ export function IapPurchaseCard({
       currentBillingPeriod === product.billing_period;
     const isPopular = product.plan_code === "antam_4";
 
-    const getPlanAvatar = () => {
-      let source = PLAN_ANTAM_4_IMG;
-      switch (product.plan_code) {
-        case "antam_2":
-          source = PLAN_ANTAM_2_IMG;
-          break;
-        case "antam_4":
-          source = PLAN_ANTAM_4_IMG;
-          break;
-        case "antam_8":
-          source = PLAN_ANTAM_8_IMG;
-          break;
-      }
-
-      return (
-        <View style={styles.cardAvatarWrap}>
-          <Image
-            cachePolicy="memory-disk"
-            contentFit="contain"
-            source={source}
-            style={styles.cardAvatarImg}
-          />
-        </View>
-      );
-    };
-
     // Plan comparison uses the V2 VND catalogue; Store billing keeps its native price.
     const displayPrice = formatVnd(product.display_price_vnd, i18n.language);
     const features = [
@@ -267,7 +238,15 @@ export function IapPurchaseCard({
         <View style={[styles.planCardContent, wide && styles.planCardContentWide]}>
           <View style={[styles.planSummary, wide && styles.planSummaryWide]}>
             <View style={styles.planIdentity}>
-              {getPlanAvatar()}
+              <View style={styles.cardAvatarWrap}>
+                <Image
+                  accessible={false}
+                  cachePolicy="memory-disk"
+                  contentFit="contain"
+                  source={getPlanArtwork(product.plan_code, "antam_4")}
+                  style={styles.cardAvatarImg}
+                />
+              </View>
               <Text
                 allowFontScaling
                 style={[styles.planTitle, active && styles.planTitleActive]}
