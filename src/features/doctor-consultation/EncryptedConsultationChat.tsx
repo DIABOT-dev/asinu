@@ -15,59 +15,6 @@ import type { EncryptedText, openNativeEncryptedChat } from "./native-encrypted-
 
 type Connection = Awaited<ReturnType<typeof openNativeEncryptedChat>>;
 type Phase = "loading" | "setup" | "recover" | "open" | "error";
-const copy = {
-  vi: {
-    pendingTitle: "Cuộc tư vấn",
-    title: "Hội thoại mã hóa đầu cuối",
-    loading: "Đang mở hội thoại…",
-    unavailable: "Chưa mở được hội thoại. Vui lòng thử lại.",
-    retry: "Thử lại",
-    pin: "PIN 6 số",
-    setup: "Tạo PIN khôi phục",
-    recover: "Khôi phục bằng PIN",
-    code: "Mã khôi phục",
-    useCode: "Dùng mã khôi phục",
-    saveCode: "Lưu mã này để khôi phục khi quên PIN.",
-    confirm: "Tôi đã lưu mã",
-    failed: "Thao tác chưa thành công. Vui lòng thử lại.",
-    pinLeft: (count: number) => count > 0
-      ? `PIN chưa đúng. Còn ${count} lượt thử.`
-      : "Đã hết lượt nhập PIN. Hãy dùng mã khôi phục.",
-    empty: "Chưa có tin nhắn.",
-    locked: "Đang chờ khóa giải mã",
-    send: "Gửi tin nhắn",
-    draft: "Nhập tin nhắn",
-    closed: "Ca tư vấn đã đóng. Bạn vẫn có thể xem lại tin nhắn.",
-  },
-  en: {
-    pendingTitle: "Consultation",
-    title: "End-to-end encrypted chat",
-    loading: "Opening the conversation…",
-    unavailable: "Unable to open the conversation. Please try again.",
-    retry: "Try again",
-    pin: "6-digit PIN",
-    setup: "Create a recovery PIN",
-    recover: "Restore with PIN",
-    code: "Recovery code",
-    useCode: "Use a recovery code",
-    saveCode: "Save this code in case you forget your PIN.",
-    confirm: "I saved the code",
-    failed: "The action failed. Please try again.",
-    pinLeft: (count: number) => count > 0
-      ? `Incorrect PIN. ${count} attempts remaining.`
-      : "No PIN attempts remain. Use your recovery code.",
-    empty: "No messages yet.",
-    locked: "Waiting for a decryption key",
-    send: "Send message",
-    draft: "Write a message",
-    closed: "This consultation is closed. You can still review its messages.",
-  },
-};
-
-function useCopy() {
-  const { i18n } = useTranslation("home");
-  return i18n.language.startsWith("en") ? copy.en : copy.vi;
-}
 
 function ChatFrame({ title, children }: { title: string; children: ReactNode }) {
   const router = useGuardedRouter();
@@ -96,16 +43,16 @@ function ChatButton({ title, onPress, disabled }: {
 }
 
 export function ConsultationEncryptionPending({ error, retry }: { error?: boolean; retry: () => void }) {
-  const t = useCopy();
+  const { t } = useTranslation("home");
   const { colors } = useThemeColors();
   return (
-    <ChatFrame title={t.pendingTitle}>
+    <ChatFrame title={t("doctorConsultationEncryptedChat.pendingTitle")}>
       <View style={styles.panel}>
         {!error && <LoadingIndicator />}
         <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-          {error ? t.unavailable : t.loading}
+          {error ? t("doctorConsultationEncryptedChat.unavailable") : t("doctorConsultationEncryptedChat.loading")}
         </Text>
-        {error && <ChatButton title={t.retry} onPress={retry} />}
+        {error && <ChatButton title={t("doctorConsultationEncryptedChat.retry")} onPress={retry} />}
       </View>
     </ChatFrame>
   );
@@ -114,7 +61,7 @@ export function ConsultationEncryptionPending({ error, retry }: { error?: boolea
 export function EncryptedConsultationChat({ taskId, tenantId, session }: {
   taskId: string; tenantId: string; session: EncryptedConsultationSession;
 }) {
-  const t = useCopy();
+  const { t } = useTranslation("home");
   const { colors } = useThemeColors();
   const [phase, setPhase] = useState<Phase>("loading");
   const [attempt, setAttempt] = useState(0);
@@ -170,13 +117,13 @@ export function EncryptedConsultationChat({ taskId, tenantId, session }: {
       else {
         const remaining = await chat.unlock(pin);
         if (remaining !== undefined) {
-          setProblem(t.pinLeft(remaining));
+          setProblem(remaining > 0 ? t("doctorConsultationEncryptedChat.pinLeft", { count: remaining }) : t("doctorConsultationEncryptedChat.pinExhausted"));
           return;
         }
       }
       setPhase("open");
     } catch {
-      setProblem(t.failed);
+      setProblem(t("doctorConsultationEncryptedChat.failed"));
     } finally {
       setBusy(false);
     }
@@ -190,7 +137,7 @@ export function EncryptedConsultationChat({ taskId, tenantId, session }: {
       await connection.current.send(draft.trim());
       setDraft("");
     } catch {
-      setProblem(t.failed);
+      setProblem(t("doctorConsultationEncryptedChat.failed"));
     } finally {
       setBusy(false);
     }
@@ -199,37 +146,37 @@ export function EncryptedConsultationChat({ taskId, tenantId, session }: {
   const text = { color: colors.textPrimary };
   const field = [styles.field, text, { borderColor: colors.border }];
   return (
-    <ChatFrame title={t.title}>
+    <ChatFrame title={t("doctorConsultationEncryptedChat.title")}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        {phase === "loading" && <View style={styles.panel}><LoadingIndicator /><Text style={text}>{t.loading}</Text></View>}
+        {phase === "loading" && <View style={styles.panel}><LoadingIndicator /><Text style={text}>{t("doctorConsultationEncryptedChat.loading")}</Text></View>}
         {phase === "error" && (
           <View style={styles.panel}>
-            <Text style={text}>{t.unavailable}</Text>
-            <ChatButton title={t.retry} onPress={() => setAttempt((value) => value + 1)} />
+            <Text style={text}>{t("doctorConsultationEncryptedChat.unavailable")}</Text>
+            <ChatButton title={t("doctorConsultationEncryptedChat.retry")} onPress={() => setAttempt((value) => value + 1)} />
           </View>
         )}
         {(phase === "setup" || phase === "recover") && (
           <View style={styles.panel}>
             {savedCode ? (
               <>
-                <Text style={text}>{t.saveCode}</Text>
+                <Text style={text}>{t("doctorConsultationEncryptedChat.saveCode")}</Text>
                 <Text selectable style={field}>{savedCode}</Text>
-                <ChatButton title={t.confirm} onPress={() => { setSavedCode(""); setPhase("open"); }} />
+                <ChatButton title={t("doctorConsultationEncryptedChat.confirm")} onPress={() => { setSavedCode(""); setPhase("open"); }} />
               </>
             ) : (
               <>
-                <Text style={text}>{withCode ? t.code : t.pin}</Text>
-                <TextInput style={field} accessibilityLabel={withCode ? t.code : t.pin}
+                <Text style={text}>{withCode ? t("doctorConsultationEncryptedChat.code") : t("doctorConsultationEncryptedChat.pin")}</Text>
+                <TextInput style={field} accessibilityLabel={withCode ? t("doctorConsultationEncryptedChat.code") : t("doctorConsultationEncryptedChat.pin")}
                   secureTextEntry keyboardType={withCode ? "default" : "number-pad"}
                   autoComplete="off" autoCorrect={false} autoCapitalize="none"
                   maxLength={withCode ? 100 : 6} editable={!busy}
                   value={withCode ? code : pin}
                   onChangeText={(value) => withCode ? setCode(value) : setPin(value.replace(/\D/g, ""))} />
-                <ChatButton title={phase === "setup" ? t.setup : withCode ? t.useCode : t.recover}
+                <ChatButton title={phase === "setup" ? t("doctorConsultationEncryptedChat.setup") : withCode ? t("doctorConsultationEncryptedChat.useCode") : t("doctorConsultationEncryptedChat.recover")}
                   disabled={busy || (withCode ? !code.trim() : pin.length !== 6)}
                   onPress={() => void authenticate()} />
                 {phase === "recover" && (
-                  <ChatButton title={withCode ? t.recover : t.useCode} disabled={busy}
+                  <ChatButton title={withCode ? t("doctorConsultationEncryptedChat.recover") : t("doctorConsultationEncryptedChat.useCode")} disabled={busy}
                     onPress={() => { setPin(""); setCode(""); setProblem(""); setWithCode(!withCode); }} />
                 )}
               </>
@@ -240,13 +187,13 @@ export function EncryptedConsultationChat({ taskId, tenantId, session }: {
           <>
             <ScrollView ref={transcript} style={styles.screen} contentContainerStyle={styles.chat}
               onContentSizeChange={() => transcript.current?.scrollToEnd({ animated: false })}>
-              {!items.length && <Text style={text}>{t.empty}</Text>}
+              {!items.length && <Text style={text}>{t("doctorConsultationEncryptedChat.empty")}</Text>}
               {items.map((item) => (
                 <View key={item.id} style={[
                   styles.bubble,
                   { alignSelf: item.own ? "flex-end" : "flex-start", backgroundColor: colors.surface },
                 ]}>
-                  <Text style={text}>{item.text ?? t.locked}</Text>
+                  <Text style={text}>{item.text ?? t("doctorConsultationEncryptedChat.locked")}</Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
                     {new Date(item.timestamp).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
                   </Text>
@@ -255,15 +202,15 @@ export function EncryptedConsultationChat({ taskId, tenantId, session }: {
             </ScrollView>
             {session.can_send ? (
               <View style={styles.composer}>
-                <TextInput style={[...field, styles.screen]} placeholder={t.draft} accessibilityLabel={t.draft}
+                <TextInput style={[...field, styles.screen]} placeholder={t("doctorConsultationEncryptedChat.draft")} accessibilityLabel={t("doctorConsultationEncryptedChat.draft")}
                   value={draft} editable={!busy} onChangeText={setDraft} multiline maxLength={4000} />
-                <Pressable accessibilityRole="button" accessibilityLabel={t.send}
+                <Pressable accessibilityRole="button" accessibilityLabel={t("doctorConsultationEncryptedChat.send")}
                   disabled={busy || !draft.trim()} onPress={() => void send()}
                   style={[styles.button, (busy || !draft.trim()) && styles.disabled]}>
                   <Ionicons name="send" size={19} color="#fff" />
                 </Pressable>
               </View>
-            ) : <Text style={[text, styles.notice]}>{t.closed}</Text>}
+            ) : <Text style={[text, styles.notice]}>{t("doctorConsultationEncryptedChat.closed")}</Text>}
           </>
         )}
         {problem ? <Text accessibilityLiveRegion="polite" style={[text, styles.notice]}>{problem}</Text> : null}
