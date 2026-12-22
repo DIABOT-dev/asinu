@@ -221,9 +221,9 @@ export function IapPurchaseCard({
     const displayPrice = formatVnd(product.display_price_vnd, i18n.language);
     const features = [
       t("iapProtectMembersShort", { count: product.protected_members }),
-      ...(period === "yearly" ? [product.consultation_credits > 0
+      product.consultation_credits > 0
         ? t("iapConsultationCount", { count: product.consultation_credits })
-        : t("iapNoConsultation")] : [t("iapNoConsultation")]),
+        : t("iapNoConsultation"),
       t("iapAiCallcenterShort"),
       t("iapFamilyCallsShort"),
       t("iapHealthHistoryShort"),

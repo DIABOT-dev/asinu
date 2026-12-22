@@ -7,6 +7,7 @@ export type SubscriptionStatus = {
   tier: "free" | "antam";
   isAnTam: boolean;
   isOwner: boolean;
+  isProtectedMember?: boolean;
   ownerUserId: number;
   protectedMemberLimit: number;
   protectedMemberCount: number;
@@ -14,4 +15,7 @@ export type SubscriptionStatus = {
   billingPeriod: "monthly" | "yearly" | null;
   expiresAt: string | null;
   consultationCredits: number;
+  consultationCreditsAvailable?: number;
+  expiredPlanCode?: PlanCode | null;
+  expiredAt?: string | null;
 };

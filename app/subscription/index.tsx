@@ -11,6 +11,8 @@ import React, {
 } from "react";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
+  AppState,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -192,6 +194,19 @@ const CurrentPlanCard = memo(function CurrentPlanCard({
                     : "",
                 })
               : t("v2FreeMeta")}
+          </Text>
+        )}
+        {!loading && status && Number.isInteger(status.connectionLimit) && (
+          <Text style={styles.currentPlanSub}>
+            {t("v2ConnectionLimit", { count: status.connectionLimit })}
+          </Text>
+        )}
+        {!loading && status?.isAnTam && status.isOwner && status.isProtectedMember === false && (
+          <Text style={styles.currentPlanSub}>{t("v2OwnerWithoutSlot")}</Text>
+        )}
+        {!loading && status?.billingPeriod === "yearly" && status.consultationCreditsAvailable !== undefined && (
+          <Text style={styles.currentPlanSub}>
+            {t("v2PersonalConsultations", { count: status.consultationCreditsAvailable })}
           </Text>
         )}
       </View>
@@ -382,7 +397,14 @@ export default function SubscriptionScreen() {
   useFocusEffect(useCallback(() => {
     let active = true;
     void refresh(() => active);
-    return () => { active = false; setCurrentPlanModal(false); };
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refresh(() => active);
+    });
+    return () => {
+      active = false;
+      listener.remove();
+      setCurrentPlanModal(false);
+    };
   }, [currentUserId, refresh]));
 
   const connectionAvatarMap = useMemo(() => {
@@ -404,36 +426,38 @@ export default function SubscriptionScreen() {
     const activeIds = new Set(
       household?.members.map((member) => member.userId) ?? []
     );
-    return connections
+    const relatives = connections
       .map((connection) =>
         memberFromConnection(connection, currentUserId, t("v2Relative"))
       )
       .filter((member) => member.userId > 0 && !activeIds.has(member.userId));
-  }, [connections, currentUserId, household?.members, t]);
+    if (status?.isOwner && status.isProtectedMember === false && currentUserId > 0) {
+      relatives.unshift({ userId: currentUserId, name: profile?.name || t("v2You"), avatarUrl: profile?.avatarUrl || null });
+    }
+    return relatives;
+  }, [connections, currentUserId, household?.members, profile?.name, profile?.avatarUrl, status, t]);
 
+  const ownsDisplayedPlan = status?.isOwner === true && household?.ownerUserId === status.ownerUserId;
   const protectedMemberCount =
-    household?.protectedMemberCount ?? status?.protectedMemberCount ?? (status?.isAnTam ? 1 : 1);
+    (ownsDisplayedPlan ? household?.protectedMemberCount : status?.protectedMemberCount) ?? 1;
   const protectedMemberLimit =
-    household?.protectedMemberLimit ?? status?.protectedMemberLimit ?? 1;
-  const canManageProtectedMembers = !!status?.isOwner && !!status?.isAnTam;
+    (ownsDisplayedPlan ? household?.protectedMemberLimit : status?.protectedMemberLimit) ?? 1;
+  const canManageProtectedMembers = ownsDisplayedPlan && status.isAnTam;
   const protectedSlotsFull = protectedMemberCount >= protectedMemberLimit;
 
   const displayMembers = useMemo(() => {
-    if (household?.members && household.members.length > 0) {
-      return household.members;
-    }
-    if (profile?.name) {
+    if (ownsDisplayedPlan && household) return household.members;
+    if (status && !status.isOwner && profile) {
       return [
         {
           userId: currentUserId,
-          name: profile.name,
+          name: profile.name || t("v2You"),
           avatarUrl: profile.avatarUrl || null,
-          role: "owner" as const,
         },
       ];
     }
     return [];
-  }, [household?.members, profile?.avatarUrl, profile?.name, currentUserId]);
+  }, [household, ownsDisplayedPlan, profile, status, currentUserId, t]);
 
   const addMember = useCallback(
     async (userId: number) => {
@@ -481,6 +505,19 @@ export default function SubscriptionScreen() {
   const handleChoosePlan = useCallback(() => {
     router.push("/subscription/plans");
   }, [router]);
+
+  const handleManageRenewal = useCallback(() => {
+    const storeUrl = Platform.OS === "ios"
+      ? "https://apps.apple.com/account/subscriptions"
+      : "https://play.google.com/store/account/subscriptions";
+    void Linking.openURL(storeUrl).catch(() => showToast(t("v2RenewalOpenError"), "error"));
+  }, [t]);
+
+  const expiry = Date.parse(status?.expiresAt ?? "");
+  const shouldCheckRenewal = status?.isOwner && status.isAnTam && status.expiresAt &&
+    expiry <= Date.now() + 3 * 24 * 60 * 60 * 1000;
+  const expiredPlan = status?.isOwner && !status.isAnTam && status.expiredPlanCode && status.expiredAt
+    ? status.expiredPlanCode : null;
 
   return (
     <Screen>
@@ -542,6 +579,21 @@ export default function SubscriptionScreen() {
             t={t}
             userName={profile?.name}
           />
+
+          {!loading && (shouldCheckRenewal || expiredPlan) && (
+            <View style={styles.renewalNotice}>
+              <Text accessibilityLiveRegion="polite" style={styles.currentPlanSub}>
+                {expiredPlan ? t("v2PlanExpiredNotice", {
+                  plan: localizedPlanName(expiredPlan, t),
+                  date: formatDate(status?.expiredAt ?? null, i18n.language),
+                }) : t("v2PlanExpiringNotice", { date: formatDate(status?.expiresAt ?? null, i18n.language) })}
+              </Text>
+              <Pressable accessibilityRole="button"
+                onPress={expiredPlan ? handleChoosePlan : handleManageRenewal}>
+                <Text style={styles.renewalAction}>{t(expiredPlan ? "v2Resubscribe" : "v2ManageRenewal")}</Text>
+              </Pressable>
+            </View>
+          )}
 
           <View style={styles.faqWrapper}>
             <SubscriptionFAQ />
@@ -654,6 +706,9 @@ export default function SubscriptionScreen() {
               <View style={styles.sheetSectionDivider} />
             </View>
 
+            {status && !status.isOwner && (
+              <Text style={styles.sheetBody}>{t("v2ProtectedByFamily", { plan: localizedPlanName(status.planCode, t) })}</Text>
+            )}
             {displayMembers.length === 0 ? (
               <Text style={styles.sheetEmptyText}>{t("v2NoProtectedYet")}</Text>
             ) : (
@@ -671,8 +726,7 @@ export default function SubscriptionScreen() {
                     index
                   );
                   const isOwner =
-                    member.userId === household?.ownerUserId ||
-                    member.userId === currentUserId;
+                    member.userId === status?.ownerUserId;
 
                   return (
                     <Pressable
@@ -959,6 +1013,14 @@ function createStyles(
       height: 48,
       width: 48,
     },
+    renewalNotice: {
+      backgroundColor: colors.primaryLight,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    renewalAction: { color: colors.primaryText, fontWeight: "700", paddingVertical: spacing.xs },
     currentPlanInfo: { flex: 1, minWidth: 0 },
     currentPlanTitleRow: {
       alignItems: "center",

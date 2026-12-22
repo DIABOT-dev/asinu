@@ -91,7 +91,7 @@ export default function SubscriptionPlansScreen() {
                 : t("iapCurrentPlanName", { plan: localizedPlanName(status.planCode, t) })}
             </Text> : null}
             <IapPurchaseCard
-              initialPlanCode={assistant_plan}
+              initialPlanCode={assistant_plan ?? status.expiredPlanCode ?? undefined}
               initialBillingPeriod={assistant_billing === 'monthly' || assistant_billing === 'yearly' ? assistant_billing : undefined}
               currentPlanCode={status.planCode}
               currentBillingPeriod={status.billingPeriod}

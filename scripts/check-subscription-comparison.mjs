@@ -313,6 +313,20 @@ for (const language of ['vi', 'en']) for (const mode of ['light', 'dark']) {
       status, loading: false, language, t, onPress: () => { currentOpened++; }, styles: inspection.createStyles(theme.typography, mode === 'dark'),
     });
     current.props.onPress(); assert.equal(currentOpened, 1);
+    const annual = {
+      planCode: 'antam_4', isAnTam: true, isOwner: true, isProtectedMember: false,
+      protectedMemberCount: 4, protectedMemberLimit: 4,
+      connectionLimit: 20, billingPeriod: 'yearly', consultationCreditsAvailable: 0,
+    };
+    const renderCurrent = nextStatus => h.render(inspection.CurrentPlanCard.type, {
+      status: nextStatus, loading: false, language, t, styles: inspection.createStyles(theme.typography, mode === 'dark'),
+    });
+    assert.ok(texts(renderCurrent(annual)).includes(t('v2ConnectionLimit', { count: 20 })));
+    assert.ok(texts(renderCurrent(annual)).includes(t('v2OwnerWithoutSlot')));
+    assert.ok(texts(renderCurrent(annual)).includes(t('v2PersonalConsultations', { count: 0 })));
+    const protectedMember = renderCurrent({ ...annual, isOwner: false, isProtectedMember: true, consultationCreditsAvailable: 1 });
+    assert.ok(texts(protectedMember).includes(t('v2PersonalConsultations', { count: 1 })));
+    assert.ok(!texts(protectedMember).includes(t('v2OwnerWithoutSlot')));
     const paid = detailsModule.PlanDetailsModal({ visible: true, premium: true, currentPlanCode: 'antam_4', expiresAt: '2026-12-31T00:00:00Z', onClose() {}, onChoosePlan() {} });
     assert.equal(paid.props.title, t('planNames.antam4'));
     assert.ok(texts(paid.props.headerContent).some(value => value.includes('2026')), 'The actual expiry stays in the fixed header');
