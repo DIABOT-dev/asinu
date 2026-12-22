@@ -475,12 +475,17 @@ for (const screen of ['blood-pressure', 'glucose', 'water']) {
     assert.equal(h.calls.latest, 0, 'New entry must not fetch a previous measurement');
     await h.save();
     assert.equal(h.calls.writes.length, 0, 'An empty entry cannot resave a previous measurement');
+    const notesField = () => h.all().find(node => node.type === 'Field' && node.props.label === h.t('notes'));
+    if (screen === 'water') {
+      notesField().props.onChangeText('draft');
+    } else {
+      assert.equal(notesField(), undefined, `${screen} has no manual notes field`);
+    }
     h.all().find(node => node.type === 'NumericInput').props.onChangeText('123');
-    h.all().find(node => node.type === 'Field' && node.props.label === h.t('notes')).props.onChangeText('draft');
     assert.equal(h.values()[0], '123');
     h.refocus(); await h.ready();
     assert.deepEqual(h.values(), expected);
-    assert.equal(h.all().find(node => node.type === 'Field' && node.props.label === h.t('notes')).props.value, '');
+    if (screen === 'water') assert.equal(notesField().props.value, '');
     h.all().find(node => node.type === 'NumericInput').props.onChangeText('456');
     h.switchAccount({ id: 'other', age: 40 }); await h.ready();
     assert.deepEqual(h.values(), expected);
@@ -492,10 +497,11 @@ for (const screen of ['blood-pressure', 'glucose', 'water']) {
       const parsed = screen === 'glucose'
         ? { log_type: 'glucose', value: 142, context: 'post_meal' }
         : { log_type: 'blood_pressure', systolic: 125, diastolic: 82, pulse: 70 };
-      h.all().find(node => node.type === 'VoiceInput').props.onParsed({ ok: true, parsed });
+      h.all().find(node => node.type === 'VoiceInput').props.onParsed({ ok: true, parsed: { ...parsed, notes: 'Spoken note' } });
       assert.deepEqual(h.values(), screen === 'glucose' ? ['142'] : ['125', '82']);
       await h.save();
       assert.equal(h.calls.writes.length, 1, 'Explicit new voice measurement can still be saved');
+      assert.equal(h.calls.writes[0].notes, 'Spoken note');
     }
     h.blur();
   });

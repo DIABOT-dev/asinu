@@ -340,20 +340,6 @@ export default function BloodPressureLogScreen() {
                 />
               </Animated.View>
 
-              {/* Notes */}
-              <Animated.View entering={FadeInDown.delay(340).duration(400).springify()}>
-                <View style={styles.sectionCard}>
-                  <TextInput
-                    style={styles.plainInput}
-                    label={t('notes')}
-                    value={notes}
-                    onChangeText={setNotes}
-                    multiline
-                    placeholder={t('notesPlaceholder')}
-                  />
-                </View>
-              </Animated.View>
-
               <View style={{ height: insets.bottom + spacing.xl }} />
             </ScrollView>
           )}

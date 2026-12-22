@@ -25,7 +25,6 @@ import { ScaledText as Text } from '../../src/components/ScaledText';
 import { ScaledTextInput as RNTextInput } from '../../src/components/ScaledTextInput';
 import { LogEntryHeader } from '../../src/components/LogEntryHeader';
 import { Screen } from '../../src/components/Screen';
-import { TextInput } from '../../src/components/TextInput';
 import { VoiceLogButton } from '../../src/components/VoiceLogButton';
 import { VoiceParseResult } from '../../src/features/logs/voice.api';
 import { ReadingLevelIndicator } from '../../src/features/logs/ReadingLevelIndicator';
@@ -288,20 +287,6 @@ export default function GlucoseLogScreen() {
                 />
               </Animated.View>
 
-              {/* Notes */}
-              <Animated.View entering={FadeInDown.delay(360).duration(400).springify()}>
-                <View style={styles.sectionCard}>
-                  <TextInput
-                    style={styles.plainInput}
-                    label={t('notes')}
-                    value={notes}
-                    onChangeText={setNotes}
-                    multiline
-                    placeholder={t('notesPlaceholder')}
-                  />
-                </View>
-              </Animated.View>
-
               <View style={{ height: insets.bottom + spacing.xl }} />
             </ScrollView>
         </KeyboardAvoidingView>
@@ -397,13 +382,6 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>) {
       backgroundColor: 'transparent',
       paddingVertical: spacing.sm,
       gap: spacing.md,
-    },
-    plainInput: {
-      backgroundColor: 'transparent',
-      borderRadius: 0,
-      borderWidth: 0,
-      paddingHorizontal: 0,
-      minHeight: 48,
     },
     sectionLabel: {
       fontSize: typography.size.sm,
