@@ -262,7 +262,7 @@ await test("both subscription catalogs and FAQs contain no chatbot benefits", ()
     );
     assert.match(
       catalog.faq.a1,
-      language === "en" ? /logs by voice/i : /nhập log bằng giọng nói/i
+      language === "en" ? /log readings by voice/i : /nhập chỉ số bằng giọng nói/i
     );
     assert.match(catalog.v2FreeFeature1, /check-in/i);
     assert.match(
@@ -271,7 +271,7 @@ await test("both subscription catalogs and FAQs contain no chatbot benefits", ()
     );
     assert.match(
       catalog.faq.a6,
-      language === "en" ? /AI call center/i : /tổng đài viên AI/i
+      language === "en" ? /AI check-in calls/i : /cuộc gọi check-in AI/i
     );
   }
 });

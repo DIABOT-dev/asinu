@@ -131,7 +131,7 @@
     "q5": "Người liên hệ khẩn cấp có tính vào số suất không?",
     "a5": "Người liên hệ khẩn cấp không dùng suất bảo vệ. Nếu là người thân trong Vòng kết nối, họ vẫn thuộc hạn mức kết nối của tài khoản.",
     "q6": "Điều gì xảy ra khi một người bỏ lỡ check-in?",
-    "a6": "Sau 7 ngày không check-in, người thân có quyền nhận cảnh báo được báo trong app. Với An Tâm, nếu người được bảo vệ đã bật cuộc gọi check-in và có thiết bị nhận cuộc gọi, Asinu gọi sau giờ chờ. Nếu cần liên hệ gia đình, Asinu gọi người thân đã bật quyền nhận và xác nhận cảnh báo trong số vòng gọi đã đặt.",
+    "a6": "Sau 7 ngày không check-in, người thân có quyền nhận cảnh báo được báo trong app. Với An Tâm, nếu người được bảo vệ đã bật cuộc gọi check-in AI và có thiết bị nhận cuộc gọi, Asinu gọi sau giờ chờ. Nếu cần liên hệ gia đình, Asinu gọi người thân đã bật quyền nhận và xác nhận cảnh báo trong số vòng gọi đã đặt.",
     "q7": "Tín hiệu sớm hoạt động như thế nào?",
     "a7": "Mọi người đều có thể tự xem Tín hiệu sớm của mình. Với người được bảo vệ trong gói An Tâm còn hiệu lực, Asinu tự đánh giá hằng tuần và khi có dữ liệu sức khỏe mới; người thân có quyền nhận cảnh báo được báo khi có bản tóm tắt tuần hoặc tín hiệu xấu đi. Đây là thông tin sàng lọc và định hướng, không phải chẩn đoán.",
     "q8": "Gói năm được tặng lượt tham vấn như thế nào?",

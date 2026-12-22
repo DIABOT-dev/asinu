@@ -131,7 +131,7 @@
     "q5": "Do emergency contacts use protected-person slots?",
     "a5": "Emergency contacts do not use protected places. A relative in your Care Circle still counts toward your connection limit.",
     "q6": "What happens after someone misses a check-in?",
-    "a6": "After seven days without a check-in, relatives who can receive alerts get an in-app notice. With An Tam, protected members who have enabled check-in calls and have a reachable device receive a call after their grace period. If family help is needed, Asinu calls relatives who can receive and acknowledge alerts within the configured call rounds.",
+    "a6": "After seven days without a check-in, relatives who can receive alerts get an in-app notice. With An Tam, protected members who have enabled AI check-in calls and have a reachable device receive a call after their grace period. If family help is needed, Asinu calls relatives who can receive and acknowledge alerts within the configured call rounds.",
     "q7": "How do Early Signals work?",
     "a7": "Anyone can view their own Early Signals manually. For protected members with active An Tam, Asinu evaluates signals weekly and when new health data arrives. Relatives who can receive alerts can get a weekly summary and be notified when signals worsen. Early Signals are for screening and guidance, not diagnosis.",
     "q8": "How do annual specialist consultation gifts work?",
