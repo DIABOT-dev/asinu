@@ -613,6 +613,10 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
         await loadTasks();
       }
     } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "DOCTOR_PAYMENT_UNAVAILABLE") {
+        showToast(t("doctorPaymentUnavailable"), "error");
+        return;
+      }
       if (fromCheckin && shouldReturnToCheckin(error)) {
         setPreview({
           key: pendingSubmissionKey,
@@ -953,6 +957,11 @@ function DoctorConsultationForm({ onDiscarded }: { onDiscarded: () => void }) {
                     {t("doctorConsultationAutoAssignNotice")}
                   </Text>
                 </View>
+                {fromCheckin && (
+                  <Text style={[styles.reviewLabel, { color: colors.textSecondary }]}>
+                    {t("doctorCheckinPaymentPolicy")}
+                  </Text>
+                )}
               </View>
 
               <View style={styles.attachmentSection}>

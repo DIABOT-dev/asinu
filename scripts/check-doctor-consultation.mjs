@@ -871,10 +871,14 @@ function harness(language = "vi", platform = "ios") {
   };
 }
 
-await test("an uncertain check-in answer can be sent after explicit record sharing without screening again", async () => {
+await test("an uncertain check-in answer with explicit sharing can open the payment QR without screening again", async () => {
   const h = harness();
   h.setParams({ checkinId: "12", checkinPhase: "phase-12" });
-  h.respond((url) => url === "/api/doctor/checkin-preview" ? { data: {
+  const payment = {
+    qr_url: "https://qr.sepay.vn/img?acc=12345&bank=VCB", amount: 100000, order_code: "CHECKIN-12",
+  };
+  h.respond((url, request) => url === "/api/doctor/tasks" && request?.method === "POST" ? { data: { payment } }
+    : url === "/api/doctor/checkin-preview" ? { data: {
     checkin_id: 12, phase_id: "phase-12", severity: "high", warning_signs: "uncertain",
     location_detail: "Cổ chân phải",
     answers: [{ question: "Bạn có thấy dấu hiệu này không?", answer: "Không chắc" }],
@@ -901,7 +905,9 @@ await test("an uncertain check-in answer can be sent after explicit record shari
   consent[0].props.onPress();
   tree = await h.settle();
   h.button(tree, h.t("doctorConsultationSubmit")).props.onPress();
-  await h.settle();
+  tree = await h.settle();
+  const panel = nodes(tree).find(n => n.type === "PaymentPanel");
+  assert.deepEqual(panel?.props.payment, payment);
   assert.equal(sends().length, 1);
   assert.deepEqual(sends()[0].input.body.checkin, { checkin_id: 12, phase_id: "phase-12", share_health_record: true });
   assert.equal(sends()[0].input.body.clinical_intake, undefined);
