@@ -67,6 +67,7 @@ function answerActions(med, tab = 'today') {
     'expo-router': { Stack: {} },
     'react-i18next': { useTranslation: () => ({ t: (key, options) => key === 'remindersOffForMember' ? `${key} ${options.name}` : key }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    '@/components/state/FeatureLoadingScreen': { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean },
     '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
     '../../components/AppAlertModal': { AppAlertModal: 'AppAlert' },
     '../../components/LabeledRefreshControl': { LabeledRefreshControl: 'Refresh' },
@@ -192,14 +193,15 @@ function answerActions(med, tab = 'today') {
   await test('initial load, refresh and delayed doses each show one loading indicator', async () => {
     const h = harness();
     const med = await h.settle();
-    for (const [override, expectedRefresh, expectedInline] of [
-      [{ data: null, loading: true }, false, 1],
-      [{ loading: true, todayLoading: true }, true, 0],
-      [{ loading: false, todayLoading: true }, false, 1],
+    for (const [override, expectedRefresh, expectedScreen, expectedInline] of [
+      [{ data: null, loading: true }, false, 1, 0],
+      [{ loading: true, todayLoading: true }, true, 0, 0],
+      [{ loading: false, todayLoading: true }, false, 0, 1],
     ]) {
       const { nodes } = answerActions({ ...med, ...override, doses: [] });
       const scroll = nodes.find(node => node.props.testID === 'medication-overview-scroll');
       assert.equal(scroll.props.refreshControl.props.refreshing, expectedRefresh);
+      assert.equal(nodes.filter(node => node.type === 'FeatureLoadingScreen').length, expectedScreen);
       assert.equal(nodes.filter(node => node.type === 'Spinner').length, expectedInline);
     }
     h.blur();

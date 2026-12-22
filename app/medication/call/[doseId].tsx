@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen } from "@/components/state/FeatureLoadingScreen";
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { useGuardedRouter as useRouter } from "../../../src/hooks/useGuardedRouter";
@@ -281,7 +282,7 @@ export default function MedicationCall() {
         ) : undefined
       }
     >
-      {!data && <Note>{t(failed ? "error" : "loading")}</Note>}
+      {!data && (failed ? <Note>{t("error")}</Note> : <FeatureLoadingScreen />)}
       {failed && (
         <Action secondary label={t("retry")} onPress={() => void refresh()} />
       )}

@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
@@ -148,10 +149,13 @@ export function MedicationSetupPanel({
     sessionId: string;
     confirm: () => Promise<void>;
   } | null>(null);
-  const { colors } = useThemeColors();
+  const { colors, isDark } = useThemeColors();
   const insets = useSafeAreaInsets();
   const title = { color: colors.textPrimary };
   const { data, step, draft, slots, busy, listening } = setup;
+  const showLoading = useFeatureLoading(!data && setup.loading);
+  const choosingTimes = step === 1;
+  const backgroundColor = choosingTimes && !isDark ? "#f0f7f6" : colors.background;
   const disabled = busy || !data;
   const hasDraft = draft.length > 0 || !!setup.photo || slots.length > 0;
   const quickNames = medicationQuickNames(data?.conditions);
@@ -159,11 +163,11 @@ export function MedicationSetupPanel({
     <KeyboardAvoidingView
       style={[
         s.root,
-        { backgroundColor: colors.background, paddingTop: insets.top },
+        { backgroundColor, paddingTop: insets.top },
       ]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <MedicationBackground />
+      {!choosingTimes && <MedicationBackground />}
       <View
         style={s.chrome}
         accessibilityElementsHidden={setup.scanning}
@@ -199,6 +203,7 @@ export function MedicationSetupPanel({
           )}
         </View>
         <View
+          accessible
           accessibilityRole="progressbar"
           accessibilityLabel={t("step", {
             current: step,
@@ -207,15 +212,20 @@ export function MedicationSetupPanel({
           accessibilityValue={{ min: 1, max: 4, now: step }}
           style={s.progress}
         >
-          {[1, 2, 3, 4].map((n) => (
-            <View
-              key={n}
-              style={[
-                s.progressSegment,
-                { backgroundColor: n <= step ? colors.primaryText : colors.border },
-              ]}
-            />
-          ))}
+          <View style={s.progressTrack}>
+            {[1, 2, 3, 4].map((n) => (
+              <View
+                key={n}
+                style={[
+                  s.progressSegment,
+                  { backgroundColor: n <= step ? colors.primaryText : colors.border },
+                ]}
+              />
+            ))}
+          </View>
+          <Text style={[s.progressLabel, { color: colors.textSecondary }]}>
+            {t("stepCount", { current: step })}
+          </Text>
         </View>
       </View>
       <ScrollView
@@ -227,7 +237,7 @@ export function MedicationSetupPanel({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         style={s.scroll}
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, showLoading && { flexGrow: 1 }]}
       >
         <Text accessibilityRole="header" style={[s.stepTitle, title]}>
           {t(`doseStep${step}`)}
@@ -304,17 +314,13 @@ export function MedicationSetupPanel({
             )}
           </View>
         )}
-        {!data ? (
+        {showLoading ? <FeatureLoadingScreen /> : !data ? (
           <View style={s.empty}>
-            {setup.loading ? (
-              <LoadingIndicator color={colors.primary} />
-            ) : (
-              <Option
-                label={t("retry")}
-                icon="refresh"
-                onPress={() => void setup.reload()}
-              />
-            )}
+            <Option
+              label={t("retry")}
+              icon="refresh"
+              onPress={() => void setup.reload()}
+            />
           </View>
         ) : (
           <>
@@ -746,7 +752,7 @@ export function MedicationSetupPanel({
           </>
         )}
       </ScrollView>
-      {data && (
+      {!showLoading && data && (!choosingTimes || slots.length > 0) && (
         <View
           accessibilityElementsHidden={setup.scanning}
           importantForAccessibility={
@@ -755,7 +761,7 @@ export function MedicationSetupPanel({
           style={[
             s.footer,
             {
-              backgroundColor: colors.background,
+              backgroundColor,
               paddingBottom: Math.max(insets.bottom, 16),
             },
           ]}

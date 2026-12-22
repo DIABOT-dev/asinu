@@ -50,7 +50,7 @@ function harness({self=true}={}) {
   return {read,settle,toReview,data,calls,toasts,errors,server,navigation,auth,route,refocus:()=>focusCallback(),background:()=>appStates.forEach(fn=>fn('background')),makeApiError:code=>Object.assign(new ApiError('fixture'),{code}),blur:()=>slots.forEach(x=>x?.cleanup?.())};
 }
 let count=0;async function test(name,fn){await fn();count++;console.log('PASS '+name);}
-function timeUIHarness(file, exportName, props) {
+function timeUIHarness(file, exportName, props, { width = 390, fontScale = 1 } = {}) {
   let cursor = 0;
   const slots = [], effects = [], changes = [];
   const jsx = (type, props) => ({ type, props });
@@ -62,9 +62,10 @@ function timeUIHarness(file, exportName, props) {
   };
   const dependencies = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    '@/components/state/FeatureLoadingScreen': { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean },
     '@/components/LoadingIndicator': { LoadingIndicator: 'Spinner' },
-    'react-native': { View: 'View', Pressable: 'Pressable', TextInput: 'Input', ActivityIndicator: 'Spinner', Image: 'Image', KeyboardAvoidingView: 'View', ScrollView: 'Scroll', Platform: { OS: 'ios' }, StyleSheet: { create: value => value } },
-    '@expo/vector-icons': { Ionicons: 'Icon' },
+    'react-native': { View: 'View', Pressable: 'Pressable', TextInput: 'Input', ActivityIndicator: 'Spinner', Image: 'Image', KeyboardAvoidingView: 'View', ScrollView: 'Scroll', Platform: { OS: 'ios' }, StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width }) },
+    '@expo/vector-icons': { Ionicons: 'Icon', Feather: 'Icon', MaterialCommunityIcons: 'Icon' },
     'react-i18next': { useTranslation: () => ({ t: (key, params) => key === 'doseSelectTime' ? `${key} ${params.time}` : key }) },
     'expo-router': { Stack: {} },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
@@ -72,10 +73,10 @@ function timeUIHarness(file, exportName, props) {
     '../../components/AiDataConsentModal': { AiDataConsentModal: 'Consent' },
     '../../components/AppAlertModal': { AppAlertModal: 'AppAlert' },
     '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
+    '../../hooks/useScaledTypography': { useScaledFontSize: size => Math.round(size * fontScale) },
     '../checkin-call/CallSettingPicker': { CallSettingPicker: 'Picker' },
     './medication-input': inputs.exports,
     './useMedicationSetup': { medicationNameHasNoDose: inputs.exports.medicationTextHasNoDose },
-    './medication-setup.styles': { medicationSetupStyles: {} },
     './MedicationPhotoPreview': { MedicationPhotoPreview: 'Photo' },
     './MedicationScanOverlay': { MedicationScanOverlay: 'Scan' },
     './MedicationBackground': { MedicationBackground: 'Background' },
@@ -83,6 +84,10 @@ function timeUIHarness(file, exportName, props) {
     './MedicationTimeField': { MedicationTimeField: 'TimeField' },
     './MedicationPurposeTags': { MedicationPurposeTags: 'Tags', MedicationPurposeReview: 'Purpose' },
   };
+  const styles = { exports: {} };
+  const stylesSource = ts.transpileModule(fs.readFileSync('src/features/v21/medication-setup.styles.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  new Function('module', 'exports', 'require', stylesSource)(styles, styles.exports, name => dependencies[name]);
+  dependencies['./medication-setup.styles'] = styles.exports;
   const module = { exports: {} };
   const output = ts.transpileModule(fs.readFileSync(`src/features/v21/${file}.tsx`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   new Function('module', 'exports', 'require', output)(module, module.exports, name => { assert.ok(name in dependencies, name); return dependencies[name]; });
@@ -93,8 +98,11 @@ function timeUIHarness(file, exportName, props) {
 }
 (async()=>{
   await test('medication time is chosen explicitly, cancel preserves it, and invalid picker results cannot update it', () => {
-    const h = timeUIHarness('MedicationTimeField', 'MedicationTimeField', { label: 'Giờ nhắc', value: '' });
-    assert.ok(!h.render().some(node => node.type === 'Input')); assert.deepEqual(h.changes, []);
+    const h = timeUIHarness('MedicationTimeField', 'MedicationTimeField', { label: 'Giờ khác', variant: 'add', value: '' });
+    const tree = h.render();
+    assert.ok(tree.some(node => node.type === 'Text' && node.props.children === 'chooseTime'));
+    assert.ok(tree.some(node => node.type === 'Icon' && node.props.name === 'clock-plus-outline'));
+    assert.ok(!tree.some(node => node.type === 'Input')); assert.deepEqual(h.changes, []);
     h.open(); assert.equal(h.picker().props.inline, true); assert.equal(h.picker().props.value, '07:00');
     h.picker().props.onClose(); assert.deepEqual(h.changes, []); assert.equal(h.picker(), undefined);
     h.props.value = '08:17'; h.open(); assert.equal(h.picker().props.value, '08:17');
@@ -137,7 +145,13 @@ function timeUIHarness(file, exportName, props) {
   await test('new setup requires an explicit time before adding medicines and never creates a default reminder',async()=>{
     const h=harness();await h.settle();assert.equal(h.calls.length,0);assert.equal(h.read().step,1);assert.equal(h.read().canContinue,false);
     h.read().next();assert.equal(h.read().step,1);assert.deepEqual(h.read().slots,[]);
-    h.read().toggleTime('07:00','after_breakfast');assert.equal(h.read().canContinue,true);h.read().next();assert.equal(h.read().step,2);
+    const ui = timeUIHarness('MedicationSetupScreen', 'MedicationSetupPanel', { setup: h.read() });
+    assert.ok(ui.render().some(node => node.type === 'Text' && node.props.children === 'stepCount'));
+    assert.ok(!ui.render().some(node => node.props.accessibilityLabel === 'next'));
+    h.read().toggleTime('07:00','after_breakfast');assert.equal(h.read().canContinue,true);
+    ui.props.setup = h.read();
+    assert.equal(ui.render().find(node => node.props.accessibilityLabel === 'next').props.disabled, false);
+    h.read().next();assert.equal(h.read().step,2);
     h.read().addManual();assert.equal(h.read().step,3);assert.equal(h.read().canContinue,false);
     h.read().update(0,{display_name:'Tên trên hộp',confirmed:true});assert.equal(h.read().canContinue,true);
     h.read().update(0,{display_name:'Thuốc 500 mg',confirmed:true});assert.equal(h.read().canContinue,false);h.blur();
@@ -171,6 +185,11 @@ function timeUIHarness(file, exportName, props) {
     assert.equal(addTime.props.disabled, false);
     const choices = tree.filter(node => node.props.accessibilityRole === 'checkbox');
     assert.deepEqual(choices.map(node => node.props.accessibilityLabel), ['00:30', '07:00', '12:00', '18:30'].map(time => `doseSelectTime ${time}`));
+    assert.deepEqual(tree.filter(node => node.type === 'Text' && node.props.children.startsWith('dosePeriod')).map(node => node.props.children), ['dosePeriodMidnight', 'dosePeriodMorning', 'dosePeriodNoon', 'dosePeriodEvening']);
+    const cardWidth = node => node.props.style({ pressed: false }).find(style => style?.width)?.width;
+    assert.equal(cardWidth(choices[0]) * 2 + 12, 390 - 36);
+    const compact = timeUIHarness('MedicationDosePicker', 'MedicationDosePicker', { setup: h.read() }, { width: 360, fontScale: 1.25 });
+    assert.equal(cardWidth(compact.render().find(node => node.props.accessibilityRole === 'checkbox')), 360 - 36);
     choices[0].props.onPress();
     addTime.props.onChange('21:30');
     assert.equal(h.read().canContinue, true);

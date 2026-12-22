@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { ReactNode } from "react";
 import {
   Pressable,
@@ -24,6 +25,7 @@ export function V21Layout({
   onBack,
   headerAction,
   refreshControl,
+  loading = false,
   solidBackground = false,
 }: {
   title: string;
@@ -31,12 +33,14 @@ export function V21Layout({
   onBack?: () => void;
   headerAction?: ReactNode;
   refreshControl?: ScrollViewProps["refreshControl"];
+  loading?: boolean;
   solidBackground?: boolean;
 }) {
   const router = useRouter();
   const { colors } = useThemeColors();
   const { t } = useTranslation("v21");
   const Surface = solidBackground ? View : Screen;
+  const showLoading = useFeatureLoading(loading);
   return (
     <Surface style={solidBackground ? { flex: 1, backgroundColor: colors.background } : undefined}>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
@@ -57,13 +61,15 @@ export function V21Layout({
           </Text>
           <View style={v21Styles.back}>{headerAction}</View>
         </View>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          refreshControl={refreshControl}
-          contentContainerStyle={v21Styles.content}
-        >
-          {children}
-        </ScrollView>
+        {showLoading ? <FeatureLoadingScreen /> : (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            refreshControl={refreshControl}
+            contentContainerStyle={v21Styles.content}
+          >
+            {children}
+          </ScrollView>
+        )}
       </SafeAreaView>
     </Surface>
   );

@@ -1,4 +1,9 @@
 import { StyleSheet } from "react-native";
+
+export const MEDICATION_SETUP_MAX_WIDTH = 600;
+export const MEDICATION_SETUP_GUTTER = 18;
+export const MEDICATION_DOSE_CARD_GAP = 12;
+
 export const medicationSetupStyles = StyleSheet.create({
   root: { flex: 1 },
   laterButton: {
@@ -27,12 +32,12 @@ export const medicationSetupStyles = StyleSheet.create({
     gap: 6,
   },
   draftActionLabel: { flexShrink: 1 },
-  chrome: { width: "100%", maxWidth: 600, alignSelf: "center" },
+  chrome: { width: "100%", maxWidth: MEDICATION_SETUP_MAX_WIDTH, alignSelf: "center" },
   header: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 8,
+    paddingHorizontal: 5,
     paddingTop: 12,
     paddingBottom: 12,
   },
@@ -46,17 +51,23 @@ export const medicationSetupStyles = StyleSheet.create({
   },
   progress: {
     flexDirection: "row",
-    gap: 6,
-    marginHorizontal: 20,
-    marginBottom: 4,
+    alignItems: "center",
+    gap: 10,
+    marginHorizontal: MEDICATION_SETUP_GUTTER,
   },
-  progressSegment: { flex: 1, height: 4, borderRadius: 2 },
+  progressTrack: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 6,
+  },
+  progressSegment: { flex: 1, height: 5, borderRadius: 3 },
+  progressLabel: { fontSize: 12, fontWeight: "600" },
   scroll: { flex: 1 },
   content: {
     width: "100%",
-    maxWidth: 600,
+    maxWidth: MEDICATION_SETUP_MAX_WIDTH,
     alignSelf: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: MEDICATION_SETUP_GUTTER,
     paddingTop: 16,
     paddingBottom: 24,
     gap: 20,
@@ -68,22 +79,24 @@ export const medicationSetupStyles = StyleSheet.create({
     marginBottom: 4,
   },
   doseChoices: { gap: 12 },
-  doseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  doseGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: MEDICATION_DOSE_CARD_GAP,
+    marginBottom: 14,
+  },
   doseChoice: {
-    flexBasis: "46%",
-    flexGrow: 1,
-    minWidth: 128,
-    maxWidth: "50%",
-    minHeight: 54,
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
+    gap: 8,
     paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
   },
-  doseTime: { fontSize: 19, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  doseTime: { fontSize: 18, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  dosePeriod: { fontSize: 13, fontWeight: "500" },
   option: {
     minHeight: 60,
     flexDirection: "row",
@@ -165,9 +178,9 @@ export const medicationSetupStyles = StyleSheet.create({
   empty: { paddingVertical: 24 },
   footer: {
     width: "100%",
-    maxWidth: 600,
+    maxWidth: MEDICATION_SETUP_MAX_WIDTH,
     alignSelf: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: MEDICATION_SETUP_GUTTER,
     paddingTop: 12,
   },
   primaryButton: {

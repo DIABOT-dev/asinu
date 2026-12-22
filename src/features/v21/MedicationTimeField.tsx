@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useThemeColors } from "../../hooks/useThemeColors";
@@ -10,6 +10,7 @@ import { validMedicationTime } from "./medication-input";
 type Props = {
   label: string;
   accessibilityLabel?: string;
+  variant?: "add" | "edit";
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
@@ -19,12 +20,14 @@ type Props = {
 export function MedicationTimeField({
   label,
   accessibilityLabel = label,
+  variant = "edit",
   value,
   disabled = false,
   onChange,
 }: Props) {
   const { t } = useTranslation("v21");
   const { colors } = useThemeColors();
+  const adding = variant === "add";
   const [editing, setEditing] = useState(false);
   useEffect(() => {
     if (disabled) setEditing(false);
@@ -62,21 +65,35 @@ export function MedicationTimeField({
           }}
           style={({ pressed }) => [
             styles.row,
+            adding && [styles.addRow, { backgroundColor: colors.surface }],
             (pressed || disabled) && styles.disabled,
           ]}
         >
-          <Text style={[styles.label, { color: colors.textPrimary }]}>
-            {label}
-          </Text>
+          <View style={styles.labelGroup}>
+            {adding && (
+              <MaterialCommunityIcons
+                name="clock-plus-outline"
+                size={28}
+                color={colors.primaryText}
+                accessible={false}
+              />
+            )}
+            <Text style={[styles.label, adding && styles.addText, { color: colors.textPrimary }]}>
+              {label}
+            </Text>
+          </View>
           <View
-            style={[styles.clock, { backgroundColor: colors.surfaceMuted }]}
+            style={[
+              styles.clock,
+              adding ? styles.addClock : { backgroundColor: colors.surfaceMuted },
+            ]}
           >
-            <Text style={[styles.value, { color: colors.primaryText }]}>
+            <Text style={[styles.value, adding && styles.addText, { color: colors.primaryText }]}>
               {value || t("chooseTime")}
             </Text>
             <Ionicons
-              name="chevron-down"
-              size={18}
+              name={adding ? "chevron-forward" : "chevron-down"}
+              size={adding ? 16 : 18}
               color={colors.primaryText}
             />
           </View>
@@ -96,7 +113,14 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 6,
   },
-  label: { flexGrow: 1, flexShrink: 1, fontSize: 16, fontWeight: "600" },
+  labelGroup: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  label: { flexShrink: 1, fontSize: 16, fontWeight: "600" },
   clock: {
     minHeight: 48,
     flexDirection: "row",
@@ -107,6 +131,22 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 14,
   },
+  addRow: {
+    minHeight: 54,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    rowGap: 6,
+  },
+  addClock: {
+    minHeight: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    gap: 6,
+    marginStart: "auto",
+    maxWidth: "100%",
+  },
+  addText: { fontSize: 17, fontWeight: "700", flexShrink: 1 },
   value: { fontSize: 22, fontWeight: "600", fontVariant: ["tabular-nums"] },
   disabled: { opacity: 0.5 },
 });

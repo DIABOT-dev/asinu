@@ -23,19 +23,29 @@ export default function MedicationConsent() {
     router = useRouter();
   const [data, setData] = useState<MedOverview | null>(null),
     [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
+    setLoading(true);
     v21Api
       .overview()
       .then((d) => {
         if (active) setData(d);
       })
-      .catch((e) => v21Error(e, t));
+      .catch((error) => {
+        if (active) v21Error(error, t);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
-      if (attemptId) endVoipCall(attemptId);
     };
-  }, [t, attemptId]);
+  }, [t, retry]);
+  useEffect(() => () => {
+    if (attemptId) void endVoipCall(attemptId);
+  }, [attemptId]);
   const played = useRef(false),
     audio = useMedicationAudio(
       scheduleId,
@@ -79,9 +89,14 @@ export default function MedicationConsent() {
     }
   };
   return (
-    <V21Layout title={t("consentTitle")}>
+    <V21Layout title={t("consentTitle")} loading={!data && loading}>
       <Note>{t("consentIntro")}</Note>
-      {!data && <Note>{t("loading")}</Note>}
+      {!data && (
+        <>
+          <Note>{t("error")}</Note>
+          <Action secondary label={t("retry")} onPress={() => setRetry(value => value + 1)} />
+        </>
+      )}
       {data && !schedule && (
         <>
           <Note>{t("scheduleInactive")}</Note>

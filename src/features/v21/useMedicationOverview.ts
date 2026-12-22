@@ -27,6 +27,7 @@ export function useMedicationOverview(initialPatient?: number) {
   const [data, setData] = useState<MedOverview | null>(null);
   const [doses, setDoses] = useState<MedDose[]>([]);
   const [loading, setLoading] = useState(true);
+  const [initialReadPending, setInitialReadPending] = useState(true);
   const [todayLoading, setTodayLoading] = useState(false);
   const [now, setNow] = useState(Date.now());
   const serverOffset = useRef(0);
@@ -130,7 +131,10 @@ export function useMedicationOverview(initialPatient?: number) {
           setTodayLoading(false);
         }
       } finally {
-        if (valid()) setLoading(false);
+        if (valid()) {
+          setLoading(false);
+          setInitialReadPending(false);
+        }
       }
     },
     [current, patient, initialPatient, acceptToday]
@@ -148,6 +152,7 @@ export function useMedicationOverview(initialPatient?: number) {
       liveRead.current = null;
       if (changed) {
         loaded.current = false;
+        setInitialReadPending(true);
         setPatients([]);
         setData(null);
         setDoses([]);
@@ -273,6 +278,7 @@ export function useMedicationOverview(initialPatient?: number) {
     data: visible ? data : null,
     doses: visible ? doses : [],
     loading: !visible || loading,
+    initialLoading: visible && initialReadPending,
     todayLoading: visible && todayLoading,
     now,
     failed: visible && failed,

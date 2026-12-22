@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -201,7 +202,8 @@ export function MedicationOverviewPanel({
       : med.patients.find((p) => Number(p.id) === Number(med.patientId))?.name;
   const canChoosePatient = med.patients.length > 0;
   const { data } = med;
-  const refreshing = med.loading && !!data;
+  const showLoading = useFeatureLoading(med.initialLoading || (!data && med.loading));
+  const refreshing = med.loading && !!data && !showLoading;
   const scheduleActionsDisabled = med.busy || med.loading;
   const caption = { color: colors.textSecondary },
     title = { color: colors.textPrimary },
@@ -387,6 +389,7 @@ export function MedicationOverviewPanel({
         contentContainerStyle={[
           s.content,
           tab === "schedules" && s.schedulesContent,
+          showLoading && { flexGrow: 1 },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -398,7 +401,7 @@ export function MedicationOverviewPanel({
           />
         }
       >
-        {med.failed && (
+        {!showLoading && med.failed && (
           <View style={s.notice}>
             <Text style={[s.caption, caption, s.copy]}>{t("error")}</Text>
             <Pressable
@@ -411,18 +414,11 @@ export function MedicationOverviewPanel({
             </Pressable>
           </View>
         )}
-        {!data ? (
+        {showLoading ? <FeatureLoadingScreen /> : !data ? (
           <View style={s.empty}>
-            {med.loading ? (
-              <LoadingIndicator
-                accessibilityLabel={t("loading")}
-                color={colors.primary}
-              />
-            ) : (
-              <Text style={[s.caption, caption, s.center]}>
-                {t(med.failed ? "error" : "featureUnavailable")}
-              </Text>
-            )}
+            <Text style={[s.caption, caption, s.center]}>
+              {t(med.failed ? "error" : "featureUnavailable")}
+            </Text>
           </View>
         ) : (
           <>

@@ -158,6 +158,7 @@ function harness({
     module,
     module.exports,
     (name) => {
+      if (name === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
       assert.ok(name in adapters, `Missing medication screen adapter ${name}`);
       return adapters[name];
     },
