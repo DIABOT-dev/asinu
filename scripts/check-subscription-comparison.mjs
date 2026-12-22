@@ -18,6 +18,7 @@ const evaluate = (file, dependencies, extra = '') => {
       jsxs: (type, props, key) => React.createElement(type, { ...props, key }),
     };
     if (name === '@/lib/display-date') return evaluate('src/lib/display-date.ts', {});
+    if (name === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
     assert.ok(Object.hasOwn(dependencies, name), `Missing adapter: ${name}`);
     return dependencies[name];
   });

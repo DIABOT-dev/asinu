@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { formatDisplayDateTime } from '@/lib/display-date';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
@@ -271,7 +272,8 @@ export default function WalletScreen() {
     }
   }, [assistant_amount]);
   const [qr, setQr] = useState<QRData | null>(null);
-  const [loadingBalance, setLoadingBalance] = useState(true);
+  const [initialRequestsPending, setInitialRequestsPending] = useState(true);
+  const showLoading = useFeatureLoading(initialRequestsPending);
   const [creatingQR, setCreatingQR] = useState(false);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
@@ -322,7 +324,7 @@ export default function WalletScreen() {
     try {
       const res = await apiClient<BalanceRes>('/api/payments/balance');
       if (res.ok) setBalance(res.balance);
-    } catch {} finally { setLoadingBalance(false); }
+    } catch {}
   }, []);
 
   const fetchHistory = useCallback(async (loadAll = false) => {
@@ -363,9 +365,13 @@ export default function WalletScreen() {
   }, [fetchBalance, fetchHistory, historyExpanded]);
 
   useEffect(() => {
-    fetchBalance();
-    fetchHistory();
+    mountedRef.current = true;
+    let active = true;
+    void Promise.allSettled([fetchBalance(), fetchHistory()]).then(() => {
+      if (active) setInitialRequestsPending(false);
+    });
     return () => {
+      active = false;
       clearTimers();
       mountedRef.current = false;
     };
@@ -553,7 +559,7 @@ export default function WalletScreen() {
         nativeScrollRef={scrollViewRef}
         refreshing={refreshing}
         onRefresh={onRefresh}
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, showLoading && { flexGrow: 1 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -570,6 +576,8 @@ export default function WalletScreen() {
           </View>
         </View>
 
+        {showLoading ? <FeatureLoadingScreen /> : (
+        <>
         {/* Balance Card */}
         <View style={styles.balanceCardWrapper}>
           <LinearGradient
@@ -582,11 +590,7 @@ export default function WalletScreen() {
 
             <View style={styles.balanceCardContent}>
               <ScaledText style={styles.balanceLabel}>{t('currentBalance')}</ScaledText>
-              {loadingBalance && refreshing ? null : loadingBalance ? (
-                <View style={{ marginTop: 8 }}>
-                  <LoadingIndicator size="small" color="#059669" />
-                </View>
-              ) : balance === null ? (
+              {balance === null ? (
                 <ScaledText style={styles.balanceLabel}>{t('loadError')}</ScaledText>
               ) : (
                 <View style={styles.balanceRow}>
@@ -928,6 +932,8 @@ export default function WalletScreen() {
             })
           )}
         </View>
+        </>
+        )}
       </RippleRefreshScrollView>
 
       <Modal

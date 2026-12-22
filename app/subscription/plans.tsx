@@ -1,7 +1,7 @@
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScaledText as Text } from "../../src/components/ScaledText";
@@ -9,6 +9,7 @@ import { Screen } from "../../src/components/Screen";
 import { ScreenBackButton } from "../../src/components/ScreenHeaderButton";
 import { useAuthStore } from "../../src/features/auth/auth.store";
 import { IapPurchaseCard } from "../../src/features/iap/IapPurchaseCard";
+import { fetchAvailableProducts, type LocalProduct } from "../../src/features/iap/iap.service";
 import { localizedPlanName } from "../../src/features/subscription/planName";
 import type { SubscriptionStatus } from "../../src/features/subscription/subscription.types";
 import { useGuardedRouter } from "../../src/hooks/useGuardedRouter";
@@ -28,6 +29,17 @@ export default function SubscriptionPlansScreen() {
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [products, setProducts] = useState<LocalProduct[] | null>(null);
+  const showLoading = useFeatureLoading((loading && !status) || (!loadError && products === null));
+
+  useEffect(() => {
+    let active = true;
+    void fetchAvailableProducts().then(
+      (result) => { if (active) setProducts(result); },
+      () => { if (active) setProducts([]); },
+    );
+    return () => { active = false; };
+  }, []);
 
   const refresh = useCallback(async () => {
     const generation = ++requestGeneration.current;
@@ -56,7 +68,7 @@ export default function SubscriptionPlansScreen() {
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView
-        contentContainerStyle={[styles.content, {
+        contentContainerStyle={[styles.content, showLoading && { flexGrow: 1 }, {
           paddingTop: insets.top + spacing.sm,
           paddingBottom: insets.bottom + spacing.lg,
         }]}
@@ -66,10 +78,8 @@ export default function SubscriptionPlansScreen() {
           <ScreenBackButton onPress={() => router.canGoBack() ? router.back() : router.replace("/subscription")} />
           <Text allowFontScaling accessibilityRole="header" style={styles.title}>{t("iapChooseTitle")}</Text>
         </View>
-        {loading && !status ? (
-          <View style={styles.state}>
-            <LoadingIndicator color={colors.primary} label={t("loadingPrices")} labelStyle={styles.stateText} />
-          </View>
+        {showLoading ? (
+          <FeatureLoadingScreen message={t("loadingPrices")} />
         ) : !status ? (
           <View style={styles.state}>
             <Text allowFontScaling style={styles.stateText}>{t("v2LoadError")}</Text>
@@ -91,6 +101,7 @@ export default function SubscriptionPlansScreen() {
                 : t("iapCurrentPlanName", { plan: localizedPlanName(status.planCode, t) })}
             </Text> : null}
             <IapPurchaseCard
+              prefetchedProducts={products ?? undefined}
               initialPlanCode={assistant_plan ?? status.expiredPlanCode ?? undefined}
               initialBillingPeriod={assistant_billing === 'monthly' || assistant_billing === 'yearly' ? assistant_billing : undefined}
               currentPlanCode={status.planCode}

@@ -23,6 +23,7 @@ const PLAN_ORDER = ["antam_2", "antam_4", "antam_8"] as const;
 const SUPPORTED_PLAN_CODES = new Set<string>(PLAN_ORDER);
 
 type Props = {
+  prefetchedProducts?: LocalProduct[];
   initialPlanCode?: string;
   initialBillingPeriod?: "monthly" | "yearly";
   currentPlanCode?: string;
@@ -39,6 +40,7 @@ const formatVnd = (value: number, language: string) =>
   }).format(value);
 
 export function IapPurchaseCard({
+  prefetchedProducts,
   initialPlanCode,
   initialBillingPeriod,
   currentPlanCode = "free",
@@ -54,7 +56,7 @@ export function IapPurchaseCard({
   const stackPlans = width < 360 || textScale > 1.15;
   const styles = useMemo(() => createStyles(isDark), [isDark]);
   const [feedback, setFeedback] = useState<SubscriptionFeedback | null>(null);
-  const [products, setProducts] = useState<LocalProduct[]>(() => [
+  const [fetchedProducts, setFetchedProducts] = useState<LocalProduct[]>(() => [
     ...FALLBACK_IAP_PRODUCTS,
   ]);
   const [period, setPeriod] = useState<"monthly" | "yearly">(() => initialBillingPeriod ?? currentBillingPeriod ?? "yearly");
@@ -63,7 +65,7 @@ export function IapPurchaseCard({
   );
   const selectionTouched = useRef(Boolean(initialPlanCode || initialBillingPeriod));
   const purchaseInFlight = useRef(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!prefetchedProducts);
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const actionBusy = busy || restoring || disabled;
@@ -77,21 +79,15 @@ export function IapPurchaseCard({
   }, [currentBillingPeriod, currentPlanCode]);
 
   useEffect(() => {
+    if (prefetchedProducts) return;
     let active = true;
+    setLoading(true);
     fetchAvailableProducts()
       .then((items) => {
-        if (!active) return;
-        const supported = (items ?? [])
-          .filter((item) => SUPPORTED_PLAN_CODES.has(item.plan_code))
-          .sort((a, b) => {
-            const planDiff = PLAN_ORDER.indexOf(a.plan_code) - PLAN_ORDER.indexOf(b.plan_code);
-            if (planDiff !== 0) return planDiff;
-            return a.billing_period === "yearly" ? -1 : 1;
-          });
-        setProducts(supported);
+        if (active) setFetchedProducts(items ?? []);
       })
       .catch(() => {
-        if (active) setProducts([]);
+        if (active) setFetchedProducts([]);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -99,7 +95,15 @@ export function IapPurchaseCard({
     return () => {
       active = false;
     };
-  }, []);
+  }, [prefetchedProducts]);
+
+  const products = useMemo(() => (prefetchedProducts ?? fetchedProducts)
+    .filter((item) => SUPPORTED_PLAN_CODES.has(item.plan_code))
+    .sort((a, b) => {
+      const planDiff = PLAN_ORDER.indexOf(a.plan_code) - PLAN_ORDER.indexOf(b.plan_code);
+      if (planDiff !== 0) return planDiff;
+      return a.billing_period === "yearly" ? -1 : 1;
+    }), [prefetchedProducts, fetchedProducts]);
 
   const choices = useMemo(
     () => products.filter((product) => product.billing_period === period),
@@ -361,7 +365,7 @@ export function IapPurchaseCard({
 
       {/* Plans list */}
       {choices.length === 0 ? (
-        loading ? (
+        !prefetchedProducts && loading ? (
           <LoadingIndicator color={colors.primary} style={styles.loading} />
         ) : (
           <Text style={styles.noProducts}>{t("iapNoProducts")}</Text>

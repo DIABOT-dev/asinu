@@ -17,6 +17,7 @@ const evaluate = (file, dependencies) => {
       jsx: (type, props, key) => React.createElement(type, { ...props, key }),
       jsxs: (type, props, key) => React.createElement(type, { ...props, key }),
     };
+    if (name === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
     assert.ok(Object.hasOwn(dependencies, name), `Missing adapter: ${name}`);
     return dependencies[name];
   });
@@ -188,7 +189,7 @@ for (const language of ['vi', 'en']) {
   async function loadedPurchaseHarness(props, options) {
     const h = purchaseHarness(props, options); h.render(); h.effects(); await flush(); return h;
   }
-  function plansScreenHarness(results = []) {
+  function plansScreenHarness(results = [], catalog = []) {
     theme.applyTheme('light'); const h = hooks(); const calls = []; let cleanup; let currentFocus; let accountId = 'account-a'; let canGoBack = true;
     const queue = [...results];
     const router = { canGoBack: () => canGoBack, back: () => calls.push('back'), replace: route => calls.push(route) };
@@ -205,6 +206,7 @@ for (const language of ['vi', 'en']) {
       '../../src/components/ScreenHeaderButton': { ScreenBackButton: 'BackButton' },
       '../../src/features/auth/auth.store': { useAuthStore: select => select({ profile: { id: accountId } }) },
       '../../src/features/iap/IapPurchaseCard': { IapPurchaseCard: 'PurchaseCard' },
+      '../../src/features/iap/iap.service': { fetchAvailableProducts: async () => catalog },
       '../../src/features/subscription/planName': { localizedPlanName },
       '../../src/hooks/useGuardedRouter': { useGuardedRouter: () => router },
       '../../src/hooks/useThemeColors': { useThemeColors: () => ({ colors: theme.colors }) },
@@ -217,6 +219,17 @@ for (const language of ['vi', 'en']) {
       setAccount: value => { accountId = value; }, setCanGoBack: value => { canGoBack = value; },
     };
   }
+  await test(`${language}: separate plan screen also waits for the store catalogue`, async () => {
+    let finish;
+    const catalog = new Promise(resolve => { finish = resolve; });
+    const h = plansScreenHarness([{ ok: true, planCode: 'free', isAnTam: false }], catalog);
+    h.render(); h.effects(); await flush();
+    assert.ok(nodes(h.render()).some(node => node.type === 'FeatureLoadingScreen'));
+    assert.equal(nodes(h.render()).some(node => node.type === 'PurchaseCard'), false);
+    finish([]); await flush();
+    const purchase = nodes(h.render()).find(node => node.type === 'PurchaseCard');
+    assert.deepEqual(purchase.props.prefetchedProducts, []);
+  });
   for (const period of ['monthly', 'yearly']) {
     await test(`${language}: separate plan screen waits for actual ${period} status and states the current period`, async () => {
       const h = plansScreenHarness([{ ok: true, planCode: 'antam_4', billingPeriod: period, isAnTam: true }]);

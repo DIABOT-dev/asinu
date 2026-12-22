@@ -2019,15 +2019,23 @@ await test('opening the currently polled wallet QR reuses its refresh; another o
   r.render(run)({ order_code: 'expired', status: 'expired' }); assert.equal(selected.length, 3);
   assert.deepEqual(cleared, [11, 11, 11]);
 });
-await test('wallet has no fabricated initial balance and retains the last confirmed balance on refresh failure', async () => {
-  const r = runtime(); let waiting = deferred();
-  const run = screenLifecycle('app/wallet/index.tsx', text => /^(const \[balance,|const \[loadingBalance,|const fetchBalance =)/.test(text), {
-    ...r.hooks, apiClient: () => waiting.promise,
-  }, '', '{ balance, loadingBalance, fetchBalance }');
-  assert.equal(r.render(run).balance, null); assert.equal(r.render(run).loadingBalance, true);
-  let pending = r.render(run).fetchBalance(); waiting.resolve({ ok: true, balance: '12' }); await pending;
-  assert.equal(r.render(run).balance, '12'); assert.equal(r.render(run).loadingBalance, false);
-  waiting = deferred(); pending = r.render(run).fetchBalance(); waiting.reject(new Error('offline')); await pending;
+await test('wallet waits for balance and history and retains the last confirmed balance on refresh failure', async () => {
+  const r = runtime(); let balanceResponse = deferred(); const historyResponse = deferred();
+  const run = screenLifecycle('app/wallet/index.tsx', text =>
+    /^(const \[balance,|const \[initialRequestsPending,|const \[payments,|const \[historyTotal,|const \[loadingHistory,|const fetchBalance =|const fetchHistory =)/.test(text)
+    || (text.startsWith('useEffect(') && text.includes('setInitialRequestsPending(false)')), {
+    ...r.hooks, clearTimers() {}, mountedRef: { current: true }, HISTORY_PAGE_SIZE: 50,
+    apiClient: route => route.includes('/balance') ? balanceResponse.promise : historyResponse.promise,
+  }, '', '{ balance, initialRequestsPending, fetchBalance }');
+  let value = await r.settle(run);
+  assert.equal(value.balance, null); assert.equal(value.initialRequestsPending, true);
+  balanceResponse.resolve({ ok: true, balance: '12' }); await flush();
+  value = r.render(run);
+  assert.equal(value.balance, '12'); assert.equal(value.initialRequestsPending, true);
+  historyResponse.reject(new Error('offline')); await flush();
+  assert.equal(r.render(run).initialRequestsPending, false);
+  balanceResponse = deferred(); const pending = r.render(run).fetchBalance();
+  balanceResponse.reject(new Error('offline')); await pending;
   assert.equal(r.render(run).balance, '12');
 });
 

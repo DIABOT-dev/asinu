@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -482,6 +483,7 @@ export default function SubscriptionScreen() {
     void Linking.openURL(storeUrl).catch(() => showToast(t("v2RenewalOpenError"), "error"));
   }, [t]);
 
+  const showLoading = useFeatureLoading(loading && !status);
   const expiry = Date.parse(status?.expiresAt ?? "");
   const shouldCheckRenewal = status?.isOwner && status.isAnTam && status.expiresAt &&
     expiry <= Date.now() + 3 * 24 * 60 * 60 * 1000;
@@ -495,13 +497,14 @@ export default function SubscriptionScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
+          showLoading && { flexGrow: 1 },
           { paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.xl },
         ]}
         keyboardShouldPersistTaps="handled"
         removeClippedSubviews={Platform.OS === "android"}
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View entering={FadeInDown.duration(280)}>
+        <Animated.View entering={FadeInDown.duration(280)} style={showLoading ? { flexGrow: 1 } : undefined}>
           <View style={styles.headerRow}>
             <ScreenBackButton style={styles.backButton} onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/profile")} />
             <View style={styles.headerTextCol}>
@@ -538,6 +541,8 @@ export default function SubscriptionScreen() {
             </Pressable>
           </View>
 
+          {showLoading ? <FeatureLoadingScreen /> : (
+          <>
           <CurrentPlanCard
             avatarUrl={profile?.avatarUrl}
             loading={loading}
@@ -578,6 +583,8 @@ export default function SubscriptionScreen() {
             t={t}
           />
 
+          </>
+          )}
         </Animated.View>
       </ScrollView>
 
