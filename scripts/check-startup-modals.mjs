@@ -292,7 +292,7 @@ await test('updated app-modal buttons have readable wrapping text and 48px touch
     assert.equal(label.props.numberOfLines, undefined);
   }
 });
-await test('the specialist reopen alert stays scrollable and the busy sheet uses the shared presenter', () => {
+await test('the specialist reopen and busy dialogs stay scrollable and the busy dialog uses the shared presenter', () => {
   const body = read('app/doctor-consultation/[taskId].tsx');
   const file = ts.createSourceFile('doctor.tsx', body, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let modal;
@@ -307,10 +307,10 @@ await test('the specialist reopen alert stays scrollable and the busy sheet uses
     assert.ok(modal.attributes.properties.some(attr => attr.name?.getText(file) === prop
       && (attr.initializer === undefined || attr.initializer.expression?.kind === ts.SyntaxKind.TrueKeyword)));
   }
-  assert.match(body, /<ConsultationBusySheet\b/);
-  const sheet = read('src/features/doctor-consultation/ConsultationBusySheet.tsx');
-  assert.match(sheet, /<QueuedModal\b/);
-  assert.match(sheet, /<ScrollView\b/);
+  assert.match(body, /<ConsultationBusyModal\b/);
+  const busyModal = read('src/features/doctor-consultation/ConsultationBusyModal.tsx');
+  assert.match(busyModal, /<QueuedModal\b/);
+  assert.match(busyModal, /<ScrollView\b/);
 });
 
 // Run the actual updated splash with native adapters: assets, consent/auth

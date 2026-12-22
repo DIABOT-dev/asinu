@@ -11,7 +11,7 @@ import { useThemeColors } from "../../hooks/useThemeColors";
 const blurAvailable = Platform.OS === "web" ||
   (Platform.OS === "ios" && !!requireOptionalNativeModule("ExpoBlur"));
 
-export function ConsultationBusySheet({
+export function ConsultationBusyModal({
   onClose,
   onFindDoctor,
 }: {
@@ -19,7 +19,7 @@ export function ConsultationBusySheet({
   onFindDoctor: () => void | Promise<void>;
 }) {
   const { t } = useTranslation("home");
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const { colors, isDark } = useThemeColors();
   const accent = isDark ? colors.primaryText : "#007c79";
   const primaryText = isDark ? colors.background : "#ffffff";
@@ -27,8 +27,8 @@ export function ConsultationBusySheet({
   const backdropColor = blurAvailable && !isDark ? "rgba(21, 36, 43, 0.43)" : colors.overlay;
 
   return (
-    <QueuedModal transparent animationType="slide" statusBarTranslucent interruptible onRequestClose={onClose}>
-      <View style={styles.root}>
+    <QueuedModal transparent animationType="fade" statusBarTranslucent interruptible onRequestClose={onClose}>
+      <View style={[styles.root, { paddingTop: Math.max(top, 20), paddingBottom: Math.max(bottom, 20) }]}>
         {blurAvailable && (
           <BlurView
             pointerEvents="none"
@@ -44,11 +44,10 @@ export function ConsultationBusySheet({
           onPress={onClose}
         />
         <View
-          testID="consultation-busy-sheet"
+          testID="consultation-busy-modal"
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: colors.surface, paddingBottom: Math.max(bottom, 16) }]}
+          style={[styles.dialog, { backgroundColor: colors.surface }]}
         >
-          <View style={[styles.handle, { backgroundColor: isDark ? colors.textSecondary : "#cdd1d2" }]} />
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.content}
@@ -57,7 +56,7 @@ export function ConsultationBusySheet({
             <View style={styles.header}>
               <MaterialCommunityIcons
                 name="clock-alert-outline"
-                size={34}
+                size={32}
                 color={isDark ? colors.warning : "#c47c20"}
                 accessible={false}
               />
@@ -120,23 +119,21 @@ export function ConsultationBusySheet({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: "flex-end" },
-  sheet: {
+  root: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  dialog: {
     width: "100%",
-    maxHeight: "86%",
-    borderTopLeftRadius: 25,
-    borderTopRightRadius: 25,
+    maxWidth: 420,
+    flexShrink: 1,
+    borderRadius: 24,
     overflow: "hidden",
-    paddingTop: 12,
   },
-  handle: { alignSelf: "center", width: 46, height: 6, borderRadius: 3, marginBottom: 20 },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  content: { width: "100%", maxWidth: 640, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 18 },
-  header: { flexDirection: "row", alignItems: "center", gap: 14, paddingLeft: 2 },
-  title: { flex: 1, fontSize: 21, fontWeight: "700" },
+  content: { padding: 18 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10 },
+  title: { flex: 1, fontSize: 20, fontWeight: "700" },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  message: { fontSize: 18, marginTop: 12 },
-  actions: { marginTop: 32, gap: 14 },
+  message: { fontSize: 17, marginTop: 12 },
+  actions: { marginTop: 24, gap: 12 },
   button: {
     minHeight: 54,
     paddingHorizontal: 12,

@@ -4,7 +4,7 @@ import {
   DoctorIvrInvitation,
 } from "../../src/features/doctor-ivr/DoctorIvrEntry";
 import { ConsultationCallScreen } from "../../src/features/doctor-consultation/ConsultationCallScreen";
-import { ConsultationBusySheet } from "../../src/features/doctor-consultation/ConsultationBusySheet";
+import { ConsultationBusyModal } from "../../src/features/doctor-consultation/ConsultationBusyModal";
 import { ConsultationPhotoViewer } from "../../src/features/doctor-consultation/ConsultationPhotoViewer";
 import {
   ConsultationEncryptionPending,
@@ -3230,7 +3230,7 @@ function DoctorConsultationThread({
             ]}
           />
         ) : (
-          <ConsultationBusySheet
+          <ConsultationBusyModal
             onClose={() => setBusyModalVisible(false)}
             onFindDoctor={currentStatus === "expired"
               ? continueDoctorSearch
