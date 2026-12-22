@@ -6,6 +6,7 @@ import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   FlatList,
@@ -69,6 +70,7 @@ export default function ChatNotesScreen() {
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
+  const showLoading = useFeatureLoading(loading && notes.length === 0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(0);
@@ -228,8 +230,12 @@ export default function ChatNotesScreen() {
       <FlatList
         ref={flatListRef}
         style={{ flex: 1, backgroundColor: colors.background }}
-        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 120 }]}
-        data={filteredNotes}
+        contentContainerStyle={[
+          styles.list,
+          { paddingBottom: insets.bottom + 120 },
+          showLoading && { flexGrow: 1 },
+        ]}
+        data={showLoading ? [] : filteredNotes}
         keyExtractor={(item) => String(item.id)}
         bounces={false}
         overScrollMode="never"
@@ -303,16 +309,16 @@ export default function ChatNotesScreen() {
           </View>
         }
         ListEmptyComponent={
-          !loading ? (
+          showLoading ? <FeatureLoadingScreen /> : (
             <View style={styles.emptyWrap}>
               <Ionicons name="bookmark-outline" size={48} color={colors.border} />
               <Text style={styles.emptyTitle}>{t('chatNotesEmpty')}</Text>
               <Text style={styles.emptyDesc}>{t('chatNotesEmptyHint')}</Text>
             </View>
-          ) : null
+          )
         }
         ListFooterComponent={
-          loading ? (
+          !showLoading && loading && filteredNotes.length > 0 ? (
             <View style={styles.footerLoader}><LoadingIndicator size="small" color={colors.primary} /></View>
           ) : null
         }

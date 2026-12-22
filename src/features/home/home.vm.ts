@@ -1,5 +1,5 @@
 import i18n from '../../i18n';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { LogEntry, useLogsStore } from '../logs/logs.store';
 import { useMissionsStore } from '../missions/missions.store';
 import { TreeHistoryPoint, useTreeStore } from '../tree/tree.store';
@@ -68,6 +68,7 @@ type HomeDataSections = { logs?: boolean; missions?: boolean; tree?: boolean };
 
 export const useHomeViewModel = ({ logs: loadLogs = true, missions: loadMissions = true, tree: loadTree = true }: HomeDataSections = {}) => {
   const [healthScore, setHealthScore] = useState<HealthScoreData | null>(null);
+  const [initialLoadPending, setInitialLoadPending] = useState(true);
 
   const logs = useLogsStore((state) => state.recent);
   const fetchLogs = useLogsStore((state) => state.fetchRecent);
@@ -132,15 +133,19 @@ export const useHomeViewModel = ({ logs: loadLogs = true, missions: loadMissions
   }, [logs]);
 
   const fetchHealthScore = useCallback(() => {
-    checkinApi.getHealthScore().then(res => setHealthScore(res)).catch(() => {});
+    return checkinApi.getHealthScore().then(setHealthScore);
   }, []);
 
   const refreshAll = useCallback(() => {
     const controller = new AbortController();
-    if (loadLogs) fetchLogs(controller.signal);
-    if (loadMissions) fetchMissions(controller.signal);
-    if (loadTree) fetchTree(controller.signal);
-    fetchHealthScore();
+    const requests: Promise<unknown>[] = [];
+    if (loadLogs) requests.push(fetchLogs(controller.signal));
+    if (loadMissions) requests.push(fetchMissions(controller.signal));
+    if (loadTree) requests.push(fetchTree(controller.signal));
+    requests.push(fetchHealthScore());
+    void Promise.allSettled(requests).then(() => {
+      if (!controller.signal.aborted) setInitialLoadPending(false);
+    });
     return () => controller.abort();
   }, [fetchLogs, fetchMissions, fetchTree, fetchHealthScore, loadLogs, loadMissions, loadTree]);
 
@@ -163,6 +168,7 @@ export const useHomeViewModel = ({ logs: loadLogs = true, missions: loadMissions
     glucoseTrendData,
     quickMetrics,
     healthScore,
+    initialLoadPending,
     logsStatus: loadLogs ? logsStatus : 'success',
     missionsStatus: loadMissions ? missionsStatus : 'success',
     treeStatus: loadTree ? treeStatus : 'success',

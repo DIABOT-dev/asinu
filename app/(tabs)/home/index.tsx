@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Defs, LinearGradient as SvgGradient, Stop, G, Rect } from 'react-native-svg';
@@ -30,7 +31,6 @@ import { OfflineBanner } from '../../../src/components/OfflineBanner';
 import { ScaledText as Text } from '../../../src/components/ScaledText';
 import { Screen } from '../../../src/components/Screen';
 import { StateError } from '../../../src/components/state/StateError';
-import { HomeTabSkeleton } from '../../../src/components/state/MainScreenSkeletons';
 import { ChartFrameSkeleton } from '../../../src/components/state/ChartFrameSkeleton';
 import { GuideScrollScope, GuideTarget } from '../../../src/features/guidance/GuidanceProvider';
 import { useAuthStore } from '../../../src/features/auth/auth.store';
@@ -38,7 +38,6 @@ import { useFlagsStore } from '../../../src/features/app-config/flags.store';
 import { useHomeViewModel } from '../../../src/features/home/home.vm';
 import { LogEntry } from '../../../src/features/logs/logs.store';
 import { useScaledTypography } from '../../../src/hooks/useScaledTypography';
-import { useInitialLoadingGate } from '../../../src/hooks/useInitialLoadingGate';
 import { useNotificationStore } from '../../../src/stores/notification.store';
 import { useToastStore } from '../../../src/stores/toast.store';
 import { getHealthFeedPreference } from '../../../src/stores/health-feed-preference';
@@ -468,6 +467,7 @@ export default function HomeScreen() {
     glucoseTrendData,
     logs,
     healthScore,
+    initialLoadPending,
     logsStatus,
     missionsStatus,
     logsError,
@@ -661,7 +661,7 @@ export default function HomeScreen() {
 
   const hasData = Boolean(missions.length || logs.length || healthScore);
   const loading = (logsStatus === 'loading' || missionsStatus === 'loading') && !hasData;
-  const showInitialSkeleton = useInitialLoadingGate(!loading, 650, hasData);
+  const showInitialLoading = useFeatureLoading(initialLoadPending);
   const noDataError =
     (logsError === 'no-data' || missionsError === 'no-data') && !hasData;
 
@@ -837,20 +837,24 @@ export default function HomeScreen() {
       )}
       {showEarlySignal && <EarlySignalDialog healthScore={healthScore} onClose={() => setShowEarlySignal(false)} />}
 
-      {!showInitialSkeleton && noDataError ? <StateError onRetry={refreshAll} message={tc('cannotLoadData')} /> : null}
-      {!showInitialSkeleton && !hasData && !loading && !noDataError ? <StateError onRetry={refreshAll} message={tc('noData')} /> : null}
+      {!showInitialLoading && noDataError ? <StateError onRetry={refreshAll} message={tc('cannotLoadData')} /> : null}
+      {!showInitialLoading && !hasData && !loading && !noDataError ? <StateError onRetry={refreshAll} message={tc('noData')} /> : null}
       <GuideScrollScope scrollRef={guideScrollRef} offset={guideScrollOffset}>
       <RippleRefreshScrollView
         nativeScrollRef={guideScrollRef}
         onScroll={event => { guideScrollOffset.current = event.nativeEvent.contentOffset.y; }}
         scrollEventThrottle={32}
-        refreshing={refreshing || loading}
+        refreshing={refreshing && !showInitialLoading}
         onRefresh={handleRefresh}
-        contentContainerStyle={[styles.container, { paddingTop: padTop, paddingBottom: getBottomTabBarHeight(insets.bottom) + spacing.lg }]}
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: padTop, paddingBottom: getBottomTabBarHeight(insets.bottom) + spacing.lg },
+          showInitialLoading && { flexGrow: 1 },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {showInitialSkeleton ? (
-          <HomeTabSkeleton />
+        {showInitialLoading ? (
+          <FeatureLoadingScreen />
         ) : (
         <>
         {profile && <HomeConnections />}

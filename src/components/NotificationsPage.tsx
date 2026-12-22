@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
@@ -19,7 +20,6 @@ import { LabeledRefreshControl } from './LabeledRefreshControl';
 import { Screen } from './Screen';
 import { ScreenBackButton } from './ScreenHeaderButton';
 import { NotificationIcon } from './NotificationIcon';
-import { SkeletonBlock } from './state/Skeleton';
 import { ScaledText as Text } from './ScaledText';
 import { useScaledTypography } from '../hooks/useScaledTypography';
 import { routeFromNotificationData } from '../lib/notifications';
@@ -126,6 +126,7 @@ export function NotificationsPage() {
   const unreadCount = useNotificationStore((state) => state.unreadCount);
   const loading = useNotificationStore((state) => state.loading);
   const loadingMore = useNotificationStore((state) => state.loadingMore);
+  const showLoading = useFeatureLoading(loading && notifications.length === 0);
   const hasMore = useNotificationStore((state) => state.hasMore);
   const page = useNotificationStore((state) => state.page);
   const error = useNotificationStore((state) => state.error);
@@ -364,9 +365,9 @@ export function NotificationsPage() {
   }, [closeMenu, fetchFromBackend]);
 
   const handleEndReached = useCallback(() => {
-    if (!hasMore || loadingMore || loading || listItems.length === 0) return;
+    if (!hasMore || loadingMore || loading || showLoading || listItems.length === 0) return;
     void fetchFromBackend({ page: page + 1, append: true });
-  }, [fetchFromBackend, hasMore, listItems.length, loading, loadingMore, page]);
+  }, [fetchFromBackend, hasMore, listItems.length, loading, loadingMore, page, showLoading]);
 
   const renderNotification = (notification: Notification) => {
     const type = getNotificationType(notification);
@@ -663,7 +664,7 @@ export function NotificationsPage() {
             </View>
 
             <FlatList<NotificationListItem>
-              data={listItems}
+              data={showLoading ? [] : listItems}
               keyExtractor={(item) => item.key}
               renderItem={({ item }) =>
                 item.kind === 'header' ? (
@@ -680,7 +681,7 @@ export function NotificationsPage() {
               windowSize={5}
               refreshControl={
                 <LabeledRefreshControl
-                  refreshing={refreshing}
+                  refreshing={refreshing && !showLoading}
                   onRefresh={handleRefresh}
                   tintColor={colors.primary}
                 />
@@ -689,38 +690,8 @@ export function NotificationsPage() {
               onEndReached={handleEndReached}
               onEndReachedThreshold={0.3}
               ListEmptyComponent={
-                loading && notifications.length === 0 ? (
-                  <View
-                    accessibilityLabel={t('loading')}
-                    accessibilityState={{ busy: true }}
-                  >
-                    {[0, 1, 2, 3].map((index) => (
-                      <View key={index} style={styles.loadingRow}>
-                        <SkeletonBlock
-                          width={50}
-                          height={50}
-                          borderRadius={17}
-                        />
-                        <View style={styles.loadingCopy}>
-                          <SkeletonBlock
-                            width="76%"
-                            height={16}
-                            borderRadius={6}
-                          />
-                          <SkeletonBlock
-                            width="96%"
-                            height={12}
-                            borderRadius={5}
-                          />
-                          <SkeletonBlock
-                            width="64%"
-                            height={12}
-                            borderRadius={5}
-                          />
-                        </View>
-                      </View>
-                    ))}
-                  </View>
+                showLoading ? (
+                  <FeatureLoadingScreen />
                 ) : error && notifications.length === 0 ? (
                   <View style={styles.stateContainer}>
                     <Ionicons
@@ -758,7 +729,9 @@ export function NotificationsPage() {
                     <LoadingIndicator size="small" color={colors.primary} />
                   </View>
                 ) : (
-                  <View style={{ height: insets.bottom + spacing.xl }} />
+                  showLoading ? null : (
+                    <View style={{ height: insets.bottom + spacing.xl }} />
+                  )
                 )
               }
             />
@@ -1017,14 +990,6 @@ function createStyles(
       justifyContent: 'center',
       backgroundColor: 'transparent',
     },
-    loadingRow: {
-      padding: spacing.lg,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      minHeight: 124,
-    },
-    loadingCopy: { flex: 1, gap: spacing.sm },
     emptyIcon: {
       padding: spacing.lg,
       borderRadius: 40,

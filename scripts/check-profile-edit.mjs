@@ -134,7 +134,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     '../../../src/components/ScreenHeaderButton': { ScreenBackButton: 'ScreenBackButton' },
     '../../../src/components/DeleteAccountModal': { __esModule: true, default: 'DeleteAccountModal' },
     '../../../src/components/GlobalToastHost': { ModalToastHost: 'ModalToastHost' },
-    '../../../src/components/state/MainScreenSkeletons': { ProfileTabSkeleton: 'Skeleton' },
+    '@/components/state/FeatureLoadingScreen': { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: () => false },
     '../../../src/features/auth/auth.api': { authApi: {
       fetchProfile: async () => auth.profile,
       updateProfile: async payload => {
@@ -159,7 +159,6 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
       ...theme.typography,
       scaledSize: Object.fromEntries(Object.entries(theme.typography.size).map(([key, value]) => [key, Math.round(value * multiplier)])),
     }) },
-    '../../../src/hooks/useInitialLoadingGate': { useInitialLoadingGate: () => false },
     '../../../src/lib/apiClient': { ApiError, apiClient: async path => {
       assert.equal(path, '/api/subscriptions/status');
       calls.subscriptionReads++;

@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
@@ -24,8 +25,6 @@ import { ModalToastHost } from '../../src/components/GlobalToastHost';
 import { ScaledText as Text } from '../../src/components/ScaledText';
 import { Avatar } from '../../src/components/Avatar';
 import { Screen } from '../../src/components/Screen';
-import { CareCircleTabSkeleton } from '../../src/components/state/MainScreenSkeletons';
-import { useInitialLoadingGate } from '../../src/hooks/useInitialLoadingGate';
 import { useAuthStore } from '../../src/features/auth/auth.store';
 import { showToast } from '../../src/stores/toast.store';
 import { useCareCircle, type CareCircleConnection } from '../../src/features/care-circle';
@@ -60,6 +59,7 @@ type ConnectionEditTarget = {
 };
 
 export default function CareCircleScreen() {
+  const [initialRequestsPending, setInitialRequestsPending] = useState(true);
   const guideScrollRef = useRef<ScrollView>(null);
   const guideScrollOffset = useRef(0);
   const router = useRouter();
@@ -147,9 +147,14 @@ export default function CareCircleScreen() {
     useCallback(() => {
       setFocused(true);
       setFamilyFeaturesRevision(value => value + 1);
-      fetchInvitations(true);
-      fetchConnections(true);
-      return () => setFocused(false);
+      let active = true;
+      void Promise.allSettled([fetchInvitations(true), fetchConnections(true)]).then(() => {
+        if (active) setInitialRequestsPending(false);
+      });
+      return () => {
+        active = false;
+        setFocused(false);
+      };
     }, [fetchInvitations, fetchConnections])
   );
 
@@ -338,11 +343,7 @@ export default function CareCircleScreen() {
   const sentInvitations = invitations.filter(
     (inv) => String(inv.requester_id) === String(profile?.id) && inv.status === 'pending'
   );
-  const showInitialSkeleton = useInitialLoadingGate(
-    !(loading || refreshing),
-    650,
-    Boolean(connections.length || invitations.length),
-  );
+  const showInitialLoading = useFeatureLoading(initialRequestsPending);
   const members = connections.map(connection => {
     const isRequester = String(connection.requester_id) === String(profile?.id);
     return {
@@ -448,12 +449,13 @@ export default function CareCircleScreen() {
           nativeScrollRef={guideScrollRef}
           onScroll={event => { guideScrollOffset.current = event.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={32}
-          refreshing={refreshing && !showInitialSkeleton}
+          refreshing={refreshing && !showInitialLoading}
           onRefresh={() => { void refresh(); setFamilyFeaturesRevision(value => value + 1); }}
           style={styles.container}
           contentContainerStyle={{
             paddingTop: 10,
             paddingBottom: getBottomTabBarHeight(insets.bottom) + spacing.lg,
+            flexGrow: showInitialLoading ? 1 : 0,
           }}
           showsVerticalScrollIndicator={false}
         >
@@ -473,11 +475,11 @@ export default function CareCircleScreen() {
               </LinearGradient>
             </Pressable>
           </View>
-          {!showInitialSkeleton && <CareCircleMemberStrip members={members} selectedId={selectedMember?.id} guidedMemberId={guidedMemberId} hideHeading
+          {!showInitialLoading && <CareCircleMemberStrip members={members} selectedId={selectedMember?.id} guidedMemberId={guidedMemberId} hideHeading
             onSelect={showMemberChoices} onAdd={() => router.push('/care-circle/invite')} />}
           <CareCircleQrActions />
-          {showInitialSkeleton ? (
-            <CareCircleTabSkeleton />
+          {showInitialLoading ? (
+            <FeatureLoadingScreen />
           ) : (
             <>
               {/* Received Invitations (if any) */}

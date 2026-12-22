@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Image,
@@ -18,7 +19,6 @@ import { Screen } from '../../../src/components/Screen';
 import { ScreenBackButton } from '../../../src/components/ScreenHeaderButton';
 import { StateEmpty } from '../../../src/components/state/StateEmpty';
 import { StateError } from '../../../src/components/state/StateError';
-import { MissionsTabSkeleton } from '../../../src/components/state/MainScreenSkeletons';
 import { isLogMissionEnabled } from '../../../src/features/logs/logging-availability';
 import { useMissionActions } from '../../../src/features/missions/useMissionActions';
 import { MissionProgressBar } from '../../../src/features/missions/MissionProgressBar';
@@ -137,8 +137,8 @@ export default function MissionsScreen() {
   }, [missions, t]);
   const remaining = orderedMissions.filter((item) => item.status !== 'completed');
   const completed = orderedMissions.filter((item) => item.status === 'completed');
-  const showInitialSkeleton = (status === 'idle' || status === 'loading') && missions.length === 0;
-  const showError = errorState === 'no-data' && missions.length === 0 && !showInitialSkeleton;
+  const showInitialLoading = useFeatureLoading((status === 'idle' || status === 'loading') && missions.length === 0);
+  const showError = errorState === 'no-data' && missions.length === 0 && !showInitialLoading;
 
   const renderGroup = (items: MissionItem[], group: 'remaining' | 'completed') => (
     <View style={styles.taskGroup} testID={`missions-${group}`}>
@@ -203,12 +203,12 @@ export default function MissionsScreen() {
         <RippleRefreshScrollView
           refreshing={refreshing}
           onRefresh={handleRefresh}
-          contentContainerStyle={[styles.scrollContent, {
+          contentContainerStyle={[styles.scrollContent, showInitialLoading && { flexGrow: 1 }, {
             paddingBottom: getBottomTabBarHeight(insets.bottom) + 24,
           }]}
           showsVerticalScrollIndicator={false}
         >
-          {showInitialSkeleton ? <MissionsTabSkeleton /> : showError ? (
+          {showInitialLoading ? <FeatureLoadingScreen /> : showError ? (
             <StateError onRetry={() => fetchMissions()} message={tc('cannotLoadData')} />
           ) : orderedMissions.length === 0 ? (
             <StateEmpty message={t('noMissionsToday')} />

@@ -25,6 +25,7 @@ function evaluate(file, adapters, globals = {}, source = fs.readFileSync(file, "
         return { jsx, jsxs: jsx };
       }
       if (id === "@/lib/display-date") return evaluate("src/lib/display-date.ts", {});
+      if (id === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
       assert.ok(id in adapters, `Missing hook adapter ${id}`);
       return adapters[id];
     },
@@ -153,6 +154,97 @@ await test('shared spinners show visible loading text in Vietnamese and English'
     assert.equal(contextual.props.children[1].props.children, 'Current operation');
     assert.equal(LoadingIndicator({ animating: false }), null);
   }
+});
+
+await test('feature loading announces localized indeterminate progress and honors reduced motion', () => {
+  for (const [language, expected, reducedMotion] of [
+    ['vi', 'Đang tải dữ liệu...', false],
+    ['en', 'Loading data...', true],
+  ]) {
+    const locale = JSON.parse(fs.readFileSync(`src/i18n/locales/${language}/common.json`, 'utf8'));
+    let repeats = 0;
+    let cancelled = 0;
+    let cleanup;
+    const { FeatureLoadingScreen } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
+      react: { useEffect: effect => { cleanup = effect(); } },
+      'react-i18next': { useTranslation: () => ({ t: key => locale[key] }) },
+      'react-native': { Image: 'Image', View: 'View', StyleSheet: { create: styles => styles } },
+      'react-native-reanimated': {
+        default: { View: 'AnimatedView' },
+        useReducedMotion: () => reducedMotion,
+        useSharedValue: value => ({ value }),
+        useAnimatedStyle: style => style(),
+        Easing: { inOut: easing => easing, sin: 'sin' },
+        withTiming: value => value,
+        withRepeat: value => { repeats++; return value; },
+        cancelAnimation: () => { cancelled++; },
+      },
+      '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {}, isDark: false }) },
+      '../ScaledText': { ScaledText: 'Text' },
+      '../../../assets/images/profile/asinu-profile-mascot-v1.webp': 1,
+    });
+    const { props } = FeatureLoadingScreen({});
+    assert.equal(props.accessibilityRole, 'progressbar');
+    assert.deepEqual(props.accessibilityState, { busy: true });
+    assert.equal(props.accessibilityLabel, expected);
+    assert.equal(props.accessibilityValue, undefined);
+    assert.equal(props.children.at(-1).props.children, expected);
+    assert.equal(repeats, reducedMotion ? 0 : 1);
+    cleanup();
+    assert.equal(cancelled, 1);
+  }
+});
+
+await test('feature loading waits for both the 2.3-second minimum and the request', async () => {
+  const r = runtime();
+  const timers = new Map();
+  let now = 0;
+  let nextTimer = 0;
+  let pending = false;
+  const { useFeatureLoading } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
+    react: r.hooks,
+    'react-i18next': {},
+    'react-native': { StyleSheet: { create: styles => styles } },
+    'react-native-reanimated': {},
+    '../../hooks/useThemeColors': {},
+    '../ScaledText': {},
+    '../../../assets/images/profile/asinu-profile-mascot-v1.webp': 1,
+  }, {
+    setTimeout(run, delay) {
+      const id = ++nextTimer;
+      timers.set(id, { run, due: now + delay });
+      return id;
+    },
+    clearTimeout: id => timers.delete(id),
+  });
+  const read = () => useFeatureLoading(pending);
+  const advance = (milliseconds) => {
+    now += milliseconds;
+    for (const [id, { run, due }] of timers) {
+      if (due > now) continue;
+      timers.delete(id);
+      run();
+    }
+  };
+
+  assert.equal(await r.settle(read), false, 'ready content appears immediately');
+  pending = true;
+  assert.equal(await r.settle(read), true);
+  advance(300);
+  pending = false;
+  assert.equal(await r.settle(read), true);
+  advance(1999);
+  assert.equal(r.render(read), true);
+  advance(1);
+  assert.equal(r.render(read), false);
+
+  pending = true;
+  assert.equal(await r.settle(read), true);
+  advance(4000);
+  assert.equal(r.render(read), true, 'the API still owns the loading state');
+  pending = false;
+  assert.equal(await r.settle(read), false);
+  assert.equal(timers.size, 0);
 });
 
 await test('native spinners and refresh controls are confined to components that display a label', () => {
@@ -2282,7 +2374,7 @@ await test("the inbox retains filtering, expansion, pagination and honest loadin
   h.store.unreadCount = 0;
   assert.ok(
     journeyNodes(h.list().ListEmptyComponent).some(
-      (node) => node.props.accessibilityState?.busy,
+      (node) => node.type === 'FeatureLoadingScreen',
     ),
   );
   h.store.loading = false;
@@ -2438,7 +2530,6 @@ function missionsScreenHarness({ language = 'vi', dark = false, foodAndWaterEnab
     '../../../src/components/ScreenHeaderButton': { ScreenBackButton: 'Back' },
     '../../../src/components/state/StateEmpty': { StateEmpty: 'Empty' },
     '../../../src/components/state/StateError': { StateError: 'Error' },
-    '../../../src/components/state/MainScreenSkeletons': { MissionsTabSkeleton: 'Skeleton' },
     '../../../src/features/missions/useMissionActions': { useMissionActions: () => store },
     '../../../src/features/logs/logging-availability': evaluate('src/features/logs/logging-availability.ts', {}, {
       process: { env: { EXPO_PUBLIC_FOOD_AND_WATER_LOGGING_ENABLED: String(foodAndWaterEnabled) } },
@@ -2492,7 +2583,7 @@ for (const language of ['vi', 'en']) {
     const h = missionsScreenHarness({ language });
     for (const status of ['idle', 'loading']) {
       h.store.status = status;
-      assert.equal(h.nodes().filter(node => node.type === 'Skeleton').length, 1);
+      assert.equal(h.nodes().filter(node => node.type === 'FeatureLoadingScreen').length, 1);
       assert.equal(h.find('missions-summary'), undefined);
     }
     h.store.status = 'success';

@@ -14,6 +14,7 @@ function evaluate(source, dependencies, clock = Date) {
   new Function('module', 'exports', 'require', 'Date', output)(module, module.exports, id => {
     if (id.endsWith('.png')) return id;
     if (id === '@/lib/display-date') return evaluate(read('src/lib/display-date.ts'), {});
+    if (id === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
     assert.ok(id in dependencies, `Missing adapter ${id}`);
     return dependencies[id];
   }, clock);

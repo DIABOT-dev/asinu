@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -49,6 +50,7 @@ export default function CareCircleQrScreen() {
   const profile = authProfile || profileStore;
 
   const { qr, loading, error, loadCode } = useCareCircleQr();
+  const showLoading = useFeatureLoading(loading);
   const { image, saving, save, alertState, dismissAlert } = useSaveCareCircleQr(qr?.value);
 
   // Dimensions
@@ -129,7 +131,9 @@ export default function CareCircleQrScreen() {
             />
           </View>
 
-          {/* Central White Card */}
+          {showLoading ? (
+            <FeatureLoadingScreen message={t('qrCreating')} />
+          ) : (
           <View style={styles.card}>
             {/* Person Info Row */}
             <View style={styles.personRow}>
@@ -166,11 +170,7 @@ export default function CareCircleQrScreen() {
               <View style={[styles.cornerBracket, styles.cornerBL]} />
               <View style={[styles.cornerBracket, styles.cornerBR]} />
 
-              {loading ? (
-                <View style={styles.qrLoadingBox}>
-                  <LoadingIndicator size="large" color={colors.primary} label={t('qrCreating')} labelStyle={styles.loadingText} />
-                </View>
-              ) : qr ? (
+              {qr ? (
                 <View style={styles.qrInner}>
                   <QRCode
                     getRef={(ref) => { image.current = ref; }}
@@ -225,6 +225,7 @@ export default function CareCircleQrScreen() {
               <Text style={styles.refreshText}>{tc('retry')}</Text>
             </Pressable> : null}
           </View>
+          )}
 
           {/* Action Button: Quét mã của người thân */}
           <Pressable
@@ -512,18 +513,6 @@ function createStyles(
       alignItems: 'center',
       justifyContent: 'center',
       padding: 8,
-    },
-    qrLoadingBox: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: spacing.xl,
-    },
-    loadingText: {
-      color: colors.textSecondary,
-      fontSize: typography.size.sm,
-      lineHeight: 20,
-      marginTop: spacing.sm,
-      textAlign: 'center',
     },
     qrErrorBox: {
       alignItems: 'center',

@@ -345,6 +345,7 @@ function screenHarness(options = {}) {
       useSafeAreaInsets: () => ({ top: 59, bottom: 34 }),
     },
     "expo-router": { useFocusEffect: effect },
+    "@/components/state/FeatureLoadingScreen": { FeatureLoadingScreen: "FeatureLoadingScreen", useFeatureLoading: Boolean },
     "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
     "../../src/components/LabeledRefreshControl": { LabeledRefreshControl: "RefreshControl" },
     "../../src/components/Screen": { Screen: "Screen" },
@@ -586,6 +587,7 @@ function evaluateArticle(file, imports = {}) {
   // Execute the local article module with test dependencies.
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', source)(result, result.exports, name => {
+    if (name === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
     assert.ok(name in imports, `Missing article adapter: ${name}`); return imports[name];
   });
   return result.exports;

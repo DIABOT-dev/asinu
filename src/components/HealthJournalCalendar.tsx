@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -140,6 +141,7 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
   );
   const [month, setMonth] = useState(() => initialMonth ? parseCalendarDate(`${initialMonth}-01`) : startOfMonth(new Date()));
   const [loadState, setLoadState] = useState<JournalLoadState | null>(null);
+  const [initialLoadFinished, setInitialLoadFinished] = useState(false);
   const [selectedEntry, setSelectedSession] = useState<JournalSession | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
@@ -187,6 +189,8 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
           }));
           if (denied) setSelectedSession(null);
         }
+      } finally {
+        if (active) setInitialLoadFinished(true);
       }
     };
     void load();
@@ -311,6 +315,11 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
       )}
     </View>
   ) : null;
+
+  const showInitialLoading = useFeatureLoading(standalone && !initialLoadFinished);
+  if (showInitialLoading) {
+    return <FeatureLoadingScreen message={t('journalLoading')} testID="journal-month-loading" />;
+  }
 
   return (
     <View style={styles.section}>

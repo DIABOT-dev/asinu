@@ -4,7 +4,7 @@ import { Redirect, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/FeatureLoadingScreen';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -54,6 +54,7 @@ function WaterLogScreenContent() {
   const [notes, setNotes] = useState('');
   const [volumeError, setVolumeError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const showLoading = useFeatureLoading(isLoading);
   const [isSaving, setIsSaving] = useState(false);
   // Tổng nước đã uống TRONG NGÀY HÔM NAY (sum của water logs hôm nay).
   // Tách riêng khỏi `volume` (lượng vừa uống lần này) để tránh cộng dồn
@@ -140,10 +141,8 @@ function WaterLogScreenContent() {
           style={{ flex: 1 }}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0}
         >
-          {isLoading ? (
-            <View style={styles.loadingContainer}>
-              <LoadingIndicator size="large" color={categoryColors.water} />
-            </View>
+          {showLoading ? (
+            <FeatureLoadingScreen />
           ) : (
             <ScrollView
               contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.sm }]}
@@ -250,11 +249,6 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>) {
       color: colors.textSecondary,
       fontSize: typography.size.sm,
       textAlign: 'center',
-    },
-    loadingContainer: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
     },
     heroCard: {
       borderRadius: radius.xl,

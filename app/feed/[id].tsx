@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { Pressable, Share, StyleSheet } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -26,13 +26,8 @@ export default function ArticleDetailRoute() {
   const token = useAuthStore((state) => state.token);
   const hydrated = useAuthStore((state) => state.hydrated);
   const userId = useAuthStore((state) => state.profile?.id);
-  const { colors } = useThemeColors();
   if (!hydrated)
-    return (
-      <Screen style={styles.center}>
-        <LoadingIndicator color={colors.primaryText} />
-      </Screen>
-    );
+    return <FeatureLoadingScreen />;
   if (!token || !userId) return <Redirect href="/login" />;
   const articleId = (Array.isArray(id) ? id[0] : id) || "";
   return (
@@ -56,6 +51,7 @@ export function ArticleDetailScreen({
   const { colors } = useThemeColors();
   const [content, setContent] = useState<HealthArticle | null>(null);
   const [loading, setLoading] = useState(true);
+  const showLoading = useFeatureLoading(loading);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -209,12 +205,7 @@ export function ArticleDetailScreen({
     }
   };
 
-  if (loading)
-    return (
-      <Screen style={styles.center}>
-        <LoadingIndicator color={colors.primaryText} />
-      </Screen>
-    );
+  if (showLoading) return <FeatureLoadingScreen />;
   if (!content)
     return (
       <Screen style={styles.center}>

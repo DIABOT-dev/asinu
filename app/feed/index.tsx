@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import React, { useState, useCallback, useMemo, useRef } from "react";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
@@ -284,6 +285,8 @@ export default function FeedListScreen() {
     loading,
   ]);
   const visibleSavedItems = ownsData ? savedItems : [];
+  const hasVisibleItems = (activeTab === "feed" ? displayFeedItems : visibleSavedItems).length > 0;
+  const showLoading = useFeatureLoading(!hasVisibleItems && (loading || !hydrated || !ownsData));
 
   return (
     <Screen style={styles.screen}>
@@ -367,10 +370,11 @@ export default function FeedListScreen() {
           styles.scrollContent,
           { paddingBottom: insets.bottom + spacing.xl },
           pagingScroll.minimumContentSize,
+          showLoading && { flexGrow: 1 },
         ]}
         refreshControl={
           <LabeledRefreshControl
-            refreshing={loading && (activeTab === "saved" || displayFeedItems.length > 0)}
+            refreshing={loading && hasVisibleItems && !showLoading}
             onRefresh={loadData}
             colors={[brandGreen]}
             tintColor={brandGreen}
@@ -386,12 +390,12 @@ export default function FeedListScreen() {
             </View>
             <Text style={styles.emptyTitle}>{tc("feedDisabledTitle")}</Text>
           </View>
+        ) : showLoading ? (
+          <FeatureLoadingScreen />
         ) : activeTab === "feed" ? (
           displayFeedItems.length === 0 ? (
             <View style={styles.emptyContainer}>
-              {loading || !hydrated || !ownsData ? (
-                <LoadingIndicator color={brandGreen} />
-              ) : error ? null : (
+              {error ? null : (
                 <>
                   <Ionicons
                     name="newspaper-outline"

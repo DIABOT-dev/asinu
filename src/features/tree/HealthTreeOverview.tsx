@@ -32,6 +32,7 @@ function HealthTreeOverviewContent() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
+          { flexGrow: 1 },
           {
             paddingTop: insets.top + spacing.xs,
             paddingBottom: getBottomTabBarHeight(insets.bottom) + spacing.lg,
@@ -71,7 +72,7 @@ function HealthTreeOverviewContent() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F9F7' },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: spacing.lg, gap: 8 },
-  section: { width: '100%', maxWidth: 680 },
+  section: { flexGrow: 1, width: '100%', maxWidth: 680 },
   pageHeader: { width: '100%', maxWidth: 680, flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerCopy: { flex: 1, minWidth: 0 },
   pageTitle: { color: '#203433', fontSize: 30, fontWeight: '700' },

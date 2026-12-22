@@ -3,7 +3,7 @@ import { Stack, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/FeatureLoadingScreen';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -87,6 +87,7 @@ export default function BloodPressureLogScreen() {
   const [bpError, setBpError] = useState('');
   const [pulseError, setPulseError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const showLoading = useFeatureLoading(isLoading);
   const [isSaving, setIsSaving] = useState(false);
   const saveInFlight = useRef(false);
 
@@ -199,10 +200,8 @@ export default function BloodPressureLogScreen() {
           style={{ flex: 1 }}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0}
         >
-          {isLoading ? (
-            <View style={styles.loadingContainer}>
-              <LoadingIndicator size="large" color={categoryColors.bloodPressure} />
-            </View>
+          {showLoading ? (
+            <FeatureLoadingScreen />
           ) : (
             <ScrollView
               contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.sm }]}
@@ -358,11 +357,6 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>, colors
     bpReference: { fontSize: 13, lineHeight: 19, marginTop: spacing.sm },
     bpHighGuidance: { gap: spacing.xs, marginTop: spacing.md },
     bpHighTitle: { fontSize: 15, fontWeight: '700' },
-    loadingContainer: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
     heroCard: {
       borderRadius: radius.xl,
       padding: spacing.lg,

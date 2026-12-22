@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { formatDisplayDateTime } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
@@ -9,7 +10,6 @@ import { HealthTreeStatusCard } from '../../src/components/HealthTreeStatusCard'
 import { ScaledText as Text } from '../../src/components/ScaledText';
 import { Screen } from '../../src/components/Screen';
 import { ScreenBackButton } from '../../src/components/ScreenHeaderButton';
-import { SkeletonBlock as Skeleton } from '../../src/components/state/Skeleton';
 import { StateError } from '../../src/components/state/StateError';
 import { checkinApi, type CheckinSession, type HealthScoreData } from '../../src/features/checkin/checkin.api';
 import { getCheckinAnswers, getRecentHealthReadings } from '../../src/features/checkin/health-status-details';
@@ -44,6 +44,7 @@ export default function HealthStatusDetailsScreen() {
   const styles = useMemo(() => createStyles(colors, typography), [colors, typography]);
   const [details, setDetails] = useState<Details | null>(null);
   const [loading, setLoading] = useState(true);
+  const showLoading = useFeatureLoading(loading);
   const [error, setError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
 
@@ -101,13 +102,13 @@ export default function HealthStatusDetailsScreen() {
         <ScreenBackButton onPress={() => router.canGoBack() ? router.back() : router.replace('/tree')} />
         <Text accessibilityRole="header" style={styles.pageTitle}>{t('healthStatusDetailsTitle')}</Text>
       </View>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}>
-        {loading ? (
-          <View style={styles.loading}>
-            <Skeleton height={116} />
-            <Skeleton height={180} />
-            <Skeleton height={100} />
-          </View>
+      <ScrollView contentContainerStyle={[
+        styles.content,
+        { paddingBottom: insets.bottom + spacing.xl },
+        showLoading && { flexGrow: 1 },
+      ]}>
+        {showLoading ? (
+          <FeatureLoadingScreen />
         ) : error ? (
           <StateError message={t('healthStatusLoadError')} onRetry={retry} />
         ) : details ? (
@@ -161,7 +162,6 @@ function createStyles(colors: ReturnType<typeof useThemeColors>['colors'], typog
     header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
     pageTitle: { flex: 1, fontSize: typography.size.lg, fontWeight: '800', color: colors.textPrimary },
     content: { paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: spacing.xl },
-    loading: { gap: spacing.lg },
     section: { gap: spacing.md },
     sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     sectionTitle: { flex: 1, fontSize: typography.size.md, fontWeight: '700', color: colors.textPrimary },

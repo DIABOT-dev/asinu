@@ -14,6 +14,9 @@ function evaluate(source, imports = {}) {
   new Function('module', 'exports', 'require', output)(module, module.exports, id => {
     if (/\.(png|webp)$/.test(id)) return id;
     if (id === '@/lib/display-date') return evaluate(read('src/lib/display-date.ts'));
+    if (id === '@/components/state/FeatureLoadingScreen' && !Object.hasOwn(imports, id)) {
+      return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
+    }
     assert.ok(id in imports, `Missing edit adapter: ${id}`);
     return imports[id];
   });
@@ -258,8 +261,7 @@ function connectionHarness({ language = 'vi', isDark = false, role = 'than-nhan'
     '../../src/components/GlobalToastHost': { ModalToastHost: 'ModalToastHost' },
     '../../src/components/Avatar': { Avatar: 'Avatar' },
     '../../src/components/ScaledText': { ScaledText: 'Text' }, '../../src/components/Screen': { Screen: 'Screen' },
-    '../../src/components/state/MainScreenSkeletons': { CareCircleTabSkeleton: 'Skeleton' },
-    '../../src/hooks/useInitialLoadingGate': { useInitialLoadingGate: () => false },
+    '@/components/state/FeatureLoadingScreen': { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: () => false },
     '../../src/features/auth/auth.store': { useAuthStore },
     '../../src/stores/language.store': { useLanguageStore: () => ({ language }) },
     '../../src/stores/toast.store': { showToast: (...args) => calls.toasts.push(args) },

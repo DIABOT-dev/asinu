@@ -4,7 +4,7 @@ import { Redirect, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/FeatureLoadingScreen';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -55,6 +55,7 @@ function MealLogScreenContent() {
   const [fatG, setFatG] = useState('');
   const [notes, setNotes] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const showLoading = useFeatureLoading(isLoading);
   const [isSaving, setIsSaving] = useState(false);
 
   const createMeal = useLogsStore((state) => state.createMeal);
@@ -119,10 +120,8 @@ function MealLogScreenContent() {
           style={{ flex: 1 }}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0}
         >
-          {isLoading ? (
-            <View style={styles.loadingContainer}>
-              <LoadingIndicator size="large" color={categoryColors.meal} />
-            </View>
+          {showLoading ? (
+            <FeatureLoadingScreen />
           ) : (
             <ScrollView
               contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.sm }]}
@@ -247,11 +246,6 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>) {
     container: {
       paddingHorizontal: spacing.lg,
       gap: spacing.md,
-    },
-    loadingContainer: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
     },
     heroCard: {
       borderRadius: radius.xl,

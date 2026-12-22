@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/FeatureLoadingScreen';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -50,6 +50,7 @@ export default function InsulinLogScreen() {
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
+  const showLoading = useFeatureLoading(isLoading);
   const [isSaving, setIsSaving] = useState(false);
 
   const createInsulin = useLogsStore((state) => state.createInsulin);
@@ -146,10 +147,8 @@ export default function InsulinLogScreen() {
           style={{ flex: 1 }}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0}
         >
-          {isLoading ? (
-            <View style={styles.loadingContainer}>
-              <LoadingIndicator size="large" color={categoryColors.insulin} />
-            </View>
+          {showLoading ? (
+            <FeatureLoadingScreen />
           ) : (
             <ScrollView
               contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.sm }]}
@@ -301,11 +300,6 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>) {
     container: {
       paddingHorizontal: spacing.lg,
       gap: spacing.md,
-    },
-    loadingContainer: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
     },
     heroCard: {
       borderRadius: radius.xl,

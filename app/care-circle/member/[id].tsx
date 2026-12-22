@@ -5,7 +5,7 @@ import { isDoctorFeaturesEnabled } from '../../../src/lib/appEnv';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/FeatureLoadingScreen';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScaledText as Text } from '../../../src/components/ScaledText';
@@ -206,6 +206,7 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
   )];
   const isLoading = (activeTab === 'logs' && logsLoading) ||
     (activeTab === 'checkins' && checkinsLoading);
+  const showLoading = useFeatureLoading(isLoading);
 
   return (
     <>
@@ -304,7 +305,7 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
       <ScrollView
         key={activeTab === 'logs' ? logFilter ?? 'allLogs' : 'memberContent'}
         style={styles.container}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, showLoading && { flexGrow: 1 }]}
       >
         {activeTab === 'overview' && focused && (
           <>
@@ -346,14 +347,10 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
             subjectName={displayName}
           />
         )}
-        {isLoading && (
-          <View style={styles.center}>
-            <LoadingIndicator size="large" color={colors.primary} />
-          </View>
-        )}
+        {showLoading && <FeatureLoadingScreen />}
 
         {/* ── LOGS TAB ── */}
-        {activeTab === 'logs' && !logsLoading && (
+        {activeTab === 'logs' && !showLoading && (
           <>
             {logsError !== '' && (
               <View style={styles.center}>
@@ -392,7 +389,7 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
         )}
 
         {/* ── CHECKINS TAB ── */}
-        {activeTab === 'checkins' && !checkinsLoading && (
+        {activeTab === 'checkins' && !showLoading && (
           <>
             {checkinsError !== '' && (
               <View style={styles.center}>

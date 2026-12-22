@@ -2,7 +2,7 @@ import { formatDisplayDate } from '@/lib/display-date';
 import React, { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/FeatureLoadingScreen';
 import {
   Pressable,
   ScrollView,
@@ -118,6 +118,7 @@ export function HealthReportPanel({
   const [report, setReport] = useState<HealthReportData | null>(null);
   const [treeSummary, setTreeSummary] = useState<TreeSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const showLoading = useFeatureLoading(loading);
   const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
@@ -285,10 +286,8 @@ export function HealthReportPanel({
         </View>
       )}
 
-      {loading ? (
-        <View style={styles.center}>
-          <LoadingIndicator size="large" color="#059669" />
-        </View>
+      {showLoading ? (
+        <FeatureLoadingScreen />
       ) : !report || (!showEmptyReport && report.checkinDays === 0) ? (
         <View style={styles.center}>
           <MaterialCommunityIcons name="clipboard-text-outline" size={44} color={colors.border} />

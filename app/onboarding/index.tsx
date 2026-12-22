@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -417,25 +418,19 @@ export default function OnboardingScreen() {
   }, [accountId, authenticated, attempt]);
 
   const result = authenticated && loaded?.accountId === accountId && loaded?.attempt === attempt ? loaded : undefined;
+  const showLoading = useFeatureLoading(!result);
+  if (showLoading) return <FeatureLoadingScreen />;
   if (result?.profile) return <OnboardingForm key={accountId} savedProfile={result.profile} />;
   return (
     <View style={styles.centered}>
-      {result ? (
-        <>
-          <Text style={styles.loadingText}>{t('profileLoadError')}</Text>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.profileRetry}
-            onPress={() => setAttempt(value => value + 1)}
-          >
-            <Text style={styles.nextBtnText}>{tc('retry')}</Text>
-          </Pressable>
-        </>
-      ) : (
-        <>
-          <LoadingIndicator size="large" color="#008080" />
-        </>
-      )}
+      <Text style={styles.loadingText}>{t('profileLoadError')}</Text>
+      <Pressable
+        accessibilityRole="button"
+        style={styles.profileRetry}
+        onPress={() => setAttempt(value => value + 1)}
+      >
+        <Text style={styles.nextBtnText}>{tc('retry')}</Text>
+      </Pressable>
     </View>
   );
 }

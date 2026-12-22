@@ -155,6 +155,7 @@ function harness({
   });
   const { default: Component } = evaluate(`app/logs/${screen}.tsx`, {
     "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
+    "@/components/state/FeatureLoadingScreen": { FeatureLoadingScreen: "FeatureLoadingScreen", useFeatureLoading: Boolean },
     react: h.react,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react-native": {

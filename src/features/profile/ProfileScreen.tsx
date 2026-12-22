@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { formatMeasurementValue } from "./measurement-ruler";
 import { useGuardedRouter as useRouter } from "@/hooks/useGuardedRouter";
 import { Ionicons } from "@expo/vector-icons";
@@ -33,7 +34,6 @@ import { RippleRefreshScrollView } from "../../../src/components/RippleRefresh";
 import { ScaledText as Text } from "../../../src/components/ScaledText";
 import { Screen } from "../../../src/components/Screen";
 import { ScreenBackButton } from "../../../src/components/ScreenHeaderButton";
-import { ProfileTabSkeleton } from "../../../src/components/state/MainScreenSkeletons";
 import { ANDROID_STORE_URL, IOS_STORE_URL } from "../../../src/features/app-update/update-policy";
 import { authApi } from "../../../src/features/auth/auth.api";
 import { useAuthStore } from "../../../src/features/auth/auth.store";
@@ -44,7 +44,6 @@ import { PlanDetailsModal } from "../../../src/features/subscription/components/
 import { getPlanArtwork } from "../../../src/features/subscription/planArtwork";
 import { localizedPlanName } from "../../../src/features/subscription/planName";
 import type { SubscriptionStatus } from "../../../src/features/subscription/subscription.types";
-import { useInitialLoadingGate } from "../../../src/hooks/useInitialLoadingGate";
 import { useDropdownHeight } from "../../../src/hooks/useDropdownHeight";
 import { useScaledTypography } from "../../../src/hooks/useScaledTypography";
 import { useThemeColors } from "../../../src/hooks/useThemeColors";
@@ -245,11 +244,7 @@ export default function ProfileScreen({
   }, [profileId]);
   const profileReadyRef = useRef(false);
   const [profileReady, setProfileReady] = useState(false);
-  const showInitialSkeleton = useInitialLoadingGate(
-    profileReady,
-    650,
-    Boolean(profile)
-  );
+  const showInitialLoading = useFeatureLoading(!profileReady && (standalone || personalInformation || !profile));
 
   const lastFetchRef = useRef(0);
   useFocusEffect(
@@ -583,7 +578,7 @@ export default function ProfileScreen({
           )}
         </View>
       )}
-      {!personalInformation && !showInitialSkeleton && (
+      {!personalInformation && !showInitialLoading && (
         <View
           testID="profile-identity"
           style={[
@@ -638,13 +633,14 @@ export default function ProfileScreen({
       )}
       <RippleRefreshScrollView
         style={styles.menuScroll}
-        refreshing={refreshing && !showInitialSkeleton}
+        refreshing={refreshing && !showInitialLoading}
         onRefresh={handleRefresh}
         contentContainerStyle={[
           styles.container,
+          showInitialLoading && { flexGrow: 1 },
           {
             paddingTop:
-              showInitialSkeleton && !personalInformation && !standalone
+              showInitialLoading && !personalInformation && !standalone
                 ? insets.top + spacing.md
                 : 4,
             paddingBottom:
@@ -655,8 +651,8 @@ export default function ProfileScreen({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {showInitialSkeleton ? (
-          <ProfileTabSkeleton />
+        {showInitialLoading ? (
+          <FeatureLoadingScreen />
         ) : personalInformation ? (
           <View style={styles.personalPageContent}>
             <View style={styles.personalPageAvatar}>{renderAvatar()}</View>
