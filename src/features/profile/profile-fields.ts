@@ -5,6 +5,7 @@ import { findProvince, findWard } from "./administrative-units";
 export type PersonalProfileField =
   | "name"
   | "phone"
+  | "nationalIdentifier"
   | "gender"
   | "dateOfBirth"
   | "heightCm"
@@ -24,6 +25,7 @@ export const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 export const PROFILE_FIELD_LABELS: Record<PersonalProfileField, string> = {
   name: "fullName",
   phone: "phone",
+  nationalIdentifier: "nationalIdentifier",
   gender: "gender",
   dateOfBirth: "dateOfBirth",
   heightCm: "height",
@@ -39,6 +41,7 @@ export function initialFieldDraft(
   field: PersonalProfileField,
   profile: Profile
 ): ProfileFieldDraft {
+  if (field === "nationalIdentifier") return "";
   if (field === "address") {
     const province = findProvince(
       profile.address?.provinceCode,
@@ -137,6 +140,8 @@ export function fieldError(
 ): string | null {
   const value = String(draft).trim();
   if (field === "name" && (!value || value.length > 200)) return "nameRequired";
+  if (field === "nationalIdentifier" && !/^[0-9]{12}$/.test(value))
+    return "nationalIdentifierInvalid";
   if (
     field === "phone" &&
     !/^(0\d{9}|\+?84\d{9})$/.test(value.replace(/[\s().-]/g, ""))
@@ -191,7 +196,7 @@ export function fieldError(
 }
 /** A field sheet must never send values belonging to a different field. */
 export function fieldUpdate(
-  field: PersonalProfileField,
+  field: Exclude<PersonalProfileField, "nationalIdentifier">,
   draft: ProfileFieldDraft
 ): UpdateProfilePayload {
   if (field === "address") {

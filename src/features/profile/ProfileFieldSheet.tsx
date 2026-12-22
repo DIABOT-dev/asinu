@@ -89,6 +89,7 @@ export function ProfileFieldSheet({
   const [customCondition, setCustomCondition] = useState("");
   const [saving, setSaving] = useState(false);
   const readOnlyPhone = field === "phone" && !onConfirm;
+  const [removingIdentifier, setRemovingIdentifier] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addressSelector, setAddressSelector] = useState<
@@ -106,10 +107,12 @@ export function ProfileFieldSheet({
       active.current = false;
     };
   }, []);
-  const changed = normalizedDraft(field, draft) !== baseline.current;
+  const changed =
+    removingIdentifier || normalizedDraft(field, draft) !== baseline.current;
   const year = Number(String(draft).slice(0, 4));
   const invalid =
-    (onConfirm && allowEmptyPhone && field === "phone" && !String(draft).trim()
+    (removingIdentifier ||
+    (onConfirm && allowEmptyPhone && field === "phone" && !String(draft).trim())
       ? null
       : fieldError(field, draft)) ||
     (birthYearOnly && (year < birthYearOnly.min || year > birthYearOnly.max)
@@ -120,6 +123,7 @@ export function ProfileFieldSheet({
   const setValue = (next: ProfileFieldDraft) => {
     if (readOnlyPhone || busy.current || !active.current) return;
     setError(null);
+    setRemovingIdentifier(false);
     setDraft(next);
   };
   const address = draft as ProfileAddress;
@@ -178,7 +182,7 @@ export function ProfileFieldSheet({
       invalid
     )
       return;
-    if (onConfirm) {
+    if (onConfirm && field !== "nationalIdentifier") {
       const update = fieldUpdate(field, draft);
       active.current = false;
       onConfirm(update);
@@ -191,15 +195,25 @@ export function ProfileFieldSheet({
     setSaving(true);
     setError(null);
     try {
-      const updated = await authApi.updateProfile(fieldUpdate(field, draft));
+      const update = field === "nationalIdentifier"
+        ? { identifier: await authApi.updateNationalIdentifier(removingIdentifier ? null : String(draft).trim()) }
+        : { profile: await authApi.updateProfile(fieldUpdate(field, draft)) };
+      const currentProfile = useAuthStore.getState().profile;
       if (
         !active.current ||
-        String(useAuthStore.getState().profile?.id) !== owner
+        !currentProfile ||
+        String(currentProfile.id) !== owner
       )
         return;
-      if (String(updated?.id) !== owner)
+      if (update.identifier && !update.identifier.ok) {
+        throw new Error("National identifier update failed");
+      }
+      const nextProfile = update.identifier
+        ? { ...currentProfile, nationalIdentifierLast4: update.identifier.nationalIdentifierLast4 }
+        : update.profile;
+      if (!nextProfile || String(nextProfile.id) !== owner)
         throw new Error("Profile response does not match owner");
-      useAuthStore.setState({ profile: updated });
+      useAuthStore.setState({ profile: nextProfile });
       active.current = false;
       onClose();
       showToast(t("profileUpdated"), "success");
@@ -242,7 +256,7 @@ export function ProfileFieldSheet({
     setCustomCondition("");
     setError(null);
   };
-  const textField = ["name", "phone"].includes(field);
+  const textField = ["name", "phone", "nationalIdentifier"].includes(field);
   const parts = dateParts(String(draft));
   const rowHeight = Math.max(44, Math.round(scaledSize.lg * 1.6));
   const wheel = (part: "day" | "month" | "year", values: number[]) => (
@@ -445,9 +459,14 @@ export function ProfileFieldSheet({
                     onChangeText={setValue}
                     editable={!saving && !readOnlyPhone}
                     autoCapitalize={field === "name" ? "words" : "none"}
+                    autoComplete={field === "nationalIdentifier" ? "off" : undefined}
+                    secureTextEntry={field === "nationalIdentifier"}
+                    placeholder={field === "nationalIdentifier" ? t("nationalIdentifierPlaceholder") : undefined}
                     keyboardType={
                       field === "phone"
                         ? "phone-pad"
+                        : field === "nationalIdentifier"
+                        ? "number-pad"
                         : field === "name"
                         ? "default"
                         : "decimal-pad"
@@ -473,6 +492,28 @@ export function ProfileFieldSheet({
                     </Pressable>
                   )}
                 </View>
+              )}
+              {field === "nationalIdentifier" && (
+                <>
+                  <Text style={styles.fieldHint}>
+                    {removingIdentifier
+                      ? t("nationalIdentifierRemoveHint")
+                      : t("nationalIdentifierHint")}
+                  </Text>
+                  {profile.nationalIdentifierLast4 && !removingIdentifier && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t("nationalIdentifierRemove")}
+                      disabled={saving}
+                      onPress={() => {
+                        setValue("");
+                        setRemovingIdentifier(true);
+                      }}
+                    >
+                      <Text style={styles.identifierRemove}>{t("nationalIdentifierRemove")}</Text>
+                    </Pressable>
+                  )}
+                </>
               )}
               {(field === "heightCm" || field === "weightKg") && (
                 <MeasurementRuler
@@ -923,6 +964,8 @@ function createStyles(
       color: colors.textPrimary,
     },
     streetInput: { minHeight: 56, textAlignVertical: "center" },
+    fieldHint: { color: colors.textSecondary, fontSize: 14 },
+    identifierRemove: { color: colors.danger, fontSize: 14, paddingVertical: 12 },
     error: { color: colors.danger, fontSize: 14 },
     saveButton: {
       minHeight: 52,

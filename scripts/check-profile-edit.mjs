@@ -423,14 +423,15 @@ for (const language of ['vi', 'en']) {
     assert.ok(!nodes(menu).some(node => node.type === 'Text' && node.props.children === h.t('bloodType')));
   });
   await test(`${language}: the information page shows saved rows, opens the existing editor and goes back`, () => {
-    const h = harness({ language });
+    const h = harness({ language, profile: { nationalIdentifierLast4: '4237' } });
     const page = h.showPersonalInformation();
     assert.ok(!nodes(page).some(node => /^profile-group-/.test(node.props.testID || '')));
     assert.ok(!nodes(page).some(node => node.props.testID === 'profile-identity'));
     const rows = nodes(page).filter(node => node.props.accessibilityRole === 'button' && node.props.accessibilityHint === h.t('editProfile'));
-    assert.equal(rows.length, 8);
+    assert.equal(rows.length, 9);
     const row = key => rows.find(node => node.props.accessibilityLabel === h.t(key));
     assert.ok(text(row('fullName')).includes('Demo'));
+    assert.ok(text(row('nationalIdentifier')).includes('•••• •••• 4237'));
     assert.ok(text(row('bloodType')).includes('A+'));
     const phone = nodes(page).find(node=>node.props.accessibilityLabel===h.t('phone'));
     assert.ok(text(phone).includes(h.tc('notUpdated')));assert.equal(phone.props.disabled,true);assert.equal(phone.props.onPress,undefined);assert.ok(!nodes(phone).some(node=>node.type==='Icon'));

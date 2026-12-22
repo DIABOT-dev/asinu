@@ -194,6 +194,10 @@ function harness(
           calls.updates.push(payload);
           return update ? update(payload) : { ...authProfile, ...payload };
         },
+        updateNationalIdentifier: async (value) => {
+          calls.updates.push({ nationalIdentifier: value });
+          return { ok: true, nationalIdentifierLast4: value?.slice(-4) ?? null };
+        },
       },
     },
     "../auth/auth.store": { useAuthStore },
@@ -304,6 +308,27 @@ async function test(label, run) {
   checks++;
   console.log(`PASS ${label}`);
 }
+
+await test("VNID preserves leading zeroes, masks the value, and removes it only after Save", async () => {
+  const existing = { nationalIdentifierLast4: "4237" };
+  const h = harness("nationalIdentifier", { profile: existing });
+  assert.equal(h.input().props.value, "");
+  assert.equal(h.input().props.secureTextEntry, true);
+  h.change("0000000042378");
+  assert.equal(h.saveButton().props.disabled, true);
+  h.change("000000004238");
+  await h.save();
+  assert.deepEqual(h.calls.updates, [{ nationalIdentifier: "000000004238" }]);
+  assert.equal(h.calls.writes[0].nationalIdentifierLast4, "4238");
+  assert.ok(!JSON.stringify(h.calls.writes[0]).includes("000000004238"));
+
+  const clearing = harness("nationalIdentifier", { profile: existing });
+  clearing.button(clearing.t("nationalIdentifierRemove")).props.onPress();
+  assert.deepEqual(clearing.calls.updates, []);
+  await clearing.save();
+  assert.deepEqual(clearing.calls.updates, [{ nationalIdentifier: null }]);
+  assert.equal(clearing.calls.writes[0].nationalIdentifierLast4, null);
+});
 
 for (const language of ["vi", "en"])
   for (const isDark of [false, true]) {

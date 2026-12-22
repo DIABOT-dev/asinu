@@ -85,6 +85,12 @@ export const authApi = {
   updateProfile(payload: UpdateProfilePayload) {
     return apiClient<ProfileResponse>('/api/mobile/profile', { method: 'PUT', body: payload }).then(res => res.profile);
   },
+  updateNationalIdentifier(nationalIdentifier: string | null) {
+    return apiClient<{ ok: boolean; nationalIdentifierLast4: string | null }>('/api/mobile/profile/national-identifier', {
+      method: 'PUT',
+      body: { nationalIdentifier },
+    });
+  },
   uploadAvatar(uri: string) {
     const formData = new FormData();
     formData.append('avatar', new File(uri));

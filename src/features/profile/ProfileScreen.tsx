@@ -415,6 +415,13 @@ export default function ProfileScreen({
     { key: "name", label: t("fullName"), value: name || tc("notUpdated") },
     { key: "phone", label: t("phone"), value: phone || tc("notUpdated") },
     {
+      key: "nationalIdentifier",
+      label: t("nationalIdentifier"),
+      value: profile?.nationalIdentifierLast4
+        ? t("nationalIdentifierMasked", { last4: profile.nationalIdentifierLast4 })
+        : tc("notUpdated"),
+    },
+    {
       key: "gender",
       label: t("gender"),
       value:
