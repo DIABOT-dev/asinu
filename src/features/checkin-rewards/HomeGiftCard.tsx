@@ -1,3 +1,4 @@
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import React, { useCallback, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -91,12 +92,15 @@ function AccountCard({ account, headless }: { account: string; headless: boolean
     }, [account, acceptDay, reload])
   );
 
+  const showLoading = useFeatureLoading(!headless && !day && !loadFailed);
+  if (showLoading) return <FeatureLoadingScreen />;
+
   if (!day?.enabled) {
     if (headless) return null;
     return (
       <View style={styles.outerStack}>
         <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>
-          {tc(loadFailed ? 'cannotLoadData' : day ? 'noData' : 'loading')}
+          {tc(loadFailed ? 'cannotLoadData' : 'noData')}
         </Text>
         {loadFailed && (
           <Pressable

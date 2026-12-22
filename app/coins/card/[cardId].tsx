@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { GreetingCard } from "../../../src/features/v21/GreetingCard";
 import {
   v21Api,
@@ -23,6 +23,7 @@ export default function FamilyGreetingScreen() {
     card: FamilyGreetingCard;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const showLoading = useFeatureLoading(loading);
   const generation = useRef(0);
   const load = useCallback(() => {
     const revision = ++generation.current;
@@ -69,7 +70,7 @@ export default function FamilyGreetingScreen() {
       : null;
   return (
     <V21Layout title={t("greetingTitle")}>
-      {card ? (
+      {showLoading ? <FeatureLoadingScreen /> : card ? (
         <>
           <GreetingCard template={card.template} senderName={card.senderName} />
           <Note>
@@ -82,11 +83,6 @@ export default function FamilyGreetingScreen() {
             )}
           </Note>
         </>
-      ) : loading ? (
-        <LoadingIndicator
-          color={colors.primaryText}
-          accessibilityLabel={t("loading")}
-        />
       ) : (
         <>
           <Note>{t("greetingUnavailable")}</Note>

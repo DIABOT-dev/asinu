@@ -51,6 +51,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   content: {
+    flexGrow: 1,
     paddingHorizontal: 16,
     paddingTop: 16,
   },

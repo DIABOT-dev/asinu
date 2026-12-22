@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/FeatureLoadingScreen';
 import {
   Linking,
   Pressable,
@@ -45,6 +45,7 @@ export function GiftDetailScreen({
   const [doc, setDoc] = useState<Document | null>(null),
     [busy, setBusy] = useState(true),
     [reload, setReload] = useState(0);
+  const showLoading = useFeatureLoading(busy);
   useFocusEffect(
     useCallback(() => {
       let live = true;
@@ -147,9 +148,9 @@ export function GiftDetailScreen({
           )}
         </Text>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 24, gap: 24 }}>
-        {busy ? (
-          <LoadingIndicator color={colors.primary} />
+      <ScrollView contentContainerStyle={{ padding: 24, gap: 24, flexGrow: showLoading ? 1 : 0 }}>
+        {showLoading ? (
+          <FeatureLoadingScreen />
         ) : visible ? (
           <>
             {!!visible.prizeImage && (

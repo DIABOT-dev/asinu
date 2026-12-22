@@ -1,5 +1,6 @@
 import { formatDisplayDate } from '@/lib/display-date';
 import React, { useCallback, useRef, useState } from 'react';
+import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -62,6 +63,7 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
   const [page, setPage] = useState<{ token: string; items: CheckinGift[] } | null>(null);
   const items = page?.token === token ? page.items : [];
   const [busy, setBusy] = useState(true);
+  const showLoading = useFeatureLoading(busy && items.length === 0);
   const [error, setError] = useState<'initial' | 'next' | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -173,11 +175,15 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
 
       <FlatList
         style={styles.list}
-        data={items}
+        data={showLoading ? [] : items}
         keyExtractor={(item) => item.id}
         {...pagingScroll.scrollProps}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.listContent, pagingScroll.minimumContentSize]}
+        contentContainerStyle={[
+          styles.listContent,
+          pagingScroll.minimumContentSize,
+          showLoading && { flexGrow: 1 },
+        ]}
         renderItem={({ item, index }) => {
           const displayDate = formatDisplayDate(item.day);
           const { title, detail } = fortuneCopy(item.loc);
@@ -268,7 +274,7 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
           );
         }}
         ListEmptyComponent={
-          !busy && !error ? (
+          showLoading ? <FeatureLoadingScreen /> : !error ? (
             <View style={styles.emptyContainer}>
               <Image
                 source={chestArt}
@@ -284,8 +290,8 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
         }
         ListFooterComponent={
           <View style={styles.footerArea}>
-            {busy && <LoadingIndicator color={colors.primary} />}
-            {error && (
+            {busy && items.length > 0 && <LoadingIndicator color={colors.primary} />}
+            {!showLoading && error && (
               <Pressable
                 accessibilityRole="button"
                 onPress={() =>

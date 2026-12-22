@@ -50,6 +50,7 @@ export default function RedeemCoinsScreen() {
           : "rewardsTitle"
       )}
       solidBackground
+      loading={(!coins.data || !coins.catalog) && coins.loading}
       onBack={goBack}
       headerAction={
         coins.data && !reward ? (
@@ -92,14 +93,12 @@ export default function RedeemCoinsScreen() {
         )
       ) : (
         <>
-          <Note>{t(coins.loading ? "loading" : "featureUnavailable")}</Note>
-          {!coins.loading && (
-            <Action
-              secondary
-              label={t("retry")}
-              onPress={() => void coins.refresh()}
-            />
-          )}
+          <Note>{t("featureUnavailable")}</Note>
+          <Action
+            secondary
+            label={t("retry")}
+            onPress={() => void coins.refresh()}
+          />
         </>
       )}
     </V21Layout>

@@ -23,6 +23,7 @@ export default function CoinsScreen() {
   return (
     <V21Layout
       title={t("coinsTitle")}
+      loading={!coins.data && coins.loading}
       headerAction={
         coins.data && (
           <CoinHistoryButton
@@ -45,14 +46,12 @@ export default function CoinsScreen() {
         />
       ) : (
         <>
-          <Note>{t(coins.loading ? "loading" : "featureUnavailable")}</Note>
-          {!coins.loading && (
-            <Action
-              secondary
-              label={t("retry")}
-              onPress={() => void coins.refresh()}
-            />
-          )}
+          <Note>{t("featureUnavailable")}</Note>
+          <Action
+            secondary
+            label={t("retry")}
+            onPress={() => void coins.refresh()}
+          />
         </>
       )}
       {coins.data && <CoinDetailsModal coins={coins} section={section} />}
