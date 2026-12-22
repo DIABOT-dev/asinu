@@ -1,5 +1,14 @@
 source 'https://cdn.cocoapods.org/'
 
+# The Juicebox pod references its public binary submodule by SSH.
+# EAS and clean developer machines can fetch the same revision over HTTPS.
+juicebox_git_config_index = ENV.fetch('GIT_CONFIG_COUNT', '0').to_i
+ENV["GIT_CONFIG_KEY_#{juicebox_git_config_index}"] =
+  'url.https://github.com/juicebox-systems/juicebox-sdk-artifacts.git.insteadOf'
+ENV["GIT_CONFIG_VALUE_#{juicebox_git_config_index}"] =
+  'git@github.com:juicebox-systems/juicebox-sdk-artifacts.git'
+ENV['GIT_CONFIG_COUNT'] = (juicebox_git_config_index + 1).to_s
+
 require File.join(File.dirname(`node --print "require.resolve('expo/package.json')"`), "scripts/autolinking")
 require File.join(File.dirname(`node --print "require.resolve('react-native/package.json')"`), "scripts/react_native_pods")
 

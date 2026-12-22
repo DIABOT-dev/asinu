@@ -5,6 +5,9 @@
     "ignoreDeprecations": "6.0",
     "baseUrl": ".",
     "paths": {
+      "@unomed/react-native-matrix-sdk": [
+        "node_modules/@unomed/react-native-matrix-sdk/lib/typescript/module/src/index.d.ts"
+      ],
       "@/*": [
         "src/*"
       ],

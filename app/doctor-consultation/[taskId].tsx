@@ -5,6 +5,11 @@ import {
 import { ConsultationCallScreen } from "../../src/features/doctor-consultation/ConsultationCallScreen";
 import { ConsultationPhotoViewer } from "../../src/features/doctor-consultation/ConsultationPhotoViewer";
 import {
+  ConsultationEncryptionPending,
+  EncryptedConsultationChat,
+} from "../../src/features/doctor-consultation/EncryptedConsultationChat";
+import { consultationEncryptionSession } from "../../src/features/doctor-consultation/encrypted-consultation";
+import {
   ProfessionalProfileModal,
   type DoctorProfessionalProfile,
 } from "../../src/features/doctor-consultation/ProfessionalProfileModal";
@@ -346,13 +351,39 @@ export default function DoctorConsultationThreadScreen() {
   const activeTenantId = tenantId || env.doctorTenantId;
   if (!taskId) return null;
   return (
-    <DoctorConsultationThread
+    <ConsultationConversation
       key={JSON.stringify([activeTenantId, taskId])}
       taskId={taskId}
       activeTenantId={activeTenantId}
       askDoctor={askDoctor}
     />
   );
+}
+
+function ConsultationConversation({ taskId, activeTenantId, askDoctor }: {
+  taskId: string;
+  activeTenantId: string;
+  askDoctor?: string;
+}) {
+  const [session, setSession] = useState<Awaited<ReturnType<typeof consultationEncryptionSession>>>();
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setError(false);
+    void consultationEncryptionSession(taskId, activeTenantId).then((result) => {
+      if (current) setSession(result);
+    }).catch(() => {
+      if (current) setError(true);
+    });
+    return () => { current = false; };
+  }, [activeTenantId, attempt, taskId]);
+
+  if (!session) return <ConsultationEncryptionPending error={error} retry={() => setAttempt((value) => value + 1)} />;
+  if (session.mode === "encrypted") {
+    return <EncryptedConsultationChat taskId={taskId} tenantId={activeTenantId} session={session} />;
+  }
+  return <DoctorConsultationThread taskId={taskId} activeTenantId={activeTenantId} askDoctor={askDoctor} />;
 }
 
 function DoctorConsultationThread({

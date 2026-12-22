@@ -28,6 +28,7 @@ function evaluate(file, imports = {}, globals = {}) {
 const theme = evaluate("src/styles/theme.ts");
 const appFlags = evaluate("src/lib/appEnv.ts", {}, { process: { env: {} } });
 const consultationCall = evaluate("src/features/doctor-consultation/consultation-call.ts");
+const isEncryptionSessionRequest = (url) => /^\/api\/doctor\/e2ee\/tasks\/[^/]+\/session$/.test(url);
 const nodes = (tree) =>
   !tree || typeof tree !== "object"
     ? []
@@ -82,7 +83,8 @@ function hooks() {
   };
 }
 function harness(language = "vi", initialStatus = null, media = {}) {
-  let runtime = hooks();
+  let conversationRuntime = hooks(), threadRuntime = hooks();
+  let runtime = conversationRuntime;
   let threadKey;
   const calls = [],
     navigation = [],
@@ -132,6 +134,9 @@ function harness(language = "vi", initialStatus = null, media = {}) {
   };
   const apiClient = async (url, input) => {
     calls.push({ url, input });
+    if (isEncryptionSessionRequest(url)) {
+      return { ok: true, data: media.encryptionSession ?? { mode: "legacy" } };
+    }
     if (url.endsWith("/retry")) return { ok: true, data: media.retryResponse?.() ?? { unpaid: true } };
     if (url.endsWith("/call-requests")) {
       const { action, mode, request_id } = input.body;
@@ -209,6 +214,14 @@ function harness(language = "vi", initialStatus = null, media = {}) {
       },
       "../../src/features/doctor-consultation/ConsultationCallScreen": { ConsultationCallScreen: "ConsultationCall" },
       "../../src/features/doctor-consultation/ConsultationPhotoViewer": { ConsultationPhotoViewer: "PhotoViewer" },
+      "../../src/features/doctor-consultation/EncryptedConsultationChat": {
+        ConsultationEncryptionPending: "EncryptionPending",
+        EncryptedConsultationChat: "EncryptedChat",
+      },
+      "../../src/features/doctor-consultation/encrypted-consultation": evaluate(
+        "src/features/doctor-consultation/encrypted-consultation.ts",
+        { "../../lib/apiClient": { apiClient } },
+      ),
       "../../src/features/doctor-consultation/ProfessionalProfileModal": { ProfessionalProfileModal: "ProfessionalProfile" },
       "../../src/features/doctor-consultation/consultation-call": consultationCall,
       "@expo/vector-icons": { Ionicons: "Icon" },
@@ -318,11 +331,17 @@ function harness(language = "vi", initialStatus = null, media = {}) {
   const render = () => {
     const route = Screen();
     if (threadKey !== route.key) {
-      runtime.unmount();
-      runtime = hooks();
+      conversationRuntime.unmount();
+      threadRuntime.unmount();
+      conversationRuntime = hooks();
+      threadRuntime = hooks();
       threadKey = route.key;
     }
-    const tree = runtime.render(() => route.type(route.props));
+    runtime = conversationRuntime;
+    const view = runtime.render(() => route.type(route.props));
+    if (typeof view.type !== "function") return view;
+    runtime = threadRuntime;
+    const tree = runtime.render(() => view.type(view.props));
     const scroll = nodes(tree).find((node) => node.type === "Scroll");
     if (scroll) {
       scroll.props.ref.current = {
@@ -362,7 +381,10 @@ function harness(language = "vi", initialStatus = null, media = {}) {
     settle,
     composer,
     texts,
-    cleanup: () => runtime.unmount(),
+    cleanup: () => {
+      conversationRuntime.unmount();
+      threadRuntime.unmount();
+    },
     advanceTime: async (elapsed) => {
       now += elapsed;
       for (const [id, timer] of timers) {
@@ -457,6 +479,24 @@ async function test(name, run) {
   checks++;
   console.log(`PASS ${name}`);
 }
+
+await test("encrypted consultations open the encrypted chat without starting the legacy thread", async () => {
+  const session = { mode: "encrypted", room_id: "!fixture:example.test" };
+  const h = harness("vi", { status: "in_progress" }, { encryptionSession: session });
+  try {
+    assert.equal(h.render().type, "EncryptionPending");
+    const tree = await h.settle();
+    assert.equal(tree.type, "EncryptedChat");
+    assert.deepEqual(tree.props.session, session);
+    assert.deepEqual(h.calls, [{
+      url: "/api/doctor/e2ee/tasks/new-task/session",
+      input: { method: "POST", body: { tenant_id: "clinic-demo" } },
+    }]);
+    assert.equal(h.sockets.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
 
 await test("chat opens private photos in the app and plays voice with progress and pause", async () => {
   const photoPath = "https://media.fixture.invalid/photo.jpg";
@@ -926,7 +966,7 @@ await test("unknown status keeps polling with WebSocket connected and opens the 
       !h.texts(tree).includes(h.t("doctorConsultationStatus_completed"))
     );
     assert.equal(
-      h.calls.filter((c) => c.input?.method === "POST").length,
+      h.calls.filter(({ input, url }) => input?.method === "POST" && !isEncryptionSessionRequest(url)).length,
       0,
       "Refreshing does not create a case or send a message"
     );
@@ -1130,7 +1170,9 @@ await test("expired paid consultations find a doctor directly from the thread", 
       pathname: "/doctor-consultation/[taskId]",
       params: { taskId: "retry-task", tenantId: "fixture-clinic" },
     }]);
-    assert.ok(h.calls.every(({ input, url }) => input?.method !== "POST" || url.endsWith("/retry")));
+    assert.ok(h.calls.every(({ input, url }) =>
+      input?.method !== "POST" || isEncryptionSessionRequest(url) || url.endsWith("/retry")
+    ));
   } finally {
     h.cleanup();
   }

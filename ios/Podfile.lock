@@ -317,6 +317,7 @@ PODS:
   - hermes-engine (250829098.0.17):
     - hermes-engine/Pre-built (= 250829098.0.17)
   - hermes-engine/Pre-built (250829098.0.17)
+  - JuiceboxSdk (0.3.2)
   - libavif/core (1.0.0)
   - libavif/libdav1d (1.0.0):
     - libavif/core
@@ -2292,6 +2293,29 @@ PODS:
     - React-utils (= 0.86.3)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.86.3)
+  - ReactNativeMatrixSdk (0.10.2):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - uniffi-bindgen-react-native (= 0.31.0-6)
+    - Yoga
   - RNCAsyncStorage (2.2.0):
     - hermes-engine
     - RCTRequired
@@ -2338,6 +2362,29 @@ PODS:
     - Yoga
   - RNGestureHandler (2.32.0):
     - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
+  - RNJuiceboxSdk (0.3.19):
+    - hermes-engine
+    - JuiceboxSdk (= 0.3.2)
     - RCTRequired
     - RCTTypeSafety
     - React-Core
@@ -2654,6 +2701,8 @@ PODS:
   - SDWebImageWebPCoder (0.14.6):
     - libwebp (~> 1.0)
     - SDWebImage/Core (~> 5.17)
+  - uniffi-bindgen-react-native (0.31.0-6):
+    - React-Core
   - Yoga (0.0.0)
   - ZaloKit (5.0.0):
     - hermes-engine
@@ -2820,14 +2869,17 @@ DEPENDENCIES:
   - ReactCodegen (from `build/generated/ios/ReactCodegen`)
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
   - ReactNativeDependencies (from `../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)
+  - "ReactNativeMatrixSdk (from `../node_modules/@unomed/react-native-matrix-sdk`)"
   - "RNCAsyncStorage (from `../node_modules/@react-native-async-storage/async-storage`)"
   - "RNCMaskedView (from `../node_modules/@react-native-masked-view/masked-view`)"
   - RNGestureHandler (from `../node_modules/react-native-gesture-handler`)
+  - "RNJuiceboxSdk (from `../node_modules/@phantom/react-native-juicebox-sdk`)"
   - RNReanimated (from `../node_modules/react-native-reanimated`)
   - RNScreens (from `../node_modules/react-native-screens`)
   - "RNSentry (from `../node_modules/@sentry/react-native`)"
   - RNSVG (from `../node_modules/react-native-svg`)
   - RNWorklets (from `../node_modules/react-native-worklets`)
+  - uniffi-bindgen-react-native (from `../node_modules/uniffi-bindgen-react-native`)
   - Yoga (from `../node_modules/react-native/ReactCommon/yoga`)
   - ZaloKit (from `../node_modules/react-native-zalo-kit`)
 
@@ -2839,6 +2891,7 @@ SPEC REPOS:
     - FBSDKGamingServicesKit
     - FBSDKLoginKit
     - FBSDKShareKit
+    - JuiceboxSdk
     - libavif
     - libdav1d
     - libwebp
@@ -3109,12 +3162,16 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon"
   ReactNativeDependencies:
     :podspec: "../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
+  ReactNativeMatrixSdk:
+    :path: "../node_modules/@unomed/react-native-matrix-sdk"
   RNCAsyncStorage:
     :path: "../node_modules/@react-native-async-storage/async-storage"
   RNCMaskedView:
     :path: "../node_modules/@react-native-masked-view/masked-view"
   RNGestureHandler:
     :path: "../node_modules/react-native-gesture-handler"
+  RNJuiceboxSdk:
+    :path: "../node_modules/@phantom/react-native-juicebox-sdk"
   RNReanimated:
     :path: "../node_modules/react-native-reanimated"
   RNScreens:
@@ -3125,6 +3182,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-svg"
   RNWorklets:
     :path: "../node_modules/react-native-worklets"
+  uniffi-bindgen-react-native:
+    :path: "../node_modules/uniffi-bindgen-react-native"
   Yoga:
     :path: "../node_modules/react-native/ReactCommon/yoga"
   ZaloKit:
@@ -3187,6 +3246,7 @@ SPEC CHECKSUMS:
   FBSDKLoginKit: 0e6d0df30ae0a5b33f33d9050ca10ca21e0da234
   FBSDKShareKit: b588264311416ed8d7eabe1333c552fc4b86aa48
   hermes-engine: 63c5db7d529c36335fada6582fd293ae2a105d77
+  JuiceboxSdk: b2222491ce92b263694c217ea202a54b66c5ec5f
   libavif: 5f8e715bea24debec477006f21ef9e95432e254d
   libdav1d: 23581a4d8ec811ff171ed5e2e05cd27bad64c39f
   libwebp: af5937a13536ef73f3784d69cc342b98961acf33
@@ -3270,9 +3330,11 @@ SPEC CHECKSUMS:
   ReactCodegen: 828f54f35f2bc4ee3f39345144ff0ec22c9535c2
   ReactCommon: 02f6a489d5eb4ab79d7deba5cd4434e0ba351a07
   ReactNativeDependencies: 6738e602b46fd24aa453cd58267ec3bb8bf29d27
+  ReactNativeMatrixSdk: f5d2298bf77fa2bcb4b2056dbb9119474ae675a8
   RNCAsyncStorage: 2ad919e88b8bc2cd80e8697ce66d04d006743283
   RNCMaskedView: eb2b2e538afa907f05a5848a1a1ac26092e6fec9
   RNGestureHandler: 92172e79df6e88e0e93b6341f9dcd8b5a02746ba
+  RNJuiceboxSdk: cb34dcb4b7b5ef9d651a217cfe3f07fdfddb65f6
   RNReanimated: fcf6a8cdd698fb09a811a8d6c5bcfe36575d965d
   RNScreens: 7118cd7715c226856125b5bece3c4d9abec90356
   RNSentry: 485989a8088c043703e4384262935ec10e29d561
@@ -3282,11 +3344,12 @@ SPEC CHECKSUMS:
   SDWebImageAVIFCoder: afe194a084e851f70228e4be35ef651df0fc5c57
   SDWebImageSVGCoder: 15a300a97ec1c8ac958f009c02220ac0402e936c
   SDWebImageWebPCoder: e38c0a70396191361d60c092933e22c20d5b1380
+  uniffi-bindgen-react-native: 2e8cb736eb89ee5ee87237c663cf586f8dc95710
   Yoga: 18b74b3ade30bebc1904004dfaceae1dd02a330a
   ZaloKit: 73ad493d804801f6c339e044e1fbf3f643978b73
   ZaloSDK: 233c5cb5247bd6891f4a7d2d9505f6a2b9aa38c6
   ZXingObjC: 8898711ab495761b2dbbdec76d90164a6d7e14c5
 
-PODFILE CHECKSUM: a6ecf4d982418512d52f0354a95c1108b3b2117b
+PODFILE CHECKSUM: 4ab35709ed18dfc2c2715e5a66f2d187a3288a01
 
 COCOAPODS: 1.16.2
