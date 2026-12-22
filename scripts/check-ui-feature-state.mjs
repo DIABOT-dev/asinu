@@ -24,6 +24,7 @@ function evaluate(file, adapters, globals = {}, source = fs.readFileSync(file, "
         const jsx = (type, props, key) => ({ type, props: { ...props, key } });
         return { jsx, jsxs: jsx };
       }
+      if (id === "@/lib/display-date") return evaluate("src/lib/display-date.ts", {});
       assert.ok(id in adapters, `Missing hook adapter ${id}`);
       return adapters[id];
     },

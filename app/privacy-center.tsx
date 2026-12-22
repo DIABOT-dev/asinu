@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { Ionicons } from "@expo/vector-icons";
 import { Stack } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -331,19 +332,12 @@ export default function PrivacyCenterScreen() {
                       </Text>
                     </View>
                     <Text style={styles.receiptMeta}>
-                      {new Date(receipt.created_at).toLocaleString(
+                      {formatDisplayDateTime(receipt.created_at,
                         (i18n.resolvedLanguage ?? i18n.language).startsWith(
                           "en"
                         )
                           ? "en-US"
-                          : "vi-VN",
-                        {
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        }
+                          : "vi-VN"
                       )}
                     </Text>
                   </View>

@@ -11,6 +11,7 @@ function evaluate(file, dependencies = {}) {
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', output)(module, module.exports, id => {
     if (id === 'react/jsx-runtime') return require(id);
+    if (id === '@/lib/display-date') return evaluate('src/lib/display-date.ts');
     assert.ok(Object.hasOwn(dependencies, id), `Missing adapter: ${id}`);
     return dependencies[id];
   });

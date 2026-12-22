@@ -1,3 +1,4 @@
+import { formatDisplayDate, formatDisplayDateTime } from '@/lib/display-date';
 import i18n from '../i18n';
 
 const VN_TZ = 'Asia/Ho_Chi_Minh';
@@ -10,22 +11,10 @@ export const formatTime = (date: Date) =>
     timeZone: VN_TZ,
   });
 
-export const formatDate = (date: Date) =>
-  date.toLocaleDateString(getAppLocale(), {
-    month: 'short',
-    day: 'numeric',
-    timeZone: VN_TZ,
-  });
+export const formatDate = (date: Date) => formatDisplayDate(date, VN_TZ);
 
 export const formatDateTime = (date: Date) =>
-  date.toLocaleString(getAppLocale(), {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: VN_TZ,
-  });
+  formatDisplayDateTime(date, getAppLocale(), { timeZone: VN_TZ });
 
 /** Trả về Date hiện tại theo giờ VN (dùng cho so sánh ngày) */
 export const nowVN = (): Date => {

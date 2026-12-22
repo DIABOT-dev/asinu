@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -70,23 +71,11 @@ export function EarlySignalDetails({
   const recorded = [...new Set(signals)].filter(
     (signal) => !urgentSigns.includes(signal)
   );
-  const created = assessment?.created_at
-    ? new Date(assessment.created_at)
-    : null;
-  const updated =
-    created && Number.isFinite(created.getTime())
-      ? new Intl.DateTimeFormat(
-          i18n?.language?.startsWith("vi") ? "vi-VN" : "en-GB",
-          {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          }
-        ).format(created)
-      : null;
+  const updated = formatDisplayDateTime(
+    assessment?.created_at,
+    i18n?.language?.startsWith("vi") ? "vi-VN" : "en-GB",
+    { hour12: false },
+  );
   const primary = (
     label: string,
     onPress: () => void | Promise<void>,

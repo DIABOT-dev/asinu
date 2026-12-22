@@ -72,7 +72,7 @@
   "journalNoAttention": "Các ngày đã check-in trong tháng đều ở trạng thái ổn.",
   "journalNoEntries": "Chưa có ngày nào để tổng hợp trong tháng này.",
   "journalCloseDetails": "Đóng chi tiết ngày",
-  "journalDayTitle": "Ngày {{date}}/{{year}}",
+  "journalDayTitle": "Ngày {{date}}",
   "journalReportedAt": "báo lúc {{time}}",
   "journalReportedDetails": "Bạn đã ghi nhận",
   "journalOccurrences": "Các lần check-in trong ngày",

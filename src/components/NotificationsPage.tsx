@@ -1,3 +1,4 @@
+import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
@@ -244,10 +245,7 @@ export function NotificationsPage() {
           ? t('today')
           : isSameDay(day, yesterday)
             ? t('yesterday')
-            : day.toLocaleDateString(
-                i18n.language === 'en' ? 'en-US' : 'vi-VN',
-                { day: '2-digit', month: '2-digit', year: 'numeric' },
-              );
+            : formatDisplayDate(day);
         group = { key, title, items: [] };
         groups.push(group);
       }
@@ -255,7 +253,7 @@ export function NotificationsPage() {
     });
 
     return groups;
-  }, [filteredNotifications, i18n.language, t]);
+  }, [filteredNotifications, t]);
 
   const listItems = useMemo<NotificationListItem[]>(
     () =>
@@ -751,9 +749,6 @@ export function NotificationsPage() {
                         ? tLogs('noNotifications')
                         : t('notificationFilterEmpty')}
                     </Text>
-                    <Text style={styles.stateText}>
-                      {t('notificationEmptyHint')}
-                    </Text>
                   </View>
                 )
               }
@@ -1047,12 +1042,6 @@ function createStyles(
       color: colors.textPrimary,
       fontSize: scaledTypography.size.md,
       fontWeight: '700',
-      textAlign: 'center',
-    },
-    stateText: {
-      color: colors.textSecondary,
-      fontSize: scaledTypography.size.sm,
-      lineHeight: scaledTypography.size.sm * 1.6,
       textAlign: 'center',
     },
     footerLoader: {

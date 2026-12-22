@@ -1,3 +1,4 @@
+import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +27,7 @@ type Props = {
   loadReport?: (month: string) => Promise<HealthReportData>;
   subjectName?: string;
   plain?: boolean;
+  standalone?: boolean;
   showSummary?: boolean;
   showAttention?: boolean;
   attentionOnly?: boolean;
@@ -49,6 +51,13 @@ const STATUS_COLORS: Record<JournalStatus, { background: string; foreground: str
   tired: { background: '#FAE9BF', foreground: '#70490D', border: '#E4C485' },
   very_tired: { background: '#F8DCD7', foreground: '#8D302C', border: '#E3ABA1' },
   specific_concern: { background: '#EAE0F6', foreground: '#5A3B81', border: '#CBB6E1' },
+};
+
+const STANDALONE_STATUS_COLORS: typeof STATUS_COLORS = {
+  fine: { background: '#DFF5EC', foreground: '#286C5C', border: '#A7D7CA' },
+  tired: { background: '#FBF4DB', foreground: '#92611F', border: '#E4C485' },
+  very_tired: { background: '#FAE8E5', foreground: '#A33E3A', border: '#E3ABA1' },
+  specific_concern: { background: '#F0E7F8', foreground: '#603C83', border: '#CBB6E1' },
 };
 
 const DARK_STATUS_COLORS: Record<JournalStatus, { background: string; foreground: string; border: string }> = {
@@ -114,19 +123,20 @@ function uniqueDetailAnswers(session: JournalSession, bodyLabels: string[]): str
   return [...new Map(values.map((answer) => [answer.toLocaleLowerCase(), answer])).values()].slice(0, 6);
 }
 
-export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName, plain = false, showSummary = true, showAttention = true, attentionOnly = false, initialMonth, onMonthChange, includeOccurrences = false, onConsult }: Props) {
+export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName, plain = false, standalone = false, showSummary = true, showAttention = true, attentionOnly = false, initialMonth, onMonthChange, includeOccurrences = false, onConsult }: Props) {
   const { t, i18n } = useTranslation('tree');
   const { t: th } = useTranslation('home');
   const { t: tc } = useTranslation('careCircle');
   const { colors, isDark } = useThemeColors();
-  const statusPalette = isDark ? DARK_STATUS_COLORS : STATUS_COLORS;
+  const statusPalette = isDark ? DARK_STATUS_COLORS : standalone ? STANDALONE_STATUS_COLORS : STATUS_COLORS;
+  const calendarAccent = standalone && !isDark ? '#307969' : colors.primaryText;
   const { fontScale } = useWindowDimensions();
-  const legendFontSize = useScaledFontSize(13);
+  const legendFontSize = useScaledFontSize(standalone ? 15 : 13);
   const largeLegend = legendFontSize * fontScale > 16;
   const insets = useSafeAreaInsets();
   const styles = useMemo(
-    () => createStyles(colors, isDark),
-    [colors, isDark],
+    () => createStyles(colors, isDark, standalone, calendarAccent),
+    [colors, isDark, standalone, calendarAccent],
   );
   const [month, setMonth] = useState(() => initialMonth ? parseCalendarDate(`${initialMonth}-01`) : startOfMonth(new Date()));
   const [loadState, setLoadState] = useState<JournalLoadState | null>(null);
@@ -208,7 +218,9 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
   );
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const leadingBlanks = (month.getDay() + 6) % 7;
-  const calendarSlots = Array.from({ length: CALENDAR_SLOT_COUNT }, (_, index) => {
+  const weekLength = WEEKDAY_KEYS.length;
+  const slotCount = standalone ? Math.ceil((leadingBlanks + daysInMonth) / weekLength) * weekLength : CALENDAR_SLOT_COUNT;
+  const calendarSlots = Array.from({ length: slotCount }, (_, index) => {
     const day = index - leadingBlanks + 1;
     return day >= 1 && day <= daysInMonth ? day : null;
   });
@@ -235,11 +247,6 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
       return '';
     }
     return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-  };
-
-  const formatDayMonth = (value: string): string => {
-    const date = parseCalendarDate(value);
-    return `${date.getDate()}/${date.getMonth() + 1}`;
   };
 
   const selectedStatus = selectedSession ? normalizeStatus(selectedSession.status) : 'fine';
@@ -276,14 +283,44 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
     (summary?.tired || 0) + (summary?.very_tired || 0) + (summary?.specific_concern || 0);
   const latestSession = report?.sessions?.[0];
   const hasMonthCheckins = Boolean(report?.checkinDays);
+  const monthSummary = showSummary && (!error || report) ? (
+    <View style={styles.summaryCard} testID="journal-month-summary">
+      <View style={styles.summaryIcon} accessible={false}>
+        <Ionicons name="clipboard-outline" size={standalone ? 32 : 20} color={calendarAccent} accessible={false} />
+        {standalone && <Ionicons name="heart" size={12} color={calendarAccent} style={styles.summaryHeart} accessible={false} />}
+      </View>
+      {loadingMonth ? (
+        <View style={styles.loadingLines} accessible={false}>
+          <View style={styles.loadingLine} />
+          <View style={[styles.loadingLine, { width: '65%' }]} />
+        </View>
+      ) : (
+        <View style={styles.summaryCopy}>
+          <Text allowFontScaling style={styles.summaryTitle}>
+            {!hasMonthCheckins ? t('journalNoCheckin') : subjectName
+              ? tc(attentionDays > 0 ? 'memberSummaryAttention' : 'memberSummaryFine', { name: subjectName, fine: fineDays, attention: attentionDays })
+              : attentionDays > 0 ? t('journalSummaryAttention', { fine: fineDays, attention: attentionDays })
+                : t('journalSummaryFine', { fine: fineDays })}
+          </Text>
+          {latestSession && <Text allowFontScaling style={styles.summaryMeta}>
+            {t('journalLatestStatus', {
+              status: statusLabel(normalizeStatus(latestSession.status)),
+            })}
+          </Text>}
+        </View>
+      )}
+    </View>
+  ) : null;
 
   return (
     <View style={styles.section}>
       {!attentionOnly && <View style={[styles.card, plain && styles.plain]}>
-        <View style={styles.monthHeader}>
+        {standalone && monthSummary}
+        <View style={[styles.monthHeader, standalone && monthSummary && styles.monthHeaderAfterSummary]}>
           <View style={styles.monthHeading}>
             <View style={styles.monthIcon}>
-              <Ionicons name="pulse-outline" size={23} color={colors.textSecondary} accessible={false} />
+              <Ionicons name={standalone ? 'calendar-clear-outline' : 'pulse-outline'} size={standalone ? 25 : 23}
+                color={standalone ? calendarAccent : colors.textSecondary} accessible={false} />
             </View>
             <Text allowFontScaling accessibilityRole="header" style={styles.monthTitle}>
               {t('journalMonthLabel', {
@@ -381,14 +418,15 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                             styles.dayText,
                             statusColors && { color: statusColors.foreground },
                             !statusColors && styles.dayTextEmpty,
+                            standalone && isFuture && styles.dayTextFuture,
                             isToday && !statusColors && styles.dayTextToday,
                           ]}
                         >
                           {day}
                         </Text>
-                        <View style={[styles.dayMarker, statusColors && { backgroundColor: statusColors.foreground }]} accessible={false}>
-                          {status && statusColors ? <Ionicons name={STATUS_ICONS[status]} size={12}
-                            color={statusColors.background} accessible={false} /> : !isFuture && !loadingMonth ? (
+                        <View style={[styles.dayMarker, !standalone && statusColors && { backgroundColor: statusColors.foreground }]} accessible={false}>
+                          {status && statusColors ? <Ionicons name={STATUS_ICONS[status]} size={standalone ? 21 : 12}
+                            color={standalone ? statusColors.foreground : statusColors.background} accessible={false} /> : !isFuture && !loadingMonth ? (
                             <View style={styles.missingDot} />
                           ) : null}
                         </View>
@@ -413,8 +451,9 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                 const itemColors = statusPalette[status];
                 return (
                   <View key={status} style={[styles.legendItem, largeLegend && styles.legendItemWide]}>
-                    <View style={[styles.legendSwatch, { backgroundColor: itemColors.foreground }]} accessible={false}>
-                      <Ionicons name={STATUS_ICONS[status]} size={14} color={itemColors.background} accessible={false} />
+                    <View style={[styles.legendSwatch, !standalone && { backgroundColor: itemColors.foreground }]} accessible={false}>
+                      <Ionicons name={STATUS_ICONS[status]} size={standalone ? 22 : 14}
+                        color={standalone ? itemColors.foreground : itemColors.background} accessible={false} />
                     </View>
                     <Text allowFontScaling style={styles.legendText}>
                       {statusLabel(status)}
@@ -424,7 +463,7 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
               })}
               <View style={[styles.legendItem, largeLegend && styles.legendItemWide]}>
                 <View style={[styles.legendSwatch, styles.legendMissing]} accessible={false}>
-                  <View style={styles.missingDot} />
+                  <View style={[styles.missingDot, standalone && styles.legendMissingDot]} />
                 </View>
                 <Text allowFontScaling
                   style={styles.legendText}
@@ -439,33 +478,7 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
             </View>
           </>
         )}
-        {showSummary && (!error || report) ? (
-          <View style={styles.summaryCard} testID="journal-month-summary">
-            <View style={styles.summaryIcon} accessible={false}>
-              <Ionicons name="clipboard-outline" size={20} color={colors.primaryText} accessible={false} />
-            </View>
-            {loadingMonth ? (
-              <View style={styles.loadingLines} accessible={false}>
-                <View style={styles.loadingLine} />
-                <View style={[styles.loadingLine, { width: '65%' }]} />
-              </View>
-            ) : (
-              <View style={styles.summaryCopy}>
-                <Text allowFontScaling style={styles.summaryTitle}>
-                  {!hasMonthCheckins ? t('journalNoCheckin') : subjectName
-                    ? tc(attentionDays > 0 ? 'memberSummaryAttention' : 'memberSummaryFine', { name: subjectName, fine: fineDays, attention: attentionDays })
-                    : attentionDays > 0 ? t('journalSummaryAttention', { fine: fineDays, attention: attentionDays })
-                      : t('journalSummaryFine', { fine: fineDays })}
-                </Text>
-                {latestSession && <Text allowFontScaling style={styles.summaryMeta}>
-                  {t('journalLatestStatus', {
-                    status: statusLabel(normalizeStatus(latestSession.status)),
-                  })}
-                </Text>}
-              </View>
-            )}
-          </View>
-        ) : null}
+        {!standalone && monthSummary}
       </View>}
 
       {error && report && <View style={styles.errorState}>
@@ -493,13 +506,13 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                   ]}
                   accessibilityRole={attentionOnly ? undefined : 'button'}
                   accessibilityLabel={t('journalDayAccessibility', {
-                    day: formatDayMonth(session.date),
+                    day: formatDisplayDate(session.date.slice(0, 10)),
                     status: statusLabel(status),
                   })}
                 >
                   <View style={styles.attentionCopy}>
                     <Text allowFontScaling style={[styles.attentionDate, { color: statusColors.foreground }]}>
-                      {t('journalDateShort', { date: formatDayMonth(session.date) })}
+                      {t('journalDateShort', { date: formatDisplayDate(session.date.slice(0, 10)) })}
                     </Text>
                     {session.summary ? (
                       <Text allowFontScaling style={styles.attentionSummary} numberOfLines={attentionOnly ? undefined : 1}>{session.summary}</Text>
@@ -557,8 +570,7 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
                 <View style={styles.sheetHeaderRow}>
                   <Text allowFontScaling style={styles.sheetTitle}>
                     {t('journalDayTitle', {
-                      date: formatDayMonth(selectedSession.date),
-                      year: parseCalendarDate(selectedSession.date).getFullYear(),
+                      date: formatDisplayDate(selectedSession.date.slice(0, 10)),
                     })}
                   </Text>
                   <Pressable
@@ -690,24 +702,31 @@ export function HealthJournalCalendar({ refreshKey = 0, loadReport, subjectName,
 function createStyles(
   palette: ReturnType<typeof useThemeColors>['colors'],
   isDark: boolean,
+  standalone: boolean,
+  calendarAccent: string,
 ) {
   const calendarSurface = palette.surface;
   const emptyDaySurface = isDark ? '#222D31' : '#EEF5F2';
+  const calendarText = standalone && !isDark ? '#203433' : palette.textPrimary;
+  const calendarMuted = standalone && !isDark ? '#506562' : palette.textSecondary;
+  const todaySurface = standalone && !isDark ? STANDALONE_STATUS_COLORS.fine.background : palette.primaryLight;
   return StyleSheet.create({
     section: { gap: 20 },
     plain: { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0, paddingHorizontal: 0 },
     card: {
-      backgroundColor: calendarSurface,
-      borderRadius: 24, borderWidth: 1, borderColor: palette.border,
-      padding: 12,
+      backgroundColor: standalone ? 'transparent' : calendarSurface,
+      borderRadius: 24, borderWidth: standalone ? 0 : 1, borderColor: palette.border,
+      padding: standalone ? 0 : 12,
     },
     monthHeader: {
       flexDirection: 'row', alignItems: 'center',
-      paddingVertical: 8, paddingLeft: 10, paddingRight: 4, marginBottom: 12,
+      paddingVertical: standalone ? 0 : 8, paddingLeft: standalone ? 5 : 10,
+      paddingRight: standalone ? 0 : 4, marginBottom: standalone ? 14 : 12,
     },
-    monthHeading: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
+    monthHeaderAfterSummary: { marginTop: 20 },
+    monthHeading: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: standalone ? 10 : 8 },
     monthIcon: { width: 32, height: 34, alignItems: 'center', justifyContent: 'center' },
-    monthTitle: { color: palette.textPrimary, fontSize: 18, fontWeight: '700', flex: 1 },
+    monthTitle: { color: calendarText, fontSize: standalone ? 20 : 18, fontWeight: '700', flex: 1 },
     monthNavigation: { flexDirection: 'row', alignItems: 'center' },
     monthButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center',
       justifyContent: 'center', backgroundColor: 'transparent' },
@@ -716,45 +735,54 @@ function createStyles(
     loadingLines: { flex: 1, gap: 10 },
     loadingLine: { height: 14, width: '90%', borderRadius: 7,
       backgroundColor: isDark ? '#213B36' : '#E8F0EB' },
-    summaryCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14,
-      backgroundColor: palette.primaryLight, padding: 12, marginTop: 16 },
-    summaryIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: calendarSurface,
+    summaryCard: { flexDirection: 'row', alignItems: 'center', gap: standalone ? 14 : 10, borderRadius: standalone ? 18 : 14,
+      backgroundColor: standalone && !isDark ? '#E8F5F0' : palette.primaryLight,
+      paddingHorizontal: standalone ? 16 : 12, paddingVertical: 12, minHeight: standalone ? 72 : undefined,
+      marginTop: standalone ? 0 : 16 },
+    summaryIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: standalone ? 'transparent' : calendarSurface,
       alignItems: 'center', justifyContent: 'center' },
-    summaryCopy: { flex: 1, minWidth: 0, gap: 3 },
-    summaryTitle: { color: palette.textPrimary, fontSize: 14, fontWeight: '700' },
-    summaryMeta: { color: palette.textSecondary, fontSize: 13 },
-    weekRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8,
-      paddingVertical: 6, borderRadius: 10, backgroundColor: isDark ? '#203937' : '#E4F2ED' },
-    weekday: { width: '14.2857%', textAlign: 'center', fontSize: 12,
-      fontWeight: '700', color: palette.primaryText },
-    calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
+    summaryHeart: { position: 'absolute', top: 14 },
+    summaryCopy: { flex: 1, minWidth: 0, gap: standalone ? 2 : 3 },
+    summaryTitle: { color: calendarText, fontSize: standalone ? 16 : 14, fontWeight: '700' },
+    summaryMeta: { color: calendarMuted, fontSize: standalone ? 14 : 13 },
+    weekRow: { flexDirection: 'row', alignItems: 'center', marginBottom: standalone ? 12 : 8,
+      paddingVertical: 6, borderRadius: 10, backgroundColor: standalone ? 'transparent' : isDark ? '#203937' : '#E4F2ED' },
+    weekday: { width: '14.2857%', textAlign: 'center', fontSize: standalone ? 15 : 12,
+      fontWeight: '700', color: calendarAccent },
+    calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: standalone ? 7 : 6 },
     calendarLoading: { alignItems: 'center', justifyContent: 'center' },
     calendarLoadingIndicator: { maxWidth: '90%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12,
       backgroundColor: calendarSurface, borderColor: palette.border, borderWidth: 1 },
     calendarLoadingText: { color: palette.textPrimary, fontSize: 14, fontWeight: '600', textAlign: 'center' },
-    daySlot: { width: '14.2857%', paddingHorizontal: 2 },
-    dayCellBlank: { width: '100%', minHeight: 52 },
-    dayCell: { width: '100%', minHeight: 52, borderRadius: 12,
-      borderWidth: 2, borderColor: 'transparent', paddingVertical: 3,
-      alignItems: 'center', justifyContent: 'center', gap: 2 },
-    dayCellEmpty: { backgroundColor: emptyDaySurface },
-    dayCellToday: { backgroundColor: palette.primaryLight, borderColor: palette.primaryText },
-    dayCellTodayChecked: { borderColor: palette.primaryText },
-    dayCellSelected: { borderColor: palette.textPrimary },
-    dayText: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
-    dayTextEmpty: { color: palette.textSecondary },
-    dayTextToday: { color: palette.primaryText, fontWeight: '700' },
-    dayMarker: { width: 18, height: 16, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-    missingDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: palette.textSecondary },
-    legendRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 12,
-      marginTop: 16, paddingHorizontal: 4 },
-    legendItem: { width: '46%', flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-    legendItemWide: { width: '100%' },
-    legendSwatch: { width: 22, height: 22, borderRadius: 7, flexShrink: 0,
+    daySlot: { width: '14.2857%', paddingHorizontal: standalone ? 3 : 2 },
+    dayCellBlank: { width: '100%', minHeight: standalone ? 53 : 52 },
+    dayCell: { width: '100%', minHeight: standalone ? 53 : 52, borderRadius: 12,
+      borderWidth: standalone ? 1.5 : 2, borderColor: 'transparent', paddingVertical: standalone ? 2 : 3,
+      alignItems: 'center', justifyContent: 'center', gap: standalone ? 0 : 2 },
+    dayCellEmpty: { backgroundColor: standalone ? 'transparent' : emptyDaySurface },
+    dayCellToday: { backgroundColor: todaySurface, borderColor: calendarAccent },
+    dayCellTodayChecked: { borderColor: calendarAccent },
+    dayCellSelected: { borderColor: calendarText },
+    dayText: { fontSize: standalone ? 18 : 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    dayTextEmpty: { color: standalone ? calendarText : calendarMuted },
+    dayTextFuture: { color: calendarMuted },
+    dayTextToday: { color: calendarAccent, fontWeight: '700' },
+    dayMarker: { width: standalone ? 21 : 18, height: standalone ? 19 : 16, borderRadius: 6,
       alignItems: 'center', justifyContent: 'center' },
-    legendMissing: { backgroundColor: emptyDaySurface },
-    legendToday: { borderWidth: 2, borderColor: palette.primaryText, backgroundColor: palette.primaryLight },
-    legendText: { flex: 1, fontSize: 13, fontWeight: '600', color: palette.textPrimary },
+    missingDot: { width: standalone ? 6 : 5, height: standalone ? 6 : 5, borderRadius: 3,
+      backgroundColor: standalone && !isDark ? '#738683' : palette.textSecondary },
+    legendRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 12,
+      justifyContent: standalone ? 'space-between' : 'flex-start',
+      marginTop: standalone ? 28 : 16, paddingHorizontal: standalone ? 10 : 4 },
+    legendItem: { width: '46%', flexDirection: 'row', alignItems: 'center', gap: standalone ? 12 : 8, minWidth: 0 },
+    legendItemWide: { width: '100%' },
+    legendSwatch: { width: standalone ? 20 : 22, height: standalone ? 20 : 22, borderRadius: 7, flexShrink: 0,
+      alignItems: 'center', justifyContent: 'center' },
+    legendMissing: { backgroundColor: standalone ? 'transparent' : emptyDaySurface },
+    legendMissingDot: { width: 7, height: 7, borderRadius: 4 },
+    legendToday: { borderWidth: standalone ? 1.5 : 2, borderColor: calendarAccent,
+      backgroundColor: standalone ? 'transparent' : todaySurface },
+    legendText: { flex: 1, fontSize: standalone ? 15 : 13, fontWeight: '600', color: calendarText },
     errorState: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
     errorText: { color: palette.textSecondary, fontSize: 14, textAlign: 'center' },
     retryButton: { minHeight: 44, justifyContent: 'center', backgroundColor: palette.primaryLight,

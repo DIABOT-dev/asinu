@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -83,10 +84,8 @@ export default function HealthStatusDetailsScreen() {
   const readings = getRecentHealthReadings(details?.logs ?? []);
   const summary = session?.triage_summary?.trim();
   const statusKey = session && STATUS_LABELS[session.current_status];
-  const recordedTime = (value: string) => new Date(value).toLocaleString(
-    i18n.language.startsWith('vi') ? 'vi-VN' : 'en-US',
-    { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' },
-  );
+  const recordedTime = (value: string) =>
+    formatDisplayDateTime(value, i18n.language.startsWith('vi') ? 'vi-VN' : 'en-US');
   const partialError = (message: string) => (
     <View style={styles.partialError}>
       <Text style={styles.body}>{message}</Text>

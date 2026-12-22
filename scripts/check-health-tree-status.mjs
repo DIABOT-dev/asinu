@@ -14,6 +14,7 @@ function evaluate(path, dependencies = {}) {
   // Evaluate the production component with isolated native adapters.
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', output)(module, module.exports, id => {
+    if (id === '@/lib/display-date') return evaluate('src/lib/display-date.ts');
     assert.ok(id in dependencies, `Unexpected dependency: ${id}`);
     return dependencies[id];
   });

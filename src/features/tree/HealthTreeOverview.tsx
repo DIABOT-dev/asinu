@@ -21,11 +21,11 @@ function HealthTreeOverviewContent() {
   const { t } = useTranslation('tree');
   const router = useRouter();
   const { refreshing, refreshKey, refresh } = useHealthTreeOverview({ includeHealthScore: false });
-  const { colors } = useThemeColors();
+  const { colors, isDark } = useThemeColors();
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <View style={[styles.screen, isDark && { backgroundColor: colors.background }]}>
       <RippleRefreshScrollView
         refreshing={refreshing}
         onRefresh={refresh}
@@ -33,14 +33,14 @@ function HealthTreeOverviewContent() {
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.lg,
+            paddingTop: insets.top + spacing.xs,
             paddingBottom: getBottomTabBarHeight(insets.bottom) + spacing.lg,
           },
         ]}
       >
         <View style={styles.pageHeader} testID="health-journal-header">
           <View style={styles.headerCopy}>
-            <Text allowFontScaling accessibilityRole="header" style={[styles.pageTitle, { color: colors.textPrimary }]}>
+            <Text allowFontScaling accessibilityRole="header" style={[styles.pageTitle, isDark && { color: colors.textPrimary }]}>
               {t('journalTitle')}
             </Text>
           </View>
@@ -49,7 +49,9 @@ function HealthTreeOverviewContent() {
         </View>
         <View style={styles.section}>
           <HealthJournalCalendar
+            standalone
             refreshKey={refreshKey}
+            showSummary={false}
             showAttention={false}
             includeOccurrences
             onConsult={isExpertConsultationEnabled ? (checkinId, checkinPhase) => {
@@ -67,11 +69,11 @@ function HealthTreeOverviewContent() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: spacing.lg, gap: 24 },
+  screen: { flex: 1, backgroundColor: '#F4F9F7' },
+  content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: spacing.lg, gap: 8 },
   section: { width: '100%', maxWidth: 680 },
-  pageHeader: { width: '100%', maxWidth: 680, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
+  pageHeader: { width: '100%', maxWidth: 680, flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerCopy: { flex: 1, minWidth: 0 },
-  pageTitle: { fontSize: 26, fontWeight: '700' },
-  headerArtwork: { width: 88, height: 96, flexShrink: 0 },
+  pageTitle: { color: '#203433', fontSize: 30, fontWeight: '700' },
+  headerArtwork: { width: 84, height: 84, flexShrink: 0 },
 });

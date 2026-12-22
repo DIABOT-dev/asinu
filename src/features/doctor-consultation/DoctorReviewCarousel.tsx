@@ -1,3 +1,4 @@
+import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +14,7 @@ const advanceDelayMs = 4500;
 const nextCardPeek = 20;
 
 export function DoctorReviewCarousel({ reviews, inView }: { reviews: DoctorReview[]; inView: boolean }) {
-  const { t, i18n } = useTranslation('home');
+  const { t } = useTranslation('home');
   const { colors, isDark } = useThemeColors();
   const reducedMotion = useReducedMotion();
   const scroll = useRef<ScrollView>(null);
@@ -141,9 +142,7 @@ export function DoctorReviewCarousel({ reviews, inView }: { reviews: DoctorRevie
                       </Text>
                     </View>
                     <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                      {new Date(review.createdAt).toLocaleDateString(
-                        i18n.language.startsWith('en') ? 'en-US' : 'vi-VN',
-                      )}
+                      {formatDisplayDate(review.createdAt)}
                     </Text>
                   </View>
                 </View>

@@ -13,6 +13,7 @@ function evaluate(source, imports = {}) {
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', output)(module, module.exports, id => {
     if (/\.(png|webp)$/.test(id)) return id;
+    if (id === '@/lib/display-date') return evaluate(read('src/lib/display-date.ts'));
     assert.ok(id in imports, `Missing edit adapter: ${id}`);
     return imports[id];
   });

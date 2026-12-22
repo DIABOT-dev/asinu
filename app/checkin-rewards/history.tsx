@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { formatDisplayDate } from '@/lib/display-date';
+import React, { useCallback, useRef, useState } from 'react';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -64,10 +65,6 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
   const [error, setError] = useState<'initial' | 'next' | null>(null);
   const [reload, setReload] = useState(0);
 
-  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    dateStyle: 'long',
-  }), [i18n.language]);
   const accent = isDark ? colors.primaryText : '#007c70';
   const sameSession = useCallback(() => {
     const auth = useAuthStore.getState();
@@ -182,11 +179,7 @@ function AccountHistory({ account, token }: { account: string; token: string }) 
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.listContent, pagingScroll.minimumContentSize]}
         renderItem={({ item, index }) => {
-          const dateObj = new Date(item.day + 'T12:00:00+07:00');
-          const formattedDate = Number.isNaN(dateObj.getTime()) ? item.day : dateFormatter.format(dateObj);
-          const date = i18n.language.startsWith('vi') ? formattedDate.replace(/^ngày\s+/i, '') : formattedDate;
-          const displayDate =
-            date.charAt(0).toLocaleUpperCase(i18n.language) + date.slice(1);
+          const displayDate = formatDisplayDate(item.day);
           const { title, detail } = fortuneCopy(item.loc);
           const badgeImage =
             index % 2 === 0 ? fortuneCloverBadgeArt : fortuneHeartBadgeArt;

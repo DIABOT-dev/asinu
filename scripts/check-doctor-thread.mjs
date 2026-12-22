@@ -18,6 +18,7 @@ function evaluate(file, imports = {}, globals = {}) {
     module.exports,
     (id) => {
       if (id === "react/jsx-runtime") return { jsx, jsxs: jsx };
+      if (id === "@/lib/display-date") return evaluate("src/lib/display-date.ts");
       assert.ok(id in imports, `Unexpected thread dependency ${id}`);
       return imports[id];
     },
@@ -1231,12 +1232,16 @@ await test("completed follow-up stays messageable only within the server-approve
   });
   try {
     const tree = await h.settle();
-    const deadlineLabel = new Intl.DateTimeFormat("vi-VN", {
+    const date = deadline.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+    const time = deadline.toLocaleTimeString("vi-VN", {
       hour: "numeric",
       minute: "2-digit",
-      day: "numeric",
-      month: "short",
-    }).format(deadline);
+    });
+    const deadlineLabel = `${date}, ${time}`;
     assert.ok(h.texts(tree).includes(h.t("doctorConsultationFollowUpWindow", { deadline: deadlineLabel })));
     const composer = h.composer(tree);
     const resultEntry = nodes(tree).find((node) => node.type === "IvrEntry");
@@ -1947,8 +1952,8 @@ await test("Doctor's pin, quote, edit and reactions appear in the patient thread
     { ...older, id: "removed", content: null, created_at: replyDate, deleted_at: replyDate },
   ]);
   const tree = await h.settle();
-  const dateFormat = new Intl.DateTimeFormat("vi-VN", {
-    day: "numeric", month: "short", year: "numeric",
+  const dateFormat = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit", month: "2-digit", year: "numeric",
   });
   for (const date of [created_at, replyDate]) {
     assert.equal(h.texts(tree).filter((value) => value === dateFormat.format(new Date(date))).length, 1);

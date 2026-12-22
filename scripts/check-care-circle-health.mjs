@@ -13,6 +13,7 @@ function evaluate(source, dependencies, clock = Date) {
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', 'Date', output)(module, module.exports, id => {
     if (id.endsWith('.png')) return id;
+    if (id === '@/lib/display-date') return evaluate(read('src/lib/display-date.ts'), {});
     assert.ok(id in dependencies, `Missing adapter ${id}`);
     return dependencies[id];
   }, clock);
@@ -149,6 +150,16 @@ const text = nodes => nodes.filter(node => node.type === 'Text').map(node => nod
 const calendarGrid = nodes => nodes.find(node => node.props?.testID === 'journal-calendar-grid');
 const monthLoader = nodes => nodes.find(node => node.props?.testID === 'journal-month-loading');
 const checkinDay = (nodes, h) => nodes.find(node => node.type === 'Pressable' && node.props.accessibilityLabel === h.t('journalDayAccessibility', { day: 2, status: h.t('journalStatusFine') }));
+await test('display dates use day/month/year in both languages and preserve calendar days across time zones', () => {
+  const { formatDisplayDate, formatDisplayDateTime } = evaluate(read('src/lib/display-date.ts'), {});
+  assert.equal(formatDisplayDate('2026-03-02', 'America/Los_Angeles'), '02/03/2026');
+  assert.equal(formatDisplayDate('2026-02-29'), '');
+  for (const locale of ['vi-VN', 'en-US']) {
+    assert.equal(formatDisplayDateTime('2026-03-02T20:05:00Z', locale, {
+      timeZone: 'Asia/Ho_Chi_Minh', hour12: false,
+    }), '03/03/2026, 03:05');
+  }
+});
 for (const language of ['vi', 'en']) {
   await test(`${language}: initial loading reserves the calendar grid without calling days missing or showing empty summaries`, async () => {
     let finish;
@@ -236,6 +247,7 @@ for (const language of ['vi', 'en']) {
     const day = nodes.find(node => node.type === 'Pressable' && node.props.accessibilityLabel === h.t('journalDayAccessibility', { day: 2, status: h.t('journalStatusFine') }));
     day.props.onPress(); nodes = h.render();
     assert.equal(nodes.find(node => node.type === 'Modal').props.visible, true);
+    assert.ok(text(nodes).includes(h.t('journalDayTitle', { date: '02/10/2026' })));
     assert.ok(text(nodes).includes(h.tc('memberJournalReminder', { name: 'Parent' })));
     nodes.find(node => node.type === 'Pressable' && node.props.accessibilityLabel === h.t('journalCloseDetails')).props.onPress();
     assert.equal(h.render().find(node => node.type === 'Modal').props.visible, false);
@@ -357,9 +369,23 @@ for (const language of ['vi', 'en']) {
   }
 }
 
-await test('the original personal calendar retains its own report API', async () => {
-  const h = harness({ subjectName: '' }); h.render(); h.effects(); await flush();
-  assert.deepEqual(h.selfCalls, [['month', '2026-10', false]]); h.unmount();
+await test('the standalone calendar can hide its summary and keep personal check-ins interactive', async () => {
+  const h = harness({ subjectName: '' });
+  h.props.standalone = true;
+  h.props.showSummary = false;
+  h.render(); h.effects(); await flush();
+  assert.deepEqual(h.selfCalls, [['month', '2026-10', false]]);
+  const nodes = h.render();
+  assert.equal(nodes.some(node => node.props?.testID === 'journal-month-summary'), false);
+  assert.equal(calendarGrid(nodes).props.children.length, 35);
+  const day = checkinDay(nodes, h);
+  const symbol = flattenElements(day).find(node => node.type === 'Icon');
+  const dayStyle = Object.assign({}, ...day.props.style({ pressed: false }));
+  assert.equal(symbol.props.name, 'checkmark');
+  assert.ok(contrast(symbol.props.color, dayStyle.backgroundColor) >= 4.5);
+  day.props.onPress();
+  assert.equal(h.render().find(node => node.type === 'Modal').props.visible, true);
+  h.unmount();
 });
 await test('same-day consultations open the selected archived check-in', async () => {
   const current = { ...report.sessions[0], phaseId: 'current-phase' };
@@ -424,7 +450,8 @@ for (const language of ['vi', 'en']) {
     assert.equal(image.props.resizeMode, 'contain'); assert.equal(image.props.accessible, false);
     assert.ok(text(nodes).includes(t('journalTitle')));
     const calendar = nodes.find(node => node.type === 'Calendar');
-    assert.equal(calendar.props.showSummary, undefined, 'The default monthly summary stays visible');
+    assert.equal(calendar.props.standalone, true);
+    assert.equal(calendar.props.showSummary, false);
     assert.equal(calendar.props.showAttention, false);
     assert.equal(nodes.filter(node => node.type === 'Calendar').length, 1);
     assert.equal(nodes.filter(node => node.type === 'Pressable' || node.type === 'Modal' || node.type === 'EarlySignal').length, 0);

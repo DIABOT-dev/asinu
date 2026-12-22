@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -260,10 +261,7 @@ export default function DoctorCareScreen() {
     else run();
   };
   const when = (value: string) =>
-    new Date(value).toLocaleString(
-      i18n.language.startsWith("en") ? "en-US" : "vi-VN",
-      { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }
-    );
+    formatDisplayDateTime(value, i18n.language.startsWith("en") ? "en-US" : "vi-VN");
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />

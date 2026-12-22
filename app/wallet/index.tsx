@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -909,7 +910,7 @@ export default function WalletScreen() {
                   <View style={styles.paymentInfo}>
                     <ScaledText style={styles.paymentAmount}>+{formatVND(p.amount, i18n.language)} {t('balanceUnit')}</ScaledText>
                     <ScaledText style={styles.paymentDate}>
-                      {new Date(p.created_at).toLocaleDateString(i18n.language === 'en' ? 'en-US' : 'vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      {formatDisplayDateTime(p.created_at, i18n.language === 'en' ? 'en-US' : 'vi-VN')}
                     </ScaledText>
                     {canOpenQr && (
                       <ScaledText style={styles.pendingOpenHint}>{t('openPendingQR')}</ScaledText>

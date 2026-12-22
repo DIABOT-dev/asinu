@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -112,9 +113,7 @@ export default function MemberNotificationsScreen() {
                 <Text style={[styles.itemTitle, { color: colors.textPrimary }]}>{item.title}</Text>
                 <Text style={[styles.body, { color: colors.textSecondary }]}>{item.message}</Text>
                 <Text style={[styles.timestamp, { color: colors.textSecondary }]}>
-                  {new Date(item.created_at).toLocaleString(locale, {
-                    day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit',
-                  })}
+                  {formatDisplayDateTime(item.created_at, locale)}
                 </Text>
               </View>
             </View>

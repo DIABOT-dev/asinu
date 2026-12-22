@@ -22,6 +22,7 @@ function load(file, imports = {}, timers = globalThis) {
     module.exports,
     (name) => {
       if (name === "react/jsx-runtime") return require(name);
+      if (name === "@/lib/display-date") return load("src/lib/display-date.ts");
       assert.ok(name in imports, `Unexpected dependency ${name}`);
       return imports[name];
     },

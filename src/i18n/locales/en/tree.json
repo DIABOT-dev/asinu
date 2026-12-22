@@ -72,7 +72,7 @@
   "journalNoAttention": "All check-in days this month were reported as well.",
   "journalNoEntries": "There are no days to summarize this month.",
   "journalCloseDetails": "Close day details",
-  "journalDayTitle": "{{date}}/{{year}}",
+  "journalDayTitle": "{{date}}",
   "journalReportedAt": "reported at {{time}}",
   "journalReportedDetails": "You reported",
   "journalOccurrences": "Check-ins on this day",

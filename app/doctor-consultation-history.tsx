@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -78,18 +79,6 @@ const previewText = (
   if (message?.startsWith("[ASINU_ATTACHMENT]")) return attachmentLabel;
   if (message?.startsWith("[ASINU_VOICE]")) return voiceLabel;
   return message;
-};
-
-const formatDate = (value: string, language: string) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString(language.startsWith("en") ? "en-US" : "vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 };
 
 export default function DoctorConsultationHistoryScreen() {
@@ -204,10 +193,8 @@ export default function DoctorConsultationHistoryScreen() {
       const badgeLabel = status === "expired"
         ? tSettings("doctorConsultationHistoryExpiredBadge")
         : statusLabel;
-      const date = formatDate(
-        item.created_at,
-        i18n.resolvedLanguage ?? i18n.language
-      );
+      const locale = (i18n.resolvedLanguage ?? i18n.language).startsWith("en") ? "en-US" : "vi-VN";
+      const date = formatDisplayDateTime(item.created_at, locale);
       const preview = previewText(
         item,
         tHome("doctorConsultationReplyAttachment"),

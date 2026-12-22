@@ -1,3 +1,4 @@
+import { formatDisplayDate, formatDisplayDateTime } from '@/lib/display-date';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { DoctorConnectButton } from '../../../src/components/DoctorConnectButton';
 import { isDoctorFeaturesEnabled } from '../../../src/lib/appEnv';
@@ -50,17 +51,9 @@ const SEVERITY_CONFIG: Record<string, { color: string; labelKey: string }> = {
 };
 // ── Helpers ──────────────────────────────────────────────────────
 const getDisplayLocale = (language: string) => language === 'en' ? 'en-US' : 'vi-VN';
-const formatDate = (iso: string, language: string) => new Date(iso).toLocaleDateString(getDisplayLocale(language), { day: '2-digit', month: '2-digit', year: 'numeric' });
 const formatTime = (iso: string, language: string) => new Date(iso).toLocaleTimeString(getDisplayLocale(language), { hour: '2-digit', minute: '2-digit' });
 const formatCheckinDateTime = (iso: string, language: string) => {
-  return new Date(iso).toLocaleString(getDisplayLocale(language), {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  return formatDisplayDateTime(iso, getDisplayLocale(language), { second: '2-digit' });
 };
 
 const getLogValue = (log: MemberHealthLog): string => {
@@ -198,14 +191,14 @@ function MemberLogsScreen({ id, name, accountId }: { id: string; name?: string; 
     const map: Record<string, typeof logs> = {};
     for (const log of logs) {
       if (logFilter && getLogCategory(log.log_type) !== logFilter) continue;
-      const date = formatDate(log.occurred_at, i18n.language);
+      const date = formatDisplayDate(log.occurred_at);
       if (!map[date]) map[date] = [];
       map[date].push(log);
     }
     return Object.entries(map).sort((a, b) =>
       new Date(b[1][0].occurred_at).getTime() - new Date(a[1][0].occurred_at).getTime()
     );
-  }, [i18n.language, logFilter, logs]);
+  }, [logFilter, logs]);
 
   const logFilters: LogFilter[] = [null, ...MAIN_LOG_FILTERS, ...EXTRA_LOG_FILTERS.filter(
     type => logFilter === type || logs.some(log => log.log_type === type)

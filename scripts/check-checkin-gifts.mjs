@@ -12,6 +12,7 @@ function evaluate(file, dependencies = {}, globals = {}, source = read(file)) {
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', ...Object.keys(globals), code)(module, module.exports, id => {
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
+    if (id === '@/lib/display-date') return evaluate('src/lib/display-date.ts');
     assert.ok(Object.hasOwn(dependencies, id), `Unexpected dependency (no network/wallet allowed): ${id}`);
     return dependencies[id];
   }, ...Object.values(globals));

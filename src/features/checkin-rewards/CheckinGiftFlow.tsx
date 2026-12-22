@@ -1,3 +1,4 @@
+import { formatDisplayDate } from '@/lib/display-date';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -102,10 +103,7 @@ function AccountGiftFlow({
         ? t('checkinGift.ticketDescription', {
             number: value.ticket.number,
             prize: value.ticket.prize,
-            date: new Intl.DateTimeFormat(i18n.language, {
-              timeZone: 'Asia/Ho_Chi_Minh',
-              dateStyle: 'medium',
-            }).format(new Date(value.ticket.drawAt)),
+            date: formatDisplayDate(value.ticket.drawAt, 'Asia/Ho_Chi_Minh'),
           })
         : value.extra === 'coupon'
         ? t('checkinGift.familyCoupon')

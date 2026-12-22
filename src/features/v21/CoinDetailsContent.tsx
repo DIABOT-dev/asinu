@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { useState, type ComponentProps } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
@@ -464,13 +465,7 @@ export function CoinHistoryTab({
                   : t(entry.reason)}
               </Text>
               <Text style={[s.caption, { color: colors.textSecondary }]}>
-                {new Date(entry.created_at).toLocaleString(i18n.language, {
-                  day: "2-digit",
-                  month: "2-digit",
-                  year: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {formatDisplayDateTime(entry.created_at, i18n.language)}
               </Text>
               {entry.reward_status && (
                 <Text style={[s.status, { color: colors.primaryText }]}>

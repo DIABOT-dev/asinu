@@ -1,3 +1,4 @@
+import { formatDisplayDate, formatDisplayDateTime } from '@/lib/display-date';
 import {
   DoctorIvrEntry,
   DoctorIvrInvitation,
@@ -315,8 +316,7 @@ const formatMessageTime = (dateString?: string) => {
 
 const formatHeaderDate = (
   dateString: string | undefined,
-  todayLabel: string,
-  locale: string
+  todayLabel: string
 ) => {
   const date = dateString ? new Date(dateString) : new Date();
   const validDate = isNaN(date.getTime()) ? new Date() : date;
@@ -328,11 +328,7 @@ const formatHeaderDate = (
   ) {
     return todayLabel;
   }
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(validDate);
+  return formatDisplayDate(validDate);
 };
 
 function MedicalBackground({ isDark }: { isDark: boolean }) {
@@ -1485,8 +1481,7 @@ function DoctorConsultationThread({
   }, null);
   const dateLabel = (date?: string) => formatHeaderDate(
     date,
-    t("doctorConsultationToday"),
-    i18n.language === "en" ? "en-US" : "vi-VN"
+    t("doctorConsultationToday")
   );
   const terminalStatuses = [
     "cancelled",
@@ -1503,12 +1498,7 @@ function DoctorConsultationThread({
   );
   const followUpDeadlineLabel =
     followUpOpen && Number.isFinite(followUpDeadline)
-      ? new Intl.DateTimeFormat(i18n.language === "en" ? "en-US" : "vi-VN", {
-          hour: "numeric",
-          minute: "2-digit",
-          day: "numeric",
-          month: "short",
-        }).format(followUpDeadline)
+      ? formatDisplayDateTime(followUpDeadline, i18n.language === "en" ? "en-US" : "vi-VN", { hour: "numeric" })
       : null;
   const currentStatus = taskStatus?.status;
   const continueDoctorSearch = async () => {

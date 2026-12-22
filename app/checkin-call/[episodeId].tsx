@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { AppState, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -971,7 +972,9 @@ function AuthenticatedCheckinCallScreen() {
             <View style={styles.weatherNotice}>
               <Text style={styles.weatherCopy}>{attempt.user_notice.weather.message}</Text>
               <Text style={styles.weatherCopy}>{t('personalization.weatherForecastAt', {
-                time: new Date(attempt.user_notice.weather.forecast_at).toLocaleString(i18n.language === 'en' ? 'en-GB' : 'vi-VN'),
+                time: formatDisplayDateTime(attempt.user_notice.weather.forecast_at, i18n.language === 'en' ? 'en-GB' : 'vi-VN', {
+                  second: '2-digit',
+                }),
               })}</Text>
             </View>
           )}

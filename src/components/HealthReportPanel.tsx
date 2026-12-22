@@ -1,3 +1,4 @@
+import { formatDisplayDate } from '@/lib/display-date';
 import React, { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -86,16 +87,6 @@ const STATUS_META: Record<StatusKey, {
 const STATUS_KEYS: StatusKey[] = ['fine', 'tired', 'very_tired', 'specific_concern'];
 const SEVERITY_KEYS: SeverityKey[] = ['low', 'medium', 'high', 'emergency'];
 
-function formatDailyDate(dateStr: string, isVi: boolean): string {
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString(isVi ? 'vi-VN' : 'en-US', {
-    weekday: 'short',
-    month: '2-digit',
-    day: '2-digit',
-  });
-}
-
 type Props = {
   embedded?: boolean;
   hideHeader?: boolean;
@@ -114,7 +105,7 @@ export function HealthReportPanel({
   healthScoreOverride,
 }: Props) {
   const router = useRouter();
-  const { t, i18n } = useTranslation('report');
+  const { t } = useTranslation('report');
   const insets = useSafeAreaInsets();
   const scaledTypography = useScaledTypography();
   const { isDark } = useThemeColors();
@@ -371,7 +362,7 @@ export function HealthReportPanel({
               </View>
               <View style={styles.card}>
                 {displaySessions.map((session, index) => {
-                  const dateText = formatDailyDate(session.date, i18n.language.startsWith('vi'));
+                  const dateText = formatDisplayDate(session.date.slice(0, 10));
                   return (
                     <Pressable
                       key={`${session.date}-${index}`}
@@ -503,11 +494,7 @@ export function HealthReportPanel({
                   {report.sessions.length === 0 ? (
                     <Text style={styles.emptyHistory}>{t('noData')}</Text>
                   ) : report.sessions.map((session, index) => {
-                    const dateStr = new Date(session.date).toLocaleDateString(i18n.language === 'en' ? 'en-US' : 'vi-VN', {
-                      weekday: 'short',
-                      day: '2-digit',
-                      month: '2-digit',
-                    });
+                    const dateStr = formatDisplayDate(session.date.slice(0, 10));
                     const sessionStatus = STATUS_META[session.status as StatusKey] ?? STATUS_META.fine;
                     return (
                       <View key={`${session.date}-${index}`} style={[styles.listRow, index === report.sessions.length - 1 && styles.listRowLast]}>

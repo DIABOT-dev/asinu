@@ -13,6 +13,7 @@ function evaluate(source, dependencies = {}, isDevelopment = true) {
   // eslint-disable-next-line no-new-func
   new Function('__DEV__', 'module', 'exports', 'require', output)(isDevelopment, module, module.exports, id => {
     if (id.endsWith('.png')) return id;
+    if (id === '@/lib/display-date') return evaluate(read('src/lib/display-date.ts'));
     assert.ok(id in dependencies, `Missing screen adapter ${id}`);
     return dependencies[id];
   });

@@ -17,6 +17,7 @@ function evaluate(file, imports = {}, globals = {}) {
     module.exports,
     (name) => {
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+      if (name === "@/lib/display-date") return evaluate("src/lib/display-date.ts");
       assert.ok(name in imports, `Missing chat UI adapter: ${name}`);
       return imports[name];
     },

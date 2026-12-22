@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from '@/lib/display-date';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 /**
  * Chat Notes — AI chat notes history with pagination
@@ -175,12 +176,6 @@ export default function ChatNotesScreen() {
     ]);
   };
 
-  const formatDate = (iso: string) => {
-    const d = new Date(iso);
-    const locale = language === 'vi' ? 'vi-VN' : 'en-US';
-    return d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  };
-
   const FILTERS: { key: FilterMode; label: string }[] = [
     { key: 'all', label: t('filterAll') },
     { key: '7days', label: t('filter7Days') },
@@ -325,7 +320,7 @@ export default function ChatNotesScreen() {
           <View style={styles.noteCard}>
             <View style={styles.noteHeader}>
               <Ionicons name="bookmark" size={16} color={colors.premium} />
-              <Text style={styles.noteDate}>{formatDate(item.created_at)}</Text>
+              <Text style={styles.noteDate}>{formatDisplayDateTime(item.created_at, language === 'vi' ? 'vi-VN' : 'en-US')}</Text>
               <Pressable style={styles.deleteBtn} onPress={() => handleDelete(item)} hitSlop={12}>
                 <Ionicons name="trash-outline" size={16} color={colors.danger} />
               </Pressable>
