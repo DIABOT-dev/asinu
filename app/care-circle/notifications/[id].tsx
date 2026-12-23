@@ -2,7 +2,6 @@ import { formatDisplayDateTime } from '@/lib/display-date';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -88,7 +87,7 @@ export default function MemberNotificationsScreen() {
   const notifications = data?.notifications.filter(
     (item) => isDoctorCareEnabled || (item.type !== 'doctor_care' && item.type !== 'demo:doctor_care')
   ) ?? [];
-  const firstLoad = useFeatureLoading(!data && (busy === 'initial' || !failure));
+  const firstLoad = !data && (busy === 'initial' || !failure);
   const locale = i18n.language === 'en' ? 'en-US' : 'vi-VN';
   return (
     <>
@@ -101,9 +100,9 @@ export default function MemberNotificationsScreen() {
           </Text>
         </View>
         <FlatList
-          data={firstLoad ? [] : notifications}
+          data={notifications}
           keyExtractor={item => String(item.id)}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.lg }, firstLoad && { flexGrow: 1 }]}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.lg }]}
           refreshControl={
             <LabeledRefreshControl refreshing={busy === 'initial' && notifications.length > 0} onRefresh={() => void load(null)} />
           }
@@ -119,7 +118,9 @@ export default function MemberNotificationsScreen() {
               </View>
             </View>
           )}
-          ListEmptyComponent={firstLoad ? <FeatureLoadingScreen /> : (
+          ListEmptyComponent={firstLoad ? (
+            <LoadingIndicator testID="family-notifications-initial-loading" style={styles.loading} />
+          ) : (
             <View style={[styles.notice, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.body, { color: colors.textSecondary }]}>
                 {failure === 'access' ? t('familyNotificationsAccessRequired')
@@ -131,7 +132,7 @@ export default function MemberNotificationsScreen() {
               </Pressable>}
             </View>
           )}
-          ListFooterComponent={!firstLoad && data?.nextBefore != null ? (
+          ListFooterComponent={data?.nextBefore != null ? (
             <Pressable accessibilityRole="button" style={styles.button}
               disabled={busy === 'more'} accessibilityState={{ busy: busy === 'more', disabled: busy === 'more' }}
               onPress={() => void load(data.nextBefore)}>
@@ -158,5 +159,6 @@ const styles = StyleSheet.create({
   body: { fontSize: 14 },
   timestamp: { fontSize: 12 },
   notice: { borderRadius: 18, borderWidth: 1, padding: spacing.lg },
+  loading: { paddingVertical: spacing.md },
   button: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
 });

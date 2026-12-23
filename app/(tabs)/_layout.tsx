@@ -10,6 +10,7 @@ import { useScaledFontSize } from '../../src/hooks/useScaledTypography';
 import { useThemeColors } from '../../src/hooks/useThemeColors';
 import { bottomTabBar } from '../../src/styles';
 import { useOnboardingGate } from '../../src/features/auth/useOnboardingGate';
+import { renderFeatureLoadingScope } from '../../src/components/state/FeatureLoadingScreen';
 
 const homeIcon = require('../../src/assets/tab-icons/home.png');
 const healthcheckIcon = require('../../src/assets/tab-icons/healthcheck.png');
@@ -155,7 +156,7 @@ export default function TabsLayout() {
   if (!canShowTabs) return null;
 
   return (
-    <Tabs screenOptions={screenOptions}>
+    <Tabs screenOptions={screenOptions} screenLayout={renderFeatureLoadingScope}>
       <Tabs.Screen
         name="home/index"
         options={{

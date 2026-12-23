@@ -66,6 +66,12 @@ function DoctorCallHandoff() {
       live = false;
     };
   }, [hydrated, token, sessionId, attemptId, retry, router]);
+  const close = () => {
+    void endVoipCall(attemptId);
+    if (token) void endDoctorIvrCall(attemptId).catch(() => {});
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/home");
+  };
   if (hydrated && !token) return <Redirect href="/login" />;
   return (
     <View
@@ -85,19 +91,14 @@ function DoctorCallHandoff() {
           top: insets.top + 8,
           left: 16,
         }}
-        onPress={() => {
-          void endVoipCall(attemptId);
-          if (token) void endDoctorIvrCall(attemptId).catch(() => {});
-          if (router.canGoBack()) router.back();
-          else router.replace("/(tabs)/home");
-        }}
+        onPress={close}
       />
       {failed ? (
         <Text style={{ fontSize: 24, lineHeight: 34, color: colors.textPrimary, textAlign: "center" }}>
           {t("ivr.callConnectError")}
         </Text>
       ) : (
-        <FeatureLoadingScreen message={t("ivr.callConnecting")} />
+        <FeatureLoadingScreen message={t("ivr.callConnecting")} onBack={close} />
       )}
       {failed && (
         <>

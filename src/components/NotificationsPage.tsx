@@ -1,4 +1,3 @@
-import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
@@ -126,7 +125,6 @@ export function NotificationsPage() {
   const unreadCount = useNotificationStore((state) => state.unreadCount);
   const loading = useNotificationStore((state) => state.loading);
   const loadingMore = useNotificationStore((state) => state.loadingMore);
-  const showLoading = useFeatureLoading(loading && notifications.length === 0);
   const hasMore = useNotificationStore((state) => state.hasMore);
   const page = useNotificationStore((state) => state.page);
   const error = useNotificationStore((state) => state.error);
@@ -192,11 +190,19 @@ export function NotificationsPage() {
     string | null
   >(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [initialRequestPending, setInitialRequestPending] = useState(true);
+  const showListLoading = notifications.length === 0 && (initialRequestPending || loading);
 
   useFocusEffect(
     useCallback(() => {
-      void fetchFromBackend();
-      return closeMenu;
+      let active = true;
+      void fetchFromBackend().finally(() => {
+        if (active) setInitialRequestPending(false);
+      });
+      return () => {
+        active = false;
+        closeMenu();
+      };
     }, [closeMenu, fetchFromBackend]),
   );
 
@@ -365,9 +371,9 @@ export function NotificationsPage() {
   }, [closeMenu, fetchFromBackend]);
 
   const handleEndReached = useCallback(() => {
-    if (!hasMore || loadingMore || loading || showLoading || listItems.length === 0) return;
+    if (!hasMore || loadingMore || loading || listItems.length === 0) return;
     void fetchFromBackend({ page: page + 1, append: true });
-  }, [fetchFromBackend, hasMore, listItems.length, loading, loadingMore, page, showLoading]);
+  }, [fetchFromBackend, hasMore, listItems.length, loading, loadingMore, page]);
 
   const renderNotification = (notification: Notification) => {
     const type = getNotificationType(notification);
@@ -664,7 +670,7 @@ export function NotificationsPage() {
             </View>
 
             <FlatList<NotificationListItem>
-              data={showLoading ? [] : listItems}
+              data={listItems}
               keyExtractor={(item) => item.key}
               renderItem={({ item }) =>
                 item.kind === 'header' ? (
@@ -681,7 +687,7 @@ export function NotificationsPage() {
               windowSize={5}
               refreshControl={
                 <LabeledRefreshControl
-                  refreshing={refreshing && !showLoading}
+                  refreshing={refreshing}
                   onRefresh={handleRefresh}
                   tintColor={colors.primary}
                 />
@@ -690,8 +696,10 @@ export function NotificationsPage() {
               onEndReached={handleEndReached}
               onEndReachedThreshold={0.3}
               ListEmptyComponent={
-                showLoading ? (
-                  <FeatureLoadingScreen />
+                showListLoading ? (
+                  refreshing ? null : (
+                    <LoadingIndicator testID="notifications-initial-loading" style={styles.footerLoader} />
+                  )
                 ) : error && notifications.length === 0 ? (
                   <View style={styles.stateContainer}>
                     <Ionicons
@@ -729,9 +737,7 @@ export function NotificationsPage() {
                     <LoadingIndicator size="small" color={colors.primary} />
                   </View>
                 ) : (
-                  showLoading ? null : (
-                    <View style={{ height: insets.bottom + spacing.xl }} />
-                  )
+                  <View style={{ height: insets.bottom + spacing.xl }} />
                 )
               }
             />

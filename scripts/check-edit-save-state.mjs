@@ -440,10 +440,12 @@ await test('the member inbox shows only that member and clears visible entries w
     '../../../src/lib/appEnv': { isDoctorCareEnabled: false },
     '../../../src/styles': theme,
   });
-  h.render(Screen); h.effects();
-  await Promise.resolve();
   const render = () => nodes(h.render(Screen));
   const list = () => render().find(node => node.type === 'FlatList');
+  assert.ok(render().some(node => node.type === 'BackButton'));
+  assert.equal(list().props.ListEmptyComponent.props.testID, 'family-notifications-initial-loading');
+  h.effects();
+  await Promise.resolve();
   assert.ok(render().some(node => node.props.children === 'Thông báo của Minh Anh'));
   assert.deepEqual(list().props.data, [entry]);
   list().props.ListFooterComponent.props.onPress();

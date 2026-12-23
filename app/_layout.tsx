@@ -15,7 +15,7 @@ import {
   Inter_800ExtraBold,
 } from "@expo-google-fonts/inter";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Appearance, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -49,6 +49,7 @@ import { QueryProvider } from "../src/providers/QueryProvider";
 import { SessionProvider } from "../src/providers/SessionProvider";
 import { GuidanceProvider } from "../src/features/guidance/GuidanceProvider";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
+import { renderFeatureLoadingScope } from "../src/components/state/FeatureLoadingScreen";
 import { applyTheme, spacing } from "../src/styles";
 import { useScaledTypography } from "../src/hooks/useScaledTypography";
 import { trackScreenViewed } from "../src/lib/screenTracking";
@@ -68,6 +69,11 @@ type ScreenOptionsProps = {
   route: RouteProp<ParamListBase, string>;
   navigation: NavigationProp;
 };
+
+function renderScreenLayout({ children, route }: { children: ReactNode; route: { name: string } }) {
+  // Each tab owns its own cover and the tab bar sits outside those covers.
+  return route.name === "(tabs)" ? <>{children}</> : renderFeatureLoadingScope({ children, route });
+}
 
 export default function RootLayout() {
   const router = useGuardedRouter();
@@ -173,7 +179,7 @@ export default function RootLayout() {
                   <WellnessProvider>
                     <CarePulseProvider>
                       <StatusBar style={isDark ? "light" : "dark"} />
-                      <Stack screenOptions={screenOptions}>
+                      <Stack screenOptions={screenOptions} screenLayout={renderScreenLayout}>
                         <Stack.Protected guard={isExpertConsultationEnabled}>
                           <Stack.Screen name="doctor-consultation" />
                           <Stack.Screen name="doctor-consultation/[taskId]" />

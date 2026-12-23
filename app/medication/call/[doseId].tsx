@@ -253,6 +253,7 @@ export default function MedicationCall() {
     isScheduled && !result?.answerWindowClosed
       ? "medicationScheduledTitle"
       : "medicationReminderEnded";
+  const goBack = () => router.replace("/medication");
 
   return (
     <MedicationCallLayout
@@ -261,7 +262,7 @@ export default function MedicationCall() {
       status={data ? t(medicationDoseStatusKey(data.event)) : undefined}
       doseState={data?.event.state}
       busy={busy}
-      onBack={() => router.replace("/medication")}
+      onBack={goBack}
       audioPhase={audio.state.phase}
       audioEnabled={!!replayPhase}
       onReplay={() => {
@@ -282,7 +283,7 @@ export default function MedicationCall() {
         ) : undefined
       }
     >
-      {!data && (failed ? <Note>{t("error")}</Note> : <FeatureLoadingScreen />)}
+      {!data && (failed ? <Note>{t("error")}</Note> : <FeatureLoadingScreen onBack={busy ? undefined : goBack} />)}
       {failed && (
         <Action secondary label={t("retry")} onPress={() => void refresh()} />
       )}

@@ -1257,7 +1257,7 @@ export function DoctorInterviewView({
           { paddingBottom: insets.bottom + 32 },
         ]}
       >
-        {loading && session?.status !== "draft" && <FeatureLoadingScreen message={t("ivr.preparing")} />}
+        {loading && session?.status !== "draft" && <FeatureLoadingScreen message={t("ivr.preparing")} onBack={close} />}
         {error && (
           <View
             style={[

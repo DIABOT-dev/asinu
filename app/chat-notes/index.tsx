@@ -6,7 +6,7 @@ import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
+import { FeatureLoadingScreen, useFeatureLoading, useShowsFeatureLoadingBrand } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   FlatList,
@@ -71,6 +71,7 @@ export default function ChatNotesScreen() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const showLoading = useFeatureLoading(loading && notes.length === 0);
+  const showBrand = useShowsFeatureLoadingBrand();
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(0);
@@ -216,7 +217,7 @@ export default function ChatNotesScreen() {
 
       <Stack.Screen
         options={{
-          headerShown: true,
+          headerShown: !(showLoading && showBrand),
           title: t('chatNotesTitle'),
           headerStyle: { backgroundColor: colors.background },
           headerTitleStyle: { color: colors.textPrimary, fontSize: scaledTypography.scaledSize.md, fontWeight: '700' },

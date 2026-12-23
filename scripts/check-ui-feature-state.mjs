@@ -166,7 +166,9 @@ await test('feature loading announces localized indeterminate progress and honor
     let cancelled = 0;
     let cleanup;
     const { FeatureLoadingScreen } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
-      react: { useEffect: effect => { cleanup = effect(); } },
+      react: { createContext: () => ({}), useContext: () => null, useEffect: effect => { cleanup = effect(); } },
+      'expo-router': {},
+      'react-native-safe-area-context': {},
       'react-i18next': { useTranslation: () => ({ t: key => locale[key] }) },
       'react-native': { Image: 'Image', View: 'View', StyleSheet: { create: styles => styles } },
       'react-native-reanimated': {
@@ -180,10 +182,13 @@ await test('feature loading announces localized indeterminate progress and honor
         cancelAnimation: () => { cancelled++; },
       },
       '../../hooks/useThemeColors': { useThemeColors: () => ({ colors: {}, isDark: false }) },
+      '../LoadingIndicator': { LoadingIndicator: 'InlineLoadingIndicator' },
       '../ScaledText': { ScaledText: 'Text' },
+      '../ScreenHeaderButton': {},
       '../../../assets/images/profile/asinu-profile-mascot-v1.webp': 1,
     });
-    const { props } = FeatureLoadingScreen({});
+    const content = FeatureLoadingScreen({});
+    const { props } = content.type(content.props).props.children[0];
     assert.equal(props.accessibilityRole, 'progressbar');
     assert.deepEqual(props.accessibilityState, { busy: true });
     assert.equal(props.accessibilityLabel, expected);
@@ -195,19 +200,108 @@ await test('feature loading announces localized indeterminate progress and honor
   }
 });
 
+await test('feature loading covers only the first visit and preserves the active back action', async () => {
+  let r = runtime();
+  let focused = false;
+  let scope;
+  let feature = 'tree/index';
+  let loader;
+  const backActions = [];
+  let onBack = () => backActions.push('first');
+  const { FeatureLoadingScope, FeatureLoadingScreen } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
+    react: {
+      ...Object.fromEntries(Object.keys(r.hooks).map(name => [name, (...args) => r.hooks[name](...args)])),
+      createContext: () => ({ Provider: 'Provider' }),
+      useContext: () => scope,
+      useLayoutEffect: (...args) => r.hooks.useEffect(...args),
+    },
+    'expo-router': { useIsFocused: () => focused },
+    'react-native-safe-area-context': {},
+    'react-i18next': {},
+    'react-native': {
+      View: 'View',
+      StyleSheet: { create: styles => styles, absoluteFill: { position: 'absolute', bottom: 0 } },
+    },
+    'react-native-reanimated': {},
+    '../../hooks/useThemeColors': {},
+    '../LoadingIndicator': { LoadingIndicator: 'InlineLoadingIndicator' },
+    '../ScaledText': {},
+    '../ScreenHeaderButton': {},
+    '../../../assets/images/profile/asinu-profile-mascot-v1.webp': 1,
+  });
+  const read = () => {
+    const frame = FeatureLoadingScope({ children: 'Screen content and navigation', feature });
+    scope = frame.props.value;
+    loader = FeatureLoadingScreen({ message: 'Loading calendar...', testID: 'journal-month-loading', onBack });
+    if (scope.showBrand) loader.type(loader.props);
+    return frame.props.children.props.children;
+  };
+
+  let [screen, cover] = await r.settle(read);
+  assert.equal(screen.props.accessibilityElementsHidden, false);
+  assert.equal(cover, undefined);
+
+  focused = true;
+  await r.settle(read);
+  [screen, cover] = await r.settle(read);
+  assert.equal(screen.props.accessibilityElementsHidden, true);
+  assert.equal(screen.props.pointerEvents, 'none');
+  assert.equal(cover.props.style.position, 'absolute');
+  assert.equal(cover.props.children.props.testID, 'journal-month-loading');
+  assert.equal(cover.props.children.props.message, 'Loading calendar...');
+  const loadingBack = cover.props.children.props.onBack;
+  loadingBack();
+  onBack = () => backActions.push('latest');
+  [screen, cover] = await r.settle(read);
+  assert.equal(cover.props.children.props.onBack, loadingBack);
+  loadingBack();
+  assert.deepEqual(backActions, ['first', 'latest']);
+
+  focused = false;
+  [screen, cover] = r.render(read);
+  assert.equal(screen.props.accessibilityElementsHidden, false);
+  assert.equal(cover, undefined, 'the cover disappears before the blur effect cleans it up');
+
+  [screen, cover] = await r.settle(read);
+  assert.equal(screen.props.accessibilityElementsHidden, false);
+  assert.equal(screen.props.pointerEvents, 'auto');
+  assert.equal(cover, undefined);
+
+  focused = true;
+  [screen, cover] = await r.settle(read);
+  assert.equal(cover, undefined, 'returning to the same mounted tab uses the inline indicator');
+  assert.equal(loader.type, 'InlineLoadingIndicator');
+
+  r = runtime();
+  [screen, cover] = await r.settle(read);
+  assert.equal(cover, undefined, 'remounting a feature preserves the visit for this app session');
+  assert.equal(loader.type, 'InlineLoadingIndicator');
+
+  r = runtime();
+  feature = 'wallet/index';
+  [screen, cover] = await r.settle(read);
+  assert.equal(screen.props.accessibilityElementsHidden, true);
+  assert.ok(cover, 'an unvisited feature still gets the first loading screen');
+});
+
 await test('feature loading waits for both the 2.3-second minimum and the request', async () => {
   const r = runtime();
   const timers = new Map();
   let now = 0;
   let nextTimer = 0;
   let pending = false;
+  let showBrand = true;
   const { useFeatureLoading: readLoadingState } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
-    react: r.hooks,
+    react: { ...r.hooks, createContext: () => ({}), useContext: () => ({ showBrand }) },
+    'expo-router': {},
+    'react-native-safe-area-context': {},
     'react-i18next': {},
     'react-native': { StyleSheet: { create: styles => styles } },
     'react-native-reanimated': {},
     '../../hooks/useThemeColors': {},
+    '../LoadingIndicator': {},
     '../ScaledText': {},
+    '../ScreenHeaderButton': {},
     '../../../assets/images/profile/asinu-profile-mascot-v1.webp': 1,
   }, {
     setTimeout(run, delay) {
@@ -245,6 +339,13 @@ await test('feature loading waits for both the 2.3-second minimum and the reques
   pending = false;
   assert.equal(await r.settle(read), false);
   assert.equal(timers.size, 0);
+
+  showBrand = false;
+  pending = true;
+  assert.equal(await r.settle(read), true, 'a revisit still reflects the real API state');
+  assert.equal(timers.size, 0, 'the artificial minimum applies only to the first loading screen');
+  pending = false;
+  assert.equal(await r.settle(read), false, 'the revisit renders data as soon as it is ready');
 });
 
 await test('native spinners and refresh controls are confined to components that display a label', () => {
@@ -2183,7 +2284,6 @@ function inboxHarness() {
       "./NotificationIcon": { NotificationIcon: "NotificationIcon" },
       "./LabeledRefreshControl": { LabeledRefreshControl: "RefreshControl" },
       "@/components/LoadingIndicator": { LoadingIndicator: "ActivityIndicator" },
-      "./state/Skeleton": { SkeletonBlock: "Skeleton" },
       "./Screen": { Screen: "Screen" },
       "./ScreenHeaderButton": { ScreenBackButton: "Back" },
       "./AppAlertModal": {
@@ -2343,6 +2443,28 @@ await test("the inbox omits read-all and unread-count summaries while its overfl
   assert.equal(markAllButton().props.disabled, true);
   h.blur();
 });
+await test('the inbox opens its header immediately and presents entries as soon as the read completes', async () => {
+  const h = inboxHarness();
+  const waiting = deferred();
+  const notification = h.store.notifications[0];
+  h.store.notifications = [];
+  h.store.fetchFromBackend = async () => {
+    h.store.loading = true;
+    await waiting.promise;
+    h.store.notifications = [notification];
+    h.store.loading = false;
+  };
+
+  await h.settle();
+  assert.ok(journeyNodes(h.read()).some(node => node.type === 'Back'));
+  assert.equal(h.list().ListEmptyComponent.props.testID, 'notifications-initial-loading');
+  waiting.resolve();
+  await flush();
+  assert.ok(h.list().data.some(item => item.kind === 'notification' && item.notification === notification));
+  assert.notEqual(h.list().ListEmptyComponent.props.testID, 'notifications-initial-loading');
+  h.blur();
+});
+
 await test("the inbox retains filtering, expansion, pagination and honest loading/error states", async () => {
   const h = inboxHarness();
   await h.settle();
@@ -2382,7 +2504,7 @@ await test("the inbox retains filtering, expansion, pagination and honest loadin
   h.store.unreadCount = 0;
   assert.ok(
     journeyNodes(h.list().ListEmptyComponent).some(
-      (node) => node.type === 'FeatureLoadingScreen',
+      (node) => node.type === 'ActivityIndicator' && node.props.testID === 'notifications-initial-loading',
     ),
   );
   h.store.loading = false;
