@@ -178,6 +178,7 @@ function harness(language = "vi", initialStatus = null, media = {}) {
           doctor_presence: doctorPresence,
           task_status: status,
           task_revision: taskRevision,
+          ...(!url.includes("view=messages") && media.paidRetryState?.()),
         },
       };
       if (!url.includes("view=messages") && heldFull) await heldFull;
@@ -1216,10 +1217,18 @@ for (const status of [
     }
   });
 
-await test("expired paid consultations find a doctor directly from the thread", async () => {
+await test("the paid retry updates from waiting to a replacement without another search", async () => {
+  let retryStarted = false;
   let waiting = true;
+  const retry = { task_id: "retry-task", tenant_id: "fixture-clinic" };
   const h = harness("vi", { status: "expired", rateable: false }, {
-    retryResponse: () => ({ task_id: "retry-task", tenant_id: "fixture-clinic", waiting_for_doctor: waiting }),
+    retryResponse: () => {
+      retryStarted = true;
+      return { ...retry, waiting_for_doctor: true };
+    },
+    paidRetryState: () => {
+      if (retryStarted) return waiting ? { paid_retry_waiting: true } : { paid_retry: retry };
+    },
     nativeBlur: true,
   });
   try {
@@ -1236,8 +1245,13 @@ await test("expired paid consultations find a doctor directly from the thread", 
     assert.equal(h.calls.filter(({ url }) => url.endsWith("/retry")).length, 1);
     assert.ok(h.texts(tree).includes(h.t("doctorConsultationPaidRetryWaiting")));
     assert.deepEqual(h.navigation, []);
+    assert.equal(findAction(tree), undefined);
+    await h.socketOpen();
     waiting = false;
-    findAction(tree).props.onPress();
+    tree = await h.advanceTime(15_000);
+    assert.ok(h.texts(tree).includes(h.t("doctorConsultationPaidRetryCreated")));
+    assert.equal(findAction(tree), undefined);
+    nodes(tree).find(({ props }) => props.accessibilityLabel === h.t("doctorConsultationOpenPaidRetry")).props.onPress();
     await h.settle();
     assert.deepEqual(h.navigation, [{
       pathname: "/doctor-consultation/[taskId]",
@@ -1246,8 +1260,31 @@ await test("expired paid consultations find a doctor directly from the thread", 
     assert.ok(h.calls.every(({ input, url }) =>
       input?.method !== "POST" || isEncryptionSessionRequest(url) || url.endsWith("/retry")
     ));
+    assert.equal(h.calls.filter(({ url }) => url.endsWith("/retry")).length, 1);
   } finally {
     h.cleanup();
+  }
+});
+
+await test("reopening an expired consultation with a replacement shows the link even if the status service is offline", async () => {
+  for (const status of [{ status: "expired", rateable: false }, null]) {
+    const h = harness("vi", status, {
+      paidRetryState: () => ({ paid_retry: { task_id: "existing-retry", tenant_id: "other-clinic" } }),
+    });
+    try {
+      const tree = await h.settle();
+      assert.equal(h.composer(tree), undefined);
+      assert.ok(!nodes(tree).some(({ type, props }) => type?.name === "ConsultationBusyModal" ||
+        props.accessibilityLabel === h.t("doctorConsultationContinueFindingDoctor")));
+      nodes(tree).find(({ props }) => props.accessibilityLabel === h.t("doctorConsultationOpenPaidRetry")).props.onPress();
+      assert.deepEqual(h.navigation, [{
+        pathname: "/doctor-consultation/[taskId]",
+        params: { taskId: "existing-retry", tenantId: "other-clinic" },
+      }]);
+      assert.ok(!h.calls.some(({ url }) => url.endsWith("/retry")));
+    } finally {
+      h.cleanup();
+    }
   }
 });
 

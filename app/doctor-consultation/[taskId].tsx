@@ -25,6 +25,7 @@ import {
   type ConsultationCall,
   type ConsultationCallMode,
 } from "../../src/features/doctor-consultation/consultation-call";
+import type { PaidConsultationRetry } from "../../src/features/doctor-consultation/consultation-tasks";
 import { runNativePermission } from "../../src/lib/native-permissions";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -220,6 +221,7 @@ type ThreadResponse = {
     summary: string | null;
     initial_request?: InitialRequest | null;
     paid_retry_waiting?: boolean;
+    paid_retry?: PaidConsultationRetry;
     messages: TaskMessage[];
     doctor_presence?: DoctorPresence | null;
     typing?: {
@@ -421,6 +423,10 @@ function DoctorConsultationThread({
   const [sending, setSending] = useState(false);
   const [retryingConsultation, setRetryingConsultation] = useState(false);
   const [retryWaiting, setRetryWaiting] = useState(false);
+  const [paidRetry, setPaidRetry] = useState<PaidConsultationRetry | null>(null);
+  const retryWaitingRef = useRef(retryWaiting);
+  retryWaitingRef.current = retryWaiting;
+  const retryUpdateVersion = useRef(0);
   const retryConsultationRequest = useRef<symbol | null>(null);
   useEffect(() => {
     if (!focused) setRetryingConsultation(false);
@@ -597,6 +603,7 @@ function DoctorConsultationThread({
     threadLoadRef.current.lastStatusRequestAt = Date.now();
     const messageOrder = ++messageSyncRef.current.started;
     const presenceVersionAtFetch = presenceEventVersion.current;
+    const retryVersionAtFetch = retryUpdateVersion.current;
     threadLoadRef.current.pending = true;
     const token = tokenStore.getToken();
     const current = () => request === threadLoadRef.current.version;
@@ -616,11 +623,6 @@ function DoctorConsultationThread({
         threadLoadRef.current.taskRevision = response.data.task_revision;
       }
       applyMessages(response.data, messageOrder);
-      const paidRetryWaiting = response.data?.paid_retry_waiting === true;
-      if (paidRetryWaiting) {
-        setRetryWaiting(true);
-        setBusyModalVisible(false);
-      }
       if (presenceVersionAtFetch === presenceEventVersion.current) {
         setDoctorPresence(response.data?.doctor_presence ?? null);
       }
@@ -670,14 +672,21 @@ function DoctorConsultationThread({
           ? currentStatus
           : resolvedTaskStatus
       );
-      if (
-        (resolvedTaskStatus?.status === "expired" ||
-          (resolvedTaskStatus?.status === "cancelled" &&
-            resolvedTaskStatus.reopen_open === true)) &&
-        !paidRetryWaiting && !busyModalShownRef.current
-      ) {
-        busyModalShownRef.current = true;
-        setBusyModalVisible(true);
+      if (retryVersionAtFetch === retryUpdateVersion.current) {
+        const nextRetry = response.data.paid_retry;
+        const waiting = response.data.paid_retry_waiting === true;
+        setPaidRetry(nextRetry ?? null);
+        setRetryWaiting(waiting);
+        if (nextRetry || waiting) {
+          setBusyModalVisible(false);
+        } else if (
+          (resolvedTaskStatus?.status === "expired" ||
+            (resolvedTaskStatus?.status === "cancelled" && resolvedTaskStatus.reopen_open === true)) &&
+          !busyModalShownRef.current
+        ) {
+          busyModalShownRef.current = true;
+          setBusyModalVisible(true);
+        }
       }
     } catch (error) {
       if (current() && token === tokenStore.getToken() && showLoading) {
@@ -737,7 +746,9 @@ function DoctorConsultationThread({
           connected &&
           taskStatusRef.current?.doctor?.on_duty_expires_at !== undefined &&
           Date.now() - threadLoadRef.current.lastStatusRequestAt >= doctorStatusRecheckMs;
-        if (availabilityNeedsRefresh) {
+        const retryNeedsRefresh = retryWaitingRef.current &&
+          Date.now() - threadLoadRef.current.lastStatusRequestAt >= 15_000;
+        if (availabilityNeedsRefresh || retryNeedsRefresh) {
           fallbackAttempt = 0;
           await loadThread();
         } else if (
@@ -1503,9 +1514,14 @@ function DoctorConsultationThread({
       ? formatDisplayDateTime(followUpDeadline, i18n.language === "en" ? "en-US" : "vi-VN", { hour: "numeric" })
       : null;
   const currentStatus = taskStatus?.status;
+  const canRetryConsultation = currentStatus === "expired" && !retryWaiting && !paidRetry;
+  const openPaidRetry = (retry: PaidConsultationRetry) => router.push({
+    pathname: "/doctor-consultation/[taskId]",
+    params: { taskId: retry.task_id, tenantId: retry.tenant_id },
+  });
   const continueDoctorSearch = async () => {
     const token = tokenStore.getToken();
-    if (!focused || currentStatus !== "expired" || !token || retryConsultationRequest.current) return;
+    if (!focused || !canRetryConsultation || !token || retryConsultationRequest.current) return;
     const request = Symbol();
     retryConsultationRequest.current = request;
     setRetryingConsultation(true);
@@ -1521,10 +1537,14 @@ function DoctorConsultationThread({
       if (response.data?.unpaid) {
         router.push("/doctor-consultation");
       } else if (response.data?.waiting_for_doctor) {
+        retryUpdateVersion.current++;
         setRetryWaiting(true);
         setBusyModalVisible(false);
         showToast(t("doctorConsultationPaidRetryWaiting"), "info");
       } else if (response.data?.task_id && response.data.tenant_id) {
+        retryUpdateVersion.current++;
+        setPaidRetry({ task_id: response.data.task_id, tenant_id: response.data.tenant_id });
+        setBusyModalVisible(false);
         router.replace({
           pathname: "/doctor-consultation/[taskId]",
           params: { taskId: response.data.task_id, tenantId: response.data.tenant_id },
@@ -1544,11 +1564,12 @@ function DoctorConsultationThread({
   };
   const statusUnknown = !currentStatus;
   const reopenOpen = Boolean(
-    ["cancelled", "expired"].includes(currentStatus ?? "") &&
+    !paidRetry && !retryWaiting && ["cancelled", "expired"].includes(currentStatus ?? "") &&
       taskStatus?.reopen_open === true &&
       (!taskStatus?.follow_up_until ||
         new Date(taskStatus.follow_up_until).getTime() > statusClock)
   );
+  const hasClosedAction = Boolean(paidRetry) || canRetryConsultation;
   const conversationOpen = currentStatus
     ? (reopenOpen || !terminalStatuses.includes(currentStatus)) &&
       (currentStatus !== "completed" || followUpOpen)
@@ -3047,7 +3068,7 @@ function DoctorConsultationThread({
           <View
             style={[
               styles.closedComposer,
-              currentStatus === "expired" && styles.closedComposerWithAction,
+              hasClosedAction && styles.closedComposerWithAction,
               {
                 backgroundColor: isDark ? colors.surface : "#FFFFFF",
                 borderTopColor: isDark ? colors.border : "#E2E8F0",
@@ -3055,7 +3076,7 @@ function DoctorConsultationThread({
               },
             ]}
           >
-            {!statusUnknown && (
+            {(!statusUnknown || paidRetry || retryWaiting) && (
               <Image
                 source={asinuConsultationLocked}
                 style={styles.closedComposerIcon}
@@ -3066,17 +3087,17 @@ function DoctorConsultationThread({
             <Text
               style={[
                 styles.closedComposerText,
-                currentStatus === "expired" && styles.closedComposerWithActionText,
+                hasClosedAction && styles.closedComposerWithActionText,
                 { color: colors.textSecondary },
               ]}
             >
               {t(
-                statusUnknown
-                  ? "doctorConsultationStatusSyncingHint"
-                  : retryWaiting ? "doctorConsultationPaidRetryWaiting" : "doctorConsultationConversationClosed"
+                paidRetry ? "doctorConsultationPaidRetryCreated"
+                  : retryWaiting ? "doctorConsultationPaidRetryWaiting"
+                  : statusUnknown ? "doctorConsultationStatusSyncingHint" : "doctorConsultationConversationClosed"
               )}
             </Text>
-            {statusUnknown && (
+            {statusUnknown && !paidRetry && !retryWaiting && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t("common:retry")}
@@ -3088,20 +3109,21 @@ function DoctorConsultationThread({
                 </Text>
               </Pressable>
             )}
-            {currentStatus === "expired" && (
+            {hasClosedAction && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t("doctorConsultationContinueFindingDoctor")}
+                accessibilityLabel={t(paidRetry ? "doctorConsultationOpenPaidRetry" : "doctorConsultationContinueFindingDoctor")}
                 accessibilityState={{ busy: retryingConsultation, disabled: retryingConsultation }}
                 disabled={retryingConsultation}
-                onPress={() => void continueDoctorSearch()}
+                onPress={() => paidRetry ? openPaidRetry(paidRetry) : void continueDoctorSearch()}
                 style={({ pressed }) => [
                   styles.continueDoctorSearch,
                   { backgroundColor: colors.primaryText, opacity: pressed ? 0.82 : 1 },
                 ]}
               >
                 <Text style={[styles.followUpActionText, { color: isDark ? colors.background : colors.surface }]}>
-                  {t(retryingConsultation ? "doctorConsultationPaidRetrySearching" : "doctorConsultationContinueFindingDoctor")}
+                  {t(paidRetry ? "doctorConsultationOpenPaidRetry"
+                    : retryingConsultation ? "doctorConsultationPaidRetrySearching" : "doctorConsultationContinueFindingDoctor")}
                 </Text>
               </Pressable>
             )}

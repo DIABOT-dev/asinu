@@ -17,6 +17,8 @@
   "doctorConsultationHistoryLast90Days": "Last 90 days",
   "doctorConsultationHistoryNoMatches": "No consultations match these filters",
   "doctorConsultationHistoryExpiredBadge": "Timed out",
+  "doctorConsultationHistoryReplacementBadge": "Replacement consultation created",
+  "doctorConsultationHistoryReplacementWaitingBadge": "Waiting for replacement consultation",
   "doctorConsultationHistoryFollowup": "Follow-up available",
   "doctorConsultationHistoryEmpty": "No consultations yet",
   "fontSize": "App Font Size",

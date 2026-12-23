@@ -2,12 +2,16 @@ import { apiClient } from '../../lib/apiClient';
 import { isExpertConsultationEnabled } from '../../lib/appEnv';
 import { env } from '../../lib/env';
 
+export type PaidConsultationRetry = { task_id: string; tenant_id: string };
+
 export type ConsultationTask = {
   tenant_id?: string;
   task_id: string;
   summary: string;
   status?: string | null;
   follow_up_until?: string | null;
+  paid_retry?: PaidConsultationRetry;
+  paid_retry_waiting?: boolean;
   created_at: string;
   latest_message?: string | null;
   latest_sender_type?: 'patient' | 'doctor' | null;

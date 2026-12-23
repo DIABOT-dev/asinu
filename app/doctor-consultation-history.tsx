@@ -187,12 +187,15 @@ export default function DoctorConsultationHistoryScreen() {
         : null;
       const active = !TERMINAL_STATUSES.has(status) || Boolean(followup);
       const urgent = status === "emergency_referred";
-      const appearance = consultationStatusAppearance(status, isDark);
+      const retryLabel = item.paid_retry
+        ? tSettings("doctorConsultationHistoryReplacementBadge")
+        : item.paid_retry_waiting ? tSettings("doctorConsultationHistoryReplacementWaitingBadge") : null;
+      const appearance = consultationStatusAppearance(item.paid_retry ? "replaced" : status, isDark);
       const title = tSettings("doctorConsultationHistoryCardTitle");
-      const statusLabel = tHome(statusKey(item.status), {
+      const statusLabel = retryLabel ?? tHome(statusKey(item.status), {
         defaultValue: tHome("doctorConsultationStatusUnknown"),
       });
-      const badgeLabel = status === "expired"
+      const badgeLabel = !retryLabel && status === "expired"
         ? tSettings("doctorConsultationHistoryExpiredBadge")
         : statusLabel;
       const locale = (i18n.resolvedLanguage ?? i18n.language).startsWith("en") ? "en-US" : "vi-VN";

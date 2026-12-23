@@ -395,6 +395,8 @@
   "doctorConsultationContinueFindingDoctor": "Continue finding a doctor",
   "doctorConsultationPaidRetrySearching": "Finding a doctor…",
   "doctorConsultationPaidRetryWaiting": "Your paid consultation is waiting for a doctor. Asinu will let you know when one is available.",
+  "doctorConsultationPaidRetryCreated": "A replacement consultation has been created for this case.",
+  "doctorConsultationOpenPaidRetry": "View replacement consultation",
   "doctorConsultationPaidRetrySuccess": "Your consultation was sent again using the previous payment.",
   "doctorConsultationPaidRetryError": "Could not continue finding a doctor. Please try again.",
   "doctorPaymentUnavailable": "Consultation payments are temporarily unavailable. Please try again later.",

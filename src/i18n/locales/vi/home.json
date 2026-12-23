@@ -395,6 +395,8 @@
   "doctorConsultationContinueFindingDoctor": "Tiếp tục tìm bác sĩ",
   "doctorConsultationPaidRetrySearching": "Đang tìm bác sĩ…",
   "doctorConsultationPaidRetryWaiting": "Ca đã thanh toán đang chờ bác sĩ. Asinu sẽ báo khi có bác sĩ phù hợp.",
+  "doctorConsultationPaidRetryCreated": "Ca này đã có ca tư vấn bù.",
+  "doctorConsultationOpenPaidRetry": "Xem ca tư vấn bù",
   "doctorConsultationPaidRetrySuccess": "Đã gửi lại ca bằng khoản thanh toán trước.",
   "doctorConsultationPaidRetryError": "Chưa thể tiếp tục tìm bác sĩ. Vui lòng thử lại.",
   "doctorPaymentUnavailable": "Thanh toán tư vấn đang tạm thời gián đoạn. Vui lòng thử lại sau.",

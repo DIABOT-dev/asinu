@@ -2,9 +2,9 @@ import { darkColors, lightColors } from '../../styles/theme';
 
 export function consultationStatusAppearance(status: string | null | undefined, isDark: boolean) {
   const colors = isDark ? darkColors : lightColors;
-  if (status === 'completed') {
+  if (status === 'completed' || status === 'replaced') {
     return {
-      icon: 'checkmark-circle' as const,
+      icon: status === 'replaced' ? 'swap-horizontal' as const : 'checkmark-circle' as const,
       color: isDark ? '#86EFAC' : '#14532D',
       surface: { backgroundColor: colors.emeraldLight, borderColor: isDark ? '#3D8C64' : '#7EC69D' },
     };

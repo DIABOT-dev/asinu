@@ -416,6 +416,28 @@ await test("history distinguishes completed and expired requests in both themes"
   }
 });
 
+await test("history shows replacement status instead of the expired badge when a paid consultation was retried", async () => {
+  const source = { task_id: "expired", status: "expired", summary: "Tư vấn", created_at: "2026-11-19T08:27:00Z" };
+  const tasks = [
+    source,
+    { ...source, task_id: "awaiting-replacement", paid_retry_waiting: true },
+    { ...source, task_id: "replaced", paid_retry: { task_id: "replacement", tenant_id: "other-clinic" } },
+  ];
+  for (const isDark of [false, true]) {
+    const { list } = await historyHarness(tasks, isDark);
+    const badges = ["Hết hạn chờ", "Đang chờ ca tư vấn bù", "Đã có ca tư vấn bù"];
+    for (const [index, item] of list.data.entries()) {
+      const card = list.renderItem({ item });
+      const texts = nodes(card).filter(({ type }) => type === "Text").map(({ props }) => props.children);
+      assert.deepEqual(texts.filter((text) => badges.includes(text)), [badges[index]]);
+      if (item.paid_retry || item.paid_retry_waiting) {
+        assert.ok(card.props.accessibilityLabel.includes(badges[index]));
+        assert.doesNotMatch(card.props.accessibilityLabel, /hết thời gian chờ/);
+      }
+    }
+  }
+});
+
 await test("the specialist directory shows specialty icons, searches across pages and opens the selected profile", async () => {
   const runtime = hooks();
   const doctor = {
