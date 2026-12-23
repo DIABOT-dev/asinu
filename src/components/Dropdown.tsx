@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     FlatList,
     Keyboard,
-    Modal,
     StyleSheet,
     TouchableOpacity,
     View
 } from 'react-native';
+import { AppModal as Modal } from './AppModal';
 import type { StyleProp, TextStyle, ViewStyle, TextInput as RNTextInputInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useScaledTypography } from '../hooks/useScaledTypography';

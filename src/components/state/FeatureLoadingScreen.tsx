@@ -13,7 +13,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useThemeColors } from '../../hooks/useThemeColors';
+import { ChristmasDecorations } from '../../features/christmas/ChristmasDecorations';
+import { ChristmasMascot } from '../../features/christmas/ChristmasMascot';
+import { useChristmasEnabled } from '../../features/christmas/christmas.store';
 import { LoadingIndicator } from '../LoadingIndicator';
+import { Screen } from '../Screen';
 import { ScaledText } from '../ScaledText';
 import { ScreenBackButton } from '../ScreenHeaderButton';
 
@@ -37,11 +41,15 @@ const LoadingPresentationContext = createContext<{ showBrand: boolean; present: 
 // Route names are stable across mounts. The set lasts for the running JS app.
 const openedFeatures = new Set<string>();
 
-export function renderFeatureLoadingScope({ children, route }: { children: ReactNode; route: { name: string } }) {
-  return <FeatureLoadingScope feature={route.name}>{children}</FeatureLoadingScope>;
+export function renderFeatureLoadingScope({ children, route, decoration }: {
+  children: ReactNode; route: { name: string }; decoration?: ReactNode;
+}) {
+  return <FeatureLoadingScope feature={route.name} decoration={decoration}>{children}</FeatureLoadingScope>;
 }
 
-export function FeatureLoadingScope({ children, feature }: { children: ReactNode; feature: string }) {
+export function FeatureLoadingScope({ children, feature, decoration }: {
+  children: ReactNode; feature: string; decoration?: ReactNode;
+}) {
   const focused = useIsFocused();
   const [firstVisit, setFirstVisit] = useState(() => focused && !openedFeatures.has(feature));
   const focusedFeature = useRef<string | null>(null);
@@ -85,10 +93,11 @@ export function FeatureLoadingScope({ children, feature }: { children: ReactNode
           importantForAccessibility={active ? 'no-hide-descendants' : 'auto'}
         >
           {children}
+          {!active && decoration}
         </View>
         {active && (
           <View style={styles.cover} accessibilityViewIsModal>
-            <FeatureLoadingContent {...active} />
+            <BrandedLoadingScreen {...active} />
           </View>
         )}
       </View>
@@ -130,7 +139,7 @@ export function useFeatureLoading(pending: boolean) {
 
 export function FeatureLoadingScreen(props: LoadingContentProps) {
   const scope = useContext(LoadingPresentationContext);
-  if (!scope) return <FeatureLoadingContent {...props} />;
+  if (!scope) return <BrandedLoadingScreen {...props} />;
   if (!scope.showBrand) {
     return (
       <LoadingIndicator
@@ -159,7 +168,7 @@ function ScopedFeatureLoading({ message, onBack, testID, style, onLayout, presen
   return <View style={[styles.screen, style]} onLayout={onLayout} />;
 }
 
-function FeatureLoadingContent({
+export function BrandedLoadingScreen({
   message,
   onBack,
   onLayout,
@@ -168,6 +177,7 @@ function FeatureLoadingContent({
 }: LoadingContentProps) {
   const { t } = useTranslation('common');
   const { colors, isDark } = useThemeColors();
+  const christmas = useChristmasEnabled();
   const label = message ?? t('loadingData');
   const reducedMotion = useReducedMotion();
   const offset = useSharedValue(travel / 2);
@@ -200,9 +210,11 @@ function FeatureLoadingContent({
         accessibilityLabel={label}
         accessibilityState={{ busy: true }}
         accessibilityLiveRegion="polite"
-        style={styles.screen}
+        style={[styles.screen, christmas && styles.foreground]}
       >
-        <Image source={mascot} resizeMode="contain" style={styles.mascot} accessible={false} />
+        {christmas ? <ChristmasMascot height={136} /> : (
+          <Image source={mascot} resizeMode="contain" style={styles.mascot} accessible={false} />
+        )}
         <ScaledText accessible={false} style={[styles.wordmark, { color: accent }]}>ASINU</ScaledText>
         <View
           accessible={false}
@@ -214,6 +226,11 @@ function FeatureLoadingContent({
           {label}
         </ScaledText>
       </View>
+      {christmas && (
+        <View style={[StyleSheet.absoluteFill, styles.background]} pointerEvents="none">
+          <Screen christmas><ChristmasDecorations /></Screen>
+        </View>
+      )}
       {onBack && <LoadingBackButton onPress={onBack} />}
     </View>
   );
@@ -228,7 +245,9 @@ const styles = StyleSheet.create({
   scene: { flex: 1 },
   coveredScene: { opacity: 0 },
   cover: { ...StyleSheet.absoluteFill, zIndex: 1 },
-  back: { position: 'absolute' },
+  back: { position: 'absolute', zIndex: 2 },
+  background: { zIndex: 0 },
+  foreground: { zIndex: 1 },
   inline: { flexGrow: 1, paddingVertical: 16 },
   screen: {
     flexGrow: 1,

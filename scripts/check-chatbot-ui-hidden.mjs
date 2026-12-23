@@ -42,6 +42,18 @@ function evaluate(source, imports = {}, scope = {}) {
   return module.exports;
 }
 
+await test("the Metro Christmas preview only fills a flag missing from older backends", async () => {
+  const fetchFlags = (flags, dev, preview = "true") => evaluate(read("src/features/app-config/flags.api.ts"), {
+    "../../lib/apiClient": { apiClient: async () => flags },
+  }, { __DEV__: dev, process: { env: { EXPO_PUBLIC_CHRISTMAS_PREVIEW: preview } } }).flagsApi.fetchFlags();
+
+  assert.deepEqual(await fetchFlags({}, true), { christmas_theme: { enabled: true } });
+  const disabled = { christmas_theme: { enabled: false } };
+  assert.equal(await fetchFlags(disabled, true), disabled);
+  assert.deepEqual(await fetchFlags({}, false), {});
+  assert.deepEqual(await fetchFlags({}, true, "false"), {});
+});
+
 function createStore(initialize) {
   let state;
   const store = (selector) => selector(state);

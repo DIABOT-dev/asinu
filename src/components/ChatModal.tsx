@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Dimensions, KeyboardAvoidingView, Modal, Platform, Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { Dimensions, KeyboardAvoidingView, Platform, Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { AppModal as Modal } from './AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { chatApi } from '../features/chat/chat.api';
 import { useScaledTypography } from '../hooks/useScaledTypography';

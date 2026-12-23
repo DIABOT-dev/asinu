@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Image, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { ChristmasMascot } from '../features/christmas/ChristmasMascot';
+import { useChristmasEnabled } from '../features/christmas/christmas.store';
 import { colors } from '../styles';
 import { ScaledText as Text } from './ScaledText';
 
@@ -33,6 +35,7 @@ export function ScreenBackButton({ onPress, accessibilityLabel, disabled, style,
 
 export function ScreenSaveButton({ onPress, accessibilityLabel, disabled, style }: HeaderButtonProps) {
   const { t } = useTranslation('common');
+  const christmas = useChristmasEnabled();
 
   return (
     <Pressable
@@ -45,7 +48,9 @@ export function ScreenSaveButton({ onPress, accessibilityLabel, disabled, style 
     >
       {disabled ? <LoadingIndicator size="small" color={colors.primary} /> : (
         <>
-          <Image source={asinuSticker} style={styles.saveMascot} resizeMode="contain" />
+          {christmas ? <ChristmasMascot height={36} /> : (
+            <Image source={asinuSticker} style={styles.saveMascot} resizeMode="contain" />
+          )}
           <Text style={styles.saveLabel}>{t('save')}</Text>
         </>
       )}

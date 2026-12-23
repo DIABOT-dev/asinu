@@ -9,16 +9,18 @@ import { useThemeColors } from '../../hooks/useThemeColors';
 import { getBottomTabBarHeight, spacing } from '../../styles';
 import { ProfileHealthcareBackground } from '../profile/ProfileHealthcareBackground';
 import { V21HomeCard } from '../v21/V21HomeCard';
+import { useChristmasEnabled } from '../christmas/christmas.store';
 
 export default function OperationsScreen() {
   const { t } = useTranslation('common');
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
+  const christmas = useChristmasEnabled();
   const { assistant_permissions } = useLocalSearchParams<{ assistant_permissions?: string }>();
   if (assistant_permissions === '1') return <Redirect href="/account?assistant_permissions=1" />;
   return (
-    <Screen>
-      <ProfileHealthcareBackground />
+    <Screen christmas={christmas}>
+      {!christmas && <ProfileHealthcareBackground />}
       <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>
           {t('tabActions')}

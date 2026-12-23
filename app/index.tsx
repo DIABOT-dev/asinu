@@ -13,6 +13,8 @@ import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
 import { LinearGradient } from "expo-linear-gradient";
 import { ScaledText as Text } from "../src/components/ScaledText";
+import { BrandedLoadingScreen } from "../src/components/state/FeatureLoadingScreen";
+import { useChristmasEnabled } from "../src/features/christmas/christmas.store";
 import {
   DataConsentModal,
   hasDataConsent,
@@ -66,6 +68,7 @@ function LoadingDot({ delay, size = 8 }: { delay: number; size?: number }) {
 export default function Index() {
   const { i18n, t } = useTranslation("common");
   const isEn = i18n.language?.startsWith("en");
+  const christmas = useChristmasEnabled();
   const splashBg = isEn ? splashBgEn : splashBgVi;
   const router = useRouter();
   const navigationState = useRootNavigationState();
@@ -113,21 +116,24 @@ export default function Index() {
 
   // Smooth loading progression from 0% to 100%
   useEffect(() => {
+    if (christmas) return;
     const listenerId = progressValue.addListener(({ value }) => {
       setProgressPercent(Math.round(value * 100));
     });
 
-    Animated.timing(progressValue, {
+    const animation = Animated.timing(progressValue, {
       toValue: 1,
       duration: 1600,
       easing: Easing.bezier(0.25, 0.1, 0.25, 1),
       useNativeDriver: false,
-    }).start();
+    });
+    animation.start();
 
     return () => {
       progressValue.removeListener(listenerId);
+      animation.stop();
     };
-  }, [progressValue]);
+  }, [christmas, progressValue]);
 
   useEffect(() => {
     hasDataConsent().then((consented) => {
@@ -263,13 +269,16 @@ export default function Index() {
       }
     >
       <StatusBar style="dark" />
-      <Image
+      {christmas && (
+        <BrandedLoadingScreen testID="startup-christmas-loading" message={t("loading")} />
+      )}
+      {!christmas && <Image
         source={splashBg}
         style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]}
         resizeMode="cover"
-      />
+      />}
 
-      <View style={[styles.artworkOverlay, artworkFrame]} pointerEvents="none">
+      {!christmas && <View style={[styles.artworkOverlay, artworkFrame]} pointerEvents="none">
         <View
           style={[
             styles.dotsOverlay,
@@ -348,7 +357,7 @@ export default function Index() {
             />
           </Animated.View>
         </View>
-      </View>
+      </View>}
 
       <DataConsentModal
         visible={showConsent}

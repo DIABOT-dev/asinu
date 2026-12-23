@@ -8,6 +8,8 @@ import { useAuthStore } from '../auth/auth.store';
 import { useGuardedRouter } from '../../hooks/useGuardedRouter';
 import { useQueuedModalBusy } from '../../components/QueuedModal';
 import { ScreenBackButton } from '../../components/ScreenHeaderButton';
+import { ChristmasScene } from '../christmas/ChristmasDecorations';
+import { useChristmasEnabled } from '../christmas/christmas.store';
 import { useGuidanceStore } from './guidance.store';
 import { guidanceAudio } from './guidance.audio';
 import { guideColors as c, nextGuideStep, type GuideRole, type GuideStep } from './guidance.model';
@@ -71,6 +73,7 @@ export function GuideScrollScope({ scrollRef, offset, children }: {
 
 export function GuidanceProvider({ children }: { children: React.ReactNode }) {
   const { t, i18n } = useTranslation('onboarding');
+  const christmas = useChristmasEnabled();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const path = usePathname();
@@ -273,6 +276,7 @@ export function GuidanceProvider({ children }: { children: React.ReactNode }) {
         <View style={[styles.welcomeBack, { top: insets.top + 8 }]}>
           <ScreenBackButton onPress={leaveWelcome} style={styles.welcomeBackButton} />
         </View>
+        {christmas && <ChristmasScene />}
       </View>}
       {candidate && rect && !suspended && <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {/* Four independent scrims leave an actual touch-through target hole. */}
@@ -294,6 +298,7 @@ export function GuidanceProvider({ children }: { children: React.ReactNode }) {
             </View>
           </ScrollView>
         </View>
+        {christmas && <ChristmasScene modal />}
       </View>}
     </View>
   </Context.Provider>;

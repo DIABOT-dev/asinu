@@ -2,11 +2,12 @@ import { Image, Pressable, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "./ScaledText";
 import { AsinuAssistantButton } from "../features/app-assistant/AsinuAssistantButton";
+import { ChristmasMascot } from "../features/christmas/ChristmasMascot";
 import { useThemeColors } from "../hooks/useThemeColors";
 import { useGuardedRouter } from "../hooks/useGuardedRouter";
 import { isAsinuAssistantEnabled, isExpertConsultationEnabled } from "../lib/appEnv";
 
-export function HomeConnections() {
+export function HomeConnections({ christmas = false }: { christmas?: boolean } = {}) {
   const { t } = useTranslation("home");
   const { colors } = useThemeColors();
   const router = useGuardedRouter();
@@ -28,7 +29,9 @@ export function HomeConnections() {
   ];
   return (
     <View testID="home-connections" style={styles.row}>
-      {isAsinuAssistantEnabled && <AsinuAssistantButton variant="card" />}
+      {isAsinuAssistantEnabled && (
+        <AsinuAssistantButton variant="card" artwork={christmas ? <ChristmasMascot height={72} /> : undefined} />
+      )}
       {entries.map((entry) => (
         <Pressable
           key={entry.route}

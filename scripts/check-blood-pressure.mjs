@@ -28,6 +28,9 @@ function evaluate(file, imports = {}) {
     module,
     module.exports,
     (id) => {
+      if (id.endsWith('/AppModal') && !Object.hasOwn(imports, id)) {
+        return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+      }
       assert.ok(id in imports, `Missing BP adapter: ${id}`);
       return imports[id];
     }

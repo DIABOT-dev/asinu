@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { useThemeColors } from "../../hooks/useThemeColors";
 import { showToast } from "../../stores/toast.store";
+import { ChristmasMascot } from "../christmas/ChristmasMascot";
 import { AssistantMessageContent } from "./AssistantMessageContent";
 import { parseAssistantMessage } from "./assistant-message-format";
 import type { AssistantMessage } from "./assistant-conversation.storage";
@@ -19,7 +20,7 @@ type Props = {
   ratingError?: string;
   onRate?: (rating: AssistantRating) => void;
   allowCollapse?: boolean;
-  avatar?: "mascot" | "signal";
+  avatar?: "mascot" | "signal" | "christmas";
 };
 export function AssistantChatMessage({
   message,
@@ -106,6 +107,8 @@ export function AssistantChatMessage({
       >
         {avatar === "signal" ? (
           <Ionicons name="pulse-outline" size={24} color={colors.primaryText} />
+        ) : avatar === "christmas" ? (
+          <ChristmasMascot height={36} />
         ) : (
           <Image
             source={mascot}

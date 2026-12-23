@@ -18,6 +18,8 @@ import { ScaledTextInput as TextInput } from "../src/components/ScaledTextInput"
 import { useAuthStore } from "../src/features/auth/auth.store";
 import { Screen } from "../src/components/Screen";
 import { ScreenBackButton } from "../src/components/ScreenHeaderButton";
+import { AppAlertModal, useAppAlert } from "../src/components/AppAlertModal";
+import { useChristmasEnabled } from "../src/features/christmas/christmas.store";
 import { useGuardedRouter as useRouter } from "../src/hooks/useGuardedRouter";
 import { useThemeColors } from "../src/hooks/useThemeColors";
 import { apiClient, getApiErrorMessage } from "../src/lib/apiClient";
@@ -64,6 +66,8 @@ type CareResponse = {
 
 export default function DoctorCareScreen() {
   const insets = useSafeAreaInsets();
+  const christmas = useChristmasEnabled();
+  const { alertState, showAlert, dismissAlert } = useAppAlert();
   const owner = useAuthStore((state) => state.profile?.id ?? null);
   const currentOwner = useRef(owner);
   currentOwner.current = owner;
@@ -255,12 +259,18 @@ export default function DoctorCareScreen() {
         },
         `consent:${selected.id}:${decision}`
       );
-    if (decision === "revoke")
-      Alert.alert(t("doctorCareStop"), t("doctorCareStopDescription"), [
-        { text: t("doctorCareCancel"), style: "cancel" },
-        { text: t("doctorCareStop"), style: "destructive", onPress: run },
-      ]);
-    else run();
+    if (decision !== "revoke") {
+      run();
+      return;
+    }
+    const title = t("doctorCareStop");
+    const message = t("doctorCareStopDescription");
+    const buttons = [
+      { text: t("doctorCareCancel"), style: "cancel" },
+      { text: title, style: "destructive", onPress: run },
+    ] as const;
+    if (christmas) showAlert(title, message, [...buttons]);
+    else Alert.alert(title, message, [...buttons]);
   };
   const when = (value: string) =>
     formatDisplayDateTime(value, i18n.language.startsWith("en") ? "en-US" : "vi-VN");
@@ -477,6 +487,7 @@ export default function DoctorCareScreen() {
         </>
         )}
       </ScrollView>
+      <AppAlertModal {...alertState} onDismiss={dismissAlert} queued />
     </Screen>
   );
 }

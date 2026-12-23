@@ -135,6 +135,7 @@ function messageHarness({
         }),
       },
       "../../stores/toast.store": { showToast: (...args) => toasts.push(args) },
+      "../christmas/ChristmasMascot": { ChristmasMascot: "ChristmasMascot" },
       "./AssistantMessageContent": { AssistantMessageContent: "RichMessage" },
       "./assistant-message-format": format,
       "../../../assets/asinu_assistant_listening_v1.png": "mascot",
@@ -452,6 +453,7 @@ function earlyHarness({
       },
       "react-i18next": { useTranslation: () => ({ t }) },
       "./ScaledText": { ScaledText: "Text" },
+      "./AppModal": { AppModal: "Modal" },
       "./AppAlertModal": { AppAlertModal: "Alert", useAppAlert: () => alert },
       "../features/early-signal/EarlySignalDetails": {
         EarlySignalDetails: "EarlyDetails",
@@ -665,6 +667,7 @@ test("Home hides Asinu by default, keeps both connections, and supports re-enabl
     "../features/app-assistant/AsinuAssistantButton": {
       AsinuAssistantButton: "AssistantEntry",
     },
+    "../features/christmas/ChristmasMascot": { ChristmasMascot: "ChristmasMascot" },
     "../hooks/useThemeColors": {
       useThemeColors: () => ({ colors: theme.lightColors }),
     },
@@ -701,6 +704,8 @@ test("Home hides Asinu by default, keeps both connections, and supports re-enabl
     nodes(HomeConnections()).find((node) => node.type === "AssistantEntry")?.props.variant,
     "card"
   );
+  const christmasEntry = nodes(HomeConnections({ christmas: true })).find((node) => node.type === "AssistantEntry");
+  assert.equal(christmasEntry.props.artwork.type, "ChristmasMascot");
 });
 
 test("Early signals open as a bottom modal with their own content and no assistant composer", () => {

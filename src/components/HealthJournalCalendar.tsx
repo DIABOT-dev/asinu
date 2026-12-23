@@ -4,13 +4,13 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { AppModal as Modal } from './AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HealthReportData } from '../features/checkin/checkin.api';
 import { checkinApi } from '../features/checkin/checkin.api';

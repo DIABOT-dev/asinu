@@ -15,7 +15,6 @@ import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   AppState,
   Linking,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -23,6 +22,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { AppModal as Modal } from "../../src/components/AppModal";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";

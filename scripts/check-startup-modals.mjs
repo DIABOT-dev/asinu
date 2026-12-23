@@ -13,6 +13,9 @@ function evaluate(source, imports = {}, globals = {}) {
   // Execute the actual queue and components, rather than a replica of their logic.
   // eslint-disable-next-line no-new-func
   new Function('module', 'exports', 'require', ...Object.keys(globals), output)(module, module.exports, name => {
+    if (name.endsWith('/AppModal') && !Object.hasOwn(imports, name)) {
+      return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+    }
     assert.ok(name in imports, `Missing stub: ${name}`);
     return imports[name];
   }, ...Object.values(globals));
@@ -148,6 +151,51 @@ const createElement = (type, props, ...children) => jsx(type, {
   ...props, ...(children.length ? { children } : {}),
 });
 const jsxRuntime = { jsx, jsxs: jsx };
+await test('in-app native modals share the Christmas decoration boundary', () => {
+  const bypasses = [];
+  for (const folder of ['app', 'src']) {
+    for (const relative of fs.readdirSync(folder, { recursive: true })) {
+      if (!/\.[jt]sx?$/.test(relative) || relative.startsWith('_archive/')) continue;
+      const file = `${folder}/${relative}`;
+      if (file === 'src/components/AppModal.tsx') continue;
+      const sourceFile = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true);
+      const imports = sourceFile.statements.filter(statement =>
+        ts.isImportDeclaration(statement) && statement.moduleSpecifier.text === 'react-native');
+      if (imports.some(statement => statement.importClause?.namedBindings?.elements?.some(
+        binding => (binding.propertyName ?? binding.name).text === 'Modal',
+      ))) bypasses.push(file);
+    }
+  }
+  assert.deepEqual(bypasses, []);
+});
+
+await test('the shared modal preserves its content and native callbacks when Christmas is toggled', () => {
+  let christmas = false;
+  const { AppModal } = evaluate(read('src/components/AppModal.tsx'), {
+    'react/jsx-runtime': jsxRuntime,
+    'react-native': { Modal: 'NativeModal' },
+    '../features/christmas/ChristmasDecorations': { ChristmasScene: 'ChristmasScene' },
+    '../features/christmas/christmas.store': { useChristmasEnabled: () => christmas },
+  });
+  const content = jsx('Dialog', { title: 'Permissions' });
+  const onDismiss = () => {};
+  const props = { visible: true, transparent: true, onDismiss, children: content };
+  const normal = AppModal(props);
+  christmas = true;
+  const festive = AppModal(props);
+  for (const modal of [normal, festive]) {
+    assert.equal(modal.type, 'NativeModal');
+    assert.equal(modal.props.children[0], content);
+    assert.equal(modal.props.onDismiss, onDismiss);
+    assert.equal(modal.props.transparent, true);
+  }
+  assert.equal(normal.props.children[1], false);
+  assert.equal(festive.props.children[1].type, 'ChristmasScene');
+  assert.equal(festive.props.children[1].props.modal, true);
+  assert.equal(AppModal({ ...props, visible: false }).props.children[1], false);
+  assert.equal(AppModal({ ...props, christmasDecoration: false }).props.children[1], false);
+});
+
 function hostHarness(os = 'ios') {
   const queue = new ModalQueue(); const effects = [];
   const imports = {
@@ -155,6 +203,7 @@ function hostHarness(os = 'ios') {
       useEffect: callback => effects.push(callback), useId: () => 'wrapper' },
     'react/jsx-runtime': jsxRuntime,
     'react-native': { Modal: 'NativeModal', Platform: { OS: os } },
+    './AppModal': { AppModal: 'NativeModal' },
     '../lib/modalQueue': { ModalQueue },
     '../lib/checkin-presentation': { checkinPresentation: { isBlocked: () => false } },
     '../hooks/useCheckinPresentation': { useCheckinPresentationBlocked: () => false },
@@ -315,7 +364,7 @@ await test('the specialist reopen and busy dialogs stay scrollable and the busy 
 
 // Run the actual updated splash with native adapters: assets, consent/auth
 // gates and cold-start call routing must survive a visual-only replacement.
-function splashHarness({ language = 'vi', profile = null, hydrated = true, loading = false,
+function splashHarness({ language = 'vi', profile = null, hydrated = true, loading = false, christmas = false,
   token = profile ? 'test-session' : null, navigationReady = true, consent = Promise.resolve(true), call = null, response = null, idleAvailable = true } = {}) {
   let cursor = 0, pending = [], live = true;
   let now = 0, nextTimerId = 0;
@@ -333,9 +382,10 @@ function splashHarness({ language = 'vi', profile = null, hydrated = true, loadi
     addListener(listener) { const id = String(this.listeners.size); this.listeners.set(id, listener); return id; }
     removeListener(id) { this.listeners.delete(id); }
   }
-  const animation = (value, options) => ({ start: callback => {
-    value.setValue(options.toValue); callback?.({ finished: true });
-  } });
+  const animation = (value, options) => ({
+    start: callback => { value.setValue(options.toValue); callback?.({ finished: true }); },
+    stop() {},
+  });
   const imports = {
     react: {
       useRef: value => slots[cursor++] ??= { current: value },
@@ -372,6 +422,8 @@ function splashHarness({ language = 'vi', profile = null, hydrated = true, loadi
     'expo-notifications': { getLastNotificationResponseAsync: async () => { calls.push++; return response; } },
     'react-i18next': { useTranslation: () => ({ t: key => key, i18n: { language } }) },
     '../src/components/ScaledText': { ScaledText: 'Text' },
+    '../src/components/state/FeatureLoadingScreen': { BrandedLoadingScreen: 'BrandedLoadingScreen' },
+    '../src/features/christmas/christmas.store': { useChristmasEnabled: () => christmas },
     '../src/components/DataConsentModal': { DataConsentModal: 'ConsentModal', hasDataConsent: () => consent },
     '../src/features/auth/auth.store': { useAuthStore: select => select(state) },
     '../src/lib/notifications': { routeFromNotificationData: data => data.route },
@@ -441,6 +493,15 @@ for (const language of ['vi', 'en-US']) await test(`${language}: splash uses its
   assert.equal(images.length, 1);
   assert.equal(images[0].props.resizeMode, 'cover');
   assert.ok(nodes(tree).some(node => node.type === 'Text' && [node.props.children].flat().join('') === '100%'));
+  h.advanceTime(1800); await h.settle(); await h.runTasks();
+  assert.deepEqual(h.calls.routes, ['/login']); h.unmount();
+});
+await test('Christmas uses the branded loader on first entry without changing startup timing', async () => {
+  const h = splashHarness({ christmas: true });
+  const tree = await h.settle();
+  const loader = nodes(tree).find(node => node.type === 'BrandedLoadingScreen');
+  assert.equal(loader.props.testID, 'startup-christmas-loading');
+  assert.ok(!nodes(tree).some(node => node.type === 'Image'));
   h.advanceTime(1800); await h.settle(); await h.runTasks();
   assert.deepEqual(h.calls.routes, ['/login']); h.unmount();
 });

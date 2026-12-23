@@ -3,7 +3,6 @@ import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   FlatList,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   View,
   type TextInput as NativeTextInput,
 } from "react-native";
+import { AppModal as Modal } from "../../components/AppModal";
 import { Ionicons } from "@expo/vector-icons";
 import WheelPicker from "@quidone/react-native-wheel-picker";
 import { useTranslation } from "react-i18next";

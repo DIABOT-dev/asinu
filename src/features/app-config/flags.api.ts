@@ -32,12 +32,21 @@ export type FeatureFlags = {
   // /checkin/triage flow; 'script' = the cached script-driven flow under
   // /checkin/script/*. Default to 'ai' if missing so older backends behave.
   checkin?: { mode: 'ai' | 'script' };
+  christmas_theme?: { enabled: boolean };
   tier?: 'free' | 'antam';
   plan_code?: 'free' | 'antam_2' | 'antam_4' | 'antam_8';
 };
 
 export const flagsApi = {
-  fetchFlags() {
-    return apiClient<FeatureFlags>('/api/mobile/flags');
-  }
+  async fetchFlags() {
+    const flags = await apiClient<FeatureFlags>('/api/mobile/flags');
+    if (
+      __DEV__ &&
+      process.env.EXPO_PUBLIC_CHRISTMAS_PREVIEW === 'true' &&
+      flags.christmas_theme === undefined
+    ) {
+      return { ...flags, christmas_theme: { enabled: true } };
+    }
+    return flags;
+  },
 };

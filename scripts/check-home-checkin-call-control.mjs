@@ -37,6 +37,9 @@ function evaluate(source, imports) {
           jsxs: (type, props, key) => React.createElement(type, { ...props, key }),
           Fragment: React.Fragment,
         };
+      if (id.endsWith('/AppModal') && !Object.hasOwn(imports, id)) {
+        return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+      }
       assert.ok(id in imports, `Missing Home toggle adapter: ${id}`);
       return imports[id];
     }

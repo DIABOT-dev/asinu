@@ -197,6 +197,7 @@ await test('the old Quick actions permissions link redirects to Profile', () => 
     '../../styles': { spacing: { md: 16, sm: 8 } },
     '../profile/ProfileHealthcareBackground': { ProfileHealthcareBackground: 'Background' },
     '../v21/V21HomeCard': { V21HomeCard: 'V21HomeCard' },
+    '../christmas/christmas.store': { useChristmasEnabled: () => false },
   });
   const redirect = OperationsScreen();
   assert.equal(redirect.type, 'Redirect');
@@ -274,6 +275,8 @@ await test('shared back button has the circular contrast and touch size from the
     'react-native': { Pressable: 'Pressable', StyleSheet: { create: value => value } },
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'react-i18next': { useTranslation: () => ({ t: key => key }) },
     '../styles': { colors: {} }, './ScaledText': { ScaledText: 'Text' }, '../../assets/asinu_chat_sticker.png': 'mascot',
+    '../features/christmas/ChristmasMascot': { ChristmasMascot: 'ChristmasMascot' },
+    '../features/christmas/christmas.store': { useChristmasEnabled: () => false },
   });
   const back = ScreenBackButton({ onPress: () => { backs++; } });
   const style = flatten(back.props.style({ pressed: false }));
@@ -305,6 +308,7 @@ await test('health history leaves the bottom bar and stays available through its
     '../../src/hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
     '../../src/styles': { bottomTabBar: { horizontalInset: 16, maxWidth: 600, contentHeight: 60, verticalPadding: 8, minimumBottomPadding: 8 } },
     '../../src/features/auth/useOnboardingGate': { useOnboardingGate: () => true },
+    '../../src/features/christmas/christmas-screen-layout': { renderChristmasScreenLayout: () => null },
   });
   const tabs = TabsLayout();
   assert.equal(tabs.props.screenOptions.tabBarShowLabel, true);
@@ -315,6 +319,52 @@ await test('health history leaves the bottom bar and stays available through its
   assert.equal(screens.find(screen => screen.props.name === 'tree/index').props.options.href, null);
   assert.ok(fs.existsSync('app/(tabs)/tree/index.tsx'));
   assert.deepEqual(loading, [true], 'Hidden tabs do not delay the three visible icons');
+});
+
+await test('Christmas decorations extend across routes with edge snow around chats, reading forms, calls, and QR', () => {
+  const { renderChristmasScreenLayout } = evaluate(read('src/features/christmas/christmas-screen-layout.tsx'), {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    '../../components/state/FeatureLoadingScreen': { renderFeatureLoadingScope: (props) => props },
+    './ChristmasDecorations': { ChristmasDecorations: 'ChristmasDecorations' },
+  });
+  const decoration = (name) => renderChristmasScreenLayout({ children: null, route: { name } }).decoration;
+  assert.equal(decoration('home/index').props.home, true);
+  for (const route of [
+    'care-circle/index', 'operations/index', 'wallet/index', 'notifications/index', 'logs/index',
+    'medication/index', 'doctor-consultation-history', 'subscription/plans',
+    'care-circle/notifications/[id]', 'login/email',
+  ]) {
+    assert.equal(decoration(route).props.home, false);
+    assert.equal(decoration(route).props.edgeOnly, false);
+  }
+  for (const route of [
+    'logs/blood-pressure', 'logs/glucose', 'doctor-consultation/[taskId]', 'doctor-call/[sessionId]',
+    'care-circle/scan', 'care-circle/qr', 'medication/call/[doseId]',
+  ]) {
+    assert.equal(decoration(route).props.home, false);
+    assert.equal(decoration(route).props.edgeOnly, true);
+  }
+  for (const route of ['index', 'auth/google/callback']) {
+    assert.equal(decoration(route), undefined);
+  }
+});
+
+await test('shared screens use the Christmas background only while the app theme is enabled', () => {
+  let enabled = false;
+  const colors = { primaryLight: '#F0FAF7', background: '#F8FAFC' };
+  const { Screen, ChristmasBackdrop } = evaluate(read('src/components/Screen.tsx'), {
+    'react-native': { StyleSheet: { absoluteFill: {} }, View: 'View' },
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'expo-linear-gradient': { LinearGradient: 'Gradient' },
+    '../hooks/useThemeColors': { useThemeColors: () => ({ colors, isDark: false }) },
+    '../features/christmas/christmas.store': { useChristmasEnabled: () => enabled },
+  });
+  const original = [colors.primaryLight, colors.background, colors.background];
+  assert.deepEqual(Screen({ children: null, christmas: true }).props.colors, original);
+  assert.equal(ChristmasBackdrop(), null);
+  enabled = true;
+  assert.deepEqual(Screen({ children: null }).props.colors, ['#DDF4EF', '#EEF9F7', '#F3FBFA']);
+  assert.equal(ChristmasBackdrop().props.pointerEvents, 'none');
 });
 
 function permissionModalHarness({ language = 'vi', platform = 'ios', request, doctorEnabled = false } = {}) {

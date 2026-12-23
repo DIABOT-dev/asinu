@@ -5,13 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { AppModal as Modal } from './AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScaledTypography } from '../hooks/useScaledTypography';
 import { ScaledText as Text } from './ScaledText';

@@ -6,7 +6,6 @@ import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   Keyboard,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppModal as Modal } from '../../src/components/AppModal';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Dropdown, type DropdownOption } from '../../src/components/Dropdown';

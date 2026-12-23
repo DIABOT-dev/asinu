@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { type ComponentProps } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AppModal as Modal } from "./AppModal";
 import { ScaledText as Text } from "./ScaledText";
 import { useThemeColors } from "../hooks/useThemeColors";
 import { radius, spacing } from "../styles";

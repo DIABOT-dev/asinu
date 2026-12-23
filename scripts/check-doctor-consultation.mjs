@@ -24,6 +24,9 @@ function load(file, imports = {}, timers = globalThis) {
       if (name === "react/jsx-runtime") return require(name);
       if (name === "@/lib/display-date") return load("src/lib/display-date.ts");
       if (name === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
+      if (name.endsWith('/AppModal') && !Object.hasOwn(imports, name)) {
+        return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+      }
       assert.ok(name in imports, `Unexpected dependency ${name}`);
       return imports[name];
     },

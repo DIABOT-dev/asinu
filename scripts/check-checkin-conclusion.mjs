@@ -132,6 +132,8 @@ test('the shared circular back button defaults to a white arrow and permits an e
       },
       'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
       '../styles': { colors: { textPrimary: '#F0F0F5' } },
+      '../features/christmas/ChristmasMascot': { ChristmasMascot: 'ChristmasMascot' },
+      '../features/christmas/christmas.store': { useChristmasEnabled: () => false },
       './ScaledText': { ScaledText: 'Text' },
       '../../assets/asinu_chat_sticker.png': 'existing-sticker',
     },

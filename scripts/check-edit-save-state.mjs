@@ -17,6 +17,9 @@ function evaluate(source, imports = {}) {
     if (id === '@/components/state/FeatureLoadingScreen' && !Object.hasOwn(imports, id)) {
       return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
     }
+    if (id.endsWith('/AppModal') && !Object.hasOwn(imports, id)) {
+      return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+    }
     assert.ok(id in imports, `Missing edit adapter: ${id}`);
     return imports[id];
   });
@@ -263,6 +266,7 @@ function connectionHarness({ language = 'vi', isDark = false, role = 'than-nhan'
     '../../src/components/ScaledText': { ScaledText: 'Text' }, '../../src/components/Screen': { Screen: 'Screen' },
     '@/components/state/FeatureLoadingScreen': { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: () => false },
     '../../src/features/auth/auth.store': { useAuthStore },
+    '../../src/features/christmas/christmas.store': { useChristmasEnabled: () => false },
     '../../src/stores/language.store': { useLanguageStore: () => ({ language }) },
     '../../src/stores/toast.store': { showToast: (...args) => calls.toasts.push(args) },
     '../../src/features/care-circle': { useCareCircle: () => care, careCircleApi: { getMemberHealthCalendar: async (id, month) => { calls.calendars.push({ id, month }); return {}; } } },

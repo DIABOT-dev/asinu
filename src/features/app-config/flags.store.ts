@@ -23,6 +23,7 @@ const defaultFlags: FeatureFlags & LockedFlags = {
   tier: undefined,
   plan_code: undefined,
   checkin: undefined,
+  christmas_theme: undefined,
 };
 
 const hardDisabledFlags: LockedFlags = {
@@ -36,7 +37,7 @@ const hardDisabledFlags: LockedFlags = {
 
 type FlagState = FeatureFlags & LockedFlags & {
   status: 'idle' | 'loading' | 'success' | 'error';
-  fetchFlags: () => Promise<void>;
+  fetchFlags: (options?: { force?: boolean }) => Promise<void>;
 };
 
 const FLAGS_TTL_MS = 15_000;
@@ -46,10 +47,10 @@ let flagsRead: Promise<void> | null = null;
 export const useFlagsStore = create<FlagState>((set) => ({
   ...defaultFlags,
   status: 'idle',
-  async fetchFlags() {
+  async fetchFlags({ force = false } = {}) {
     if (!tokenStore.getToken()) { return; }
     if (flagsRead) { return flagsRead; }
-    if (Date.now() - flagsFetchedAt < FLAGS_TTL_MS) { return; }
+    if (!force && Date.now() - flagsFetchedAt < FLAGS_TTL_MS) { return; }
 
     set({ status: 'loading' });
     const request = flagsApi.fetchFlags()

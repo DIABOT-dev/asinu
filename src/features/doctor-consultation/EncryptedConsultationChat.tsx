@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadingIndicator } from "../../components/LoadingIndicator";
+import { ChristmasBackdrop } from "../../components/Screen";
 import { ScaledText as Text } from "../../components/ScaledText";
 import { ScaledTextInput as TextInput } from "../../components/ScaledTextInput";
 import { ScreenBackButton } from "../../components/ScreenHeaderButton";
@@ -23,6 +24,7 @@ function ChatFrame({ title, children }: { title: string; children: ReactNode }) 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
+      <ChristmasBackdrop />
       <View style={styles.header}>
         <ScreenBackButton onPress={() => router.back()} />
         <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>

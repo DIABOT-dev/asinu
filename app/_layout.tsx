@@ -49,7 +49,8 @@ import { QueryProvider } from "../src/providers/QueryProvider";
 import { SessionProvider } from "../src/providers/SessionProvider";
 import { GuidanceProvider } from "../src/features/guidance/GuidanceProvider";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
-import { renderFeatureLoadingScope } from "../src/components/state/FeatureLoadingScreen";
+import { renderChristmasScreenLayout } from "../src/features/christmas/christmas-screen-layout";
+import { ChristmasFlagSync } from "../src/features/christmas/ChristmasFlagSync";
 import { applyTheme, spacing } from "../src/styles";
 import { useScaledTypography } from "../src/hooks/useScaledTypography";
 import { trackScreenViewed } from "../src/lib/screenTracking";
@@ -72,7 +73,7 @@ type ScreenOptionsProps = {
 
 function renderScreenLayout({ children, route }: { children: ReactNode; route: { name: string } }) {
   // Each tab owns its own cover and the tab bar sits outside those covers.
-  return route.name === "(tabs)" ? <>{children}</> : renderFeatureLoadingScope({ children, route });
+  return route.name === "(tabs)" ? <>{children}</> : renderChristmasScreenLayout({ children, route });
 }
 
 export default function RootLayout() {
@@ -174,6 +175,7 @@ export default function RootLayout() {
           <QueuedModalProvider>
             <SessionProvider>
               <ScreenViewTracker />
+              <ChristmasFlagSync />
               <SafeAreaProvider initialMetrics={initialWindowMetrics}>
                 <GuidanceProvider>
                   <WellnessProvider>

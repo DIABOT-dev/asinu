@@ -8,7 +8,6 @@ import { useTranslation } from 'react-i18next';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   Image,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +16,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AppModal as Modal } from '../../src/components/AppModal';
 import { RippleRefreshScrollView } from '../../src/components/RippleRefresh';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Dropdown, DropdownOption } from '../../src/components/Dropdown';

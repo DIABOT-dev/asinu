@@ -102,7 +102,8 @@ const nodes = (tree) =>
     ? tree.flatMap(nodes)
     : [tree, ...nodes(tree.props?.children)];
 const theme = load("src/styles/theme.ts");
-function harness(consent = "pending", planState = "proposed") {
+function harness(consent = "pending", planState = "proposed", christmas = false) {
+  const alerts = [];
   const runtime = hooks(),
     calls = [],
     catalog = JSON.parse(read("src/i18n/locales/vi/home.json"));
@@ -184,7 +185,7 @@ function harness(consent = "pending", planState = "proposed") {
     "@/components/LoadingIndicator": { LoadingIndicator: "Spinner" },
     "react-native": {
       ActivityIndicator: "Spinner",
-      Alert: { alert() {} },
+      Alert: { alert: (...args) => alerts.push({ native: true, args }) },
       Pressable: "Button",
       ScrollView: "Scroll",
       StyleSheet: { create: (value) => value },
@@ -198,6 +199,15 @@ function harness(consent = "pending", planState = "proposed") {
     "../src/components/ScaledTextInput": { ScaledTextInput: "Input" },
     "../src/components/Screen": { Screen: "Screen" },
     "../src/components/ScreenHeaderButton": { ScreenBackButton: "Back" },
+    "../src/components/AppAlertModal": {
+      AppAlertModal: "AppAlertModal",
+      useAppAlert: () => ({
+        alertState: { visible: false },
+        showAlert: (...args) => alerts.push({ native: false, args }),
+        dismissAlert() {},
+      }),
+    },
+    "../src/features/christmas/christmas.store": { useChristmasEnabled: () => christmas },
     "../src/features/auth/auth.store": {
       useAuthStore: (selector) => selector({ profile: { id: owner } }),
     },
@@ -222,6 +232,7 @@ function harness(consent = "pending", planState = "proposed") {
   return {
     state,
     calls,
+    alerts,
     render,
     settle,
     button,
@@ -301,6 +312,21 @@ await test("revoked care stays read-only and cannot reopen the old consent", asy
     assert.ok(!h.button(tree, "doctorCareAgree"));
     assert.ok(!h.button(tree, "doctorCareSend"));
     assert.ok(!h.button(tree, "doctorCareAcceptPlan"));
+  } finally {
+    h.cleanup();
+  }
+});
+for (const christmas of [false, true]) await test(`care revocation asks for confirmation in ${christmas ? 'the Christmas app modal' : 'the original native alert'}`, async () => {
+  const h = harness("active", "active", christmas);
+  try {
+    h.button(await h.settle(), "doctorCareStop").props.onPress();
+    assert.equal(h.alerts.length, 1);
+    assert.equal(h.alerts[0].native, !christmas);
+    assert.equal(h.state.consent_state, "active");
+    const confirm = h.alerts[0].args[2].find(button => button.style === "destructive");
+    confirm.onPress();
+    await h.settle();
+    assert.equal(h.state.consent_state, "revoked");
   } finally {
     h.cleanup();
   }

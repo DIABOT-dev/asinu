@@ -20,13 +20,14 @@ import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
   Image,
   Linking,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   TouchableOpacity,
   View,
 } from "react-native";
+import { AppModal as Modal } from "../../components/AppModal";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DeleteAccountModal from "../../../src/components/DeleteAccountModal";
@@ -37,6 +38,7 @@ import { ScreenBackButton } from "../../../src/components/ScreenHeaderButton";
 import { ANDROID_STORE_URL, IOS_STORE_URL } from "../../../src/features/app-update/update-policy";
 import { authApi } from "../../../src/features/auth/auth.api";
 import { useAuthStore } from "../../../src/features/auth/auth.store";
+import { useChristmasAvailable, useChristmasEnabled, useChristmasPreference } from "../christmas/christmas.store";
 import { FontSizePickerModal } from "../../../src/features/profile/FontSizePickerModal";
 import { LanguagePickerModal } from "../../../src/features/profile/LanguagePickerModal";
 import { ProfileHealthcareBackground } from "../../../src/features/profile/ProfileHealthcareBackground";
@@ -97,6 +99,10 @@ export default function ProfileScreen({
   const logout = useAuthStore((state) => state.logout);
   const { scale: fontScale, setScale: setFontScale } = useFontSizeStore();
   const { language, setLanguage } = useLanguageStore();
+  const christmas = useChristmasEnabled();
+  const christmasAvailable = useChristmasAvailable();
+  const christmasLoaded = useChristmasPreference((state) => state.loaded);
+  const setChristmasEnabled = useChristmasPreference((state) => state.setEnabled);
 
   // Modals & Popups
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -539,8 +545,8 @@ export default function ProfileScreen({
   );
 
   return (
-    <Screen>
-      <ProfileHealthcareBackground />
+    <Screen christmas={christmas}>
+      {!christmas && <ProfileHealthcareBackground />}
       {(personalInformation || standalone) && (
         <View
           style={[
@@ -693,7 +699,7 @@ export default function ProfileScreen({
                 })}
                 {renderDropdown(
                   "preferences",
-                  preferences.map(({ picker, label, icon, value }) => (
+                  <>{preferences.map(({ picker, label, icon, value }) => (
                     <TouchableOpacity
                       key={picker}
                       style={styles.actionCard}
@@ -713,7 +719,28 @@ export default function ProfileScreen({
                         <Text allowFontScaling style={styles.rowMeta}>{value}</Text>
                       </View>
                     </TouchableOpacity>
-                  ))
+                  ))}
+                    <View style={styles.actionCard}>
+                      <View style={styles.rowIconWrap}>
+                        <Ionicons name="snow-outline" size={24} color={colors.primaryText} accessible={false} />
+                      </View>
+                      <View style={styles.preferenceRowText}>
+                        <Text allowFontScaling style={[styles.sectionHeading, styles.preferenceLabel]}>
+                          {ts("christmasTheme")}
+                        </Text>
+                        {!christmasAvailable && <Text allowFontScaling style={styles.rowMeta}>{ts("christmasThemeUnavailable")}</Text>}
+                      </View>
+                      <Switch
+                        testID="christmas-theme-switch"
+                        accessibilityLabel={ts("christmasTheme")}
+                        accessibilityHint={christmasAvailable ? undefined : ts("christmasThemeUnavailable")}
+                        value={christmas}
+                        disabled={!christmasLoaded || !christmasAvailable}
+                        onValueChange={setChristmasEnabled}
+                        trackColor={{ false: colors.border, true: colors.primary }}
+                      />
+                    </View>
+                  </>
                 )}
               </View>
               {renderMenuRow({

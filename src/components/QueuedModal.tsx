@@ -7,14 +7,15 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { AppState, Modal, type ModalProps, Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { AppModal, type AppModalProps } from './AppModal';
 import { ModalQueue } from '../lib/modalQueue';
 import { attachNativePermissionPresenter } from '../lib/native-permissions';
 import { checkinPresentation } from '../lib/checkin-presentation';
 import { useCheckinPresentationBlocked } from '../hooks/useCheckinPresentation';
 
-type Content = Omit<ModalProps, 'visible' | 'onShow' | 'onDismiss'>;
-type Props = Omit<ModalProps, 'onShow' | 'onDismiss'> & {
+type Content = Omit<AppModalProps, 'visible' | 'onShow' | 'onDismiss'>;
+type Props = Omit<AppModalProps, 'onShow' | 'onDismiss'> & {
   priority?: number;
   interruptible?: boolean;
   onShow?: () => void;
@@ -87,7 +88,7 @@ export function QueuedModalHost() {
   // Android has no onDismiss event; avoid overlapping a fade-out window with
   // the next OS sheet after the native dialog is removed.
   return (
-    <Modal
+    <AppModal
       {...active.request.content}
       animationType={Platform.OS === 'android' ? 'none' : active.request.content.animationType}
       key={active.presentation}

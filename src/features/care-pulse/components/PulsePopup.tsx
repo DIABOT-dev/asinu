@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppModal as Modal } from '../../../components/AppModal';
 import { useScaledTypography } from '../../../hooks/useScaledTypography';
 import { ScaledText as Text } from '../../../components/ScaledText';
 import { colors, spacing } from '../../../styles';

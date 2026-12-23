@@ -6,7 +6,8 @@ import { useFocusEffect } from 'expo-router';
 
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, FlatList, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppState, FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppModal as Modal } from '../../../src/components/AppModal';
 import Animated, { Extrapolation, FadeIn, FadeInUp, interpolate, SharedValue, useAnimatedScrollHandler, useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
@@ -35,6 +36,7 @@ import { ChartFrameSkeleton } from '../../../src/components/state/ChartFrameSkel
 import { GuideScrollScope, GuideTarget } from '../../../src/features/guidance/GuidanceProvider';
 import { useAuthStore } from '../../../src/features/auth/auth.store';
 import { useFlagsStore } from '../../../src/features/app-config/flags.store';
+import { useChristmasEnabled } from '../../../src/features/christmas/christmas.store';
 import { useHomeViewModel } from '../../../src/features/home/home.vm';
 import { LogEntry } from '../../../src/features/logs/logs.store';
 import { useScaledTypography } from '../../../src/hooks/useScaledTypography';
@@ -457,6 +459,7 @@ export default function HomeScreen() {
   const { t } = useTranslation('home');
   const { t: tc } = useTranslation('common');
   const fetchFlags = useFlagsStore((s) => s.fetchFlags);
+  const christmas = useChristmasEnabled();
   const { t: tt } = useTranslation('tree');
   const [showEarlySignal, setShowEarlySignal] = useState(false);
   const router = useRouter();
@@ -749,7 +752,8 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen>
+    <Screen christmas={christmas}>
+      {!christmas && <>
       {/* Background Gradient */}
       <LinearGradient
         colors={['#e0f7f4', '#f0fbf9', '#f8fafc', '#f8fafc']}
@@ -790,6 +794,7 @@ export default function HomeScreen() {
         {/* Animated EKG / Pulse line — Gently pulsing on the RIGHT of the (+) cross */}
         <AnimatedHeartbeatPulse />
       </View>
+      </>}
 
       {/* Modal: Đã check-in rồi */}
       <Modal visible={showAlreadyDoneModal} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setShowAlreadyDoneModal(false)}>
@@ -857,7 +862,7 @@ export default function HomeScreen() {
           <FeatureLoadingScreen />
         ) : (
         <>
-        {profile && <HomeConnections />}
+        {profile && <HomeConnections christmas={christmas} />}
         {/* Immediate and quick-positive check-ins share the former metrics position. */}
         <Animated.View entering={FadeIn.delay(80).duration(350)}>
           <View style={styles.checkinStack}>

@@ -86,6 +86,8 @@ function guidanceHarness(overrides = {}) {
     '../../hooks/useGuardedRouter': { useGuardedRouter: () => router },
     '../../components/QueuedModal': { useQueuedModalBusy: () => state.modalBusy },
     '../../components/ScreenHeaderButton': { ScreenBackButton: 'ScreenBackButton' },
+    '../christmas/ChristmasDecorations': { ChristmasScene: 'ChristmasScene' },
+    '../christmas/christmas.store': { useChristmasEnabled: () => Boolean(state.christmas) },
     './guidance.store': { useGuidanceStore: () => progress }, './guidance.model': model,
     './guidance.audio': { guidanceAudio: {
       speak: (...args) => { calls.audio.push(args); return overrides.audio?.speak(...args); },

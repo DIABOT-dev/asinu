@@ -3,12 +3,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native";
+import { AppModal as Modal } from "./AppModal";
 import { ScaledText as Text } from "./ScaledText";
 import { AppAlertModal, useAppAlert } from "./AppAlertModal";
 import { EarlySignalDetails } from "../features/early-signal/EarlySignalDetails";

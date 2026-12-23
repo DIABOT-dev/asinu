@@ -10,11 +10,11 @@ import { FeatureLoadingScreen, useFeatureLoading, useShowsFeatureLoadingBrand } 
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
+import { AppModal as Modal } from '../../src/components/AppModal';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

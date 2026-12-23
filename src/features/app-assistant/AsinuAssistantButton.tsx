@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -11,8 +11,10 @@ export const ASINU_ASSISTANT_IMAGE = require("../../../assets/asinu_assistant_li
 
 export function AsinuAssistantButton({
   variant = "icon",
+  artwork,
 }: {
   variant?: "icon" | "card";
+  artwork?: ReactNode;
 }) {
   const { colors } = useThemeColors();
   const { t } = useTranslation("settings");
@@ -41,13 +43,13 @@ export function AsinuAssistantButton({
           pressed && { opacity: 0.75 },
         ]}
       >
-        <Image
+        {artwork ?? <Image
           source={ASINU_ASSISTANT_IMAGE}
           resizeMode="contain"
           resizeMethod="resize"
           style={variant === "card" ? styles.cardImage : styles.image}
           accessible={false}
-        />
+        />}
         {variant === "card" && (
           <Text style={[styles.cardLabel, { color: colors.textPrimary }]}>
             {t("appAssistant.entryLabel")}

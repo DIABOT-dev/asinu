@@ -19,6 +19,9 @@ function evaluate(source, imports = {}) {
     (name) => {
       if (name === "react/jsx-runtime")
         return { jsx, jsxs: jsx, Fragment: "Fragment" };
+      if (name.endsWith('/AppModal') && !Object.hasOwn(imports, name)) {
+        return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+      }
       assert.ok(name in imports, `Missing field-sheet adapter ${name}`);
       return imports[name];
     }

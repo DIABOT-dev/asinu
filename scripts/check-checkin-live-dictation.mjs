@@ -318,7 +318,7 @@ test('stopping speech explicitly never starts a new recorder after a native erro
 
 // Run the real assistant owner, voice controller, modal queue and permission
 // presenter together. Only native capture and the server are replaced.
-function assistantHarness({ granted = false, consent = true, legacy = false, assistantPlan, apply, photo, notificationsGranted = true, initialMessages = [], conversationLoad } = {}) {
+function assistantHarness({ granted = false, consent = true, legacy = false, assistantPlan, apply, photo, notificationsGranted = true, initialMessages = [], conversationLoad, christmas = false } = {}) {
   const settings = JSON.parse(fs.readFileSync('src/i18n/locales/vi/settings.json', 'utf8'));
   const { ModalQueue } = evaluate('src/lib/modalQueue.ts', {});
   const queue = new ModalQueue(), native = nativeHarness(), notices = [], uploads = [], routes = [], scans = [], calls = [], plans = [];
@@ -389,6 +389,10 @@ function assistantHarness({ granted = false, consent = true, legacy = false, ass
       './useAssistantMessageFeedback': { useAssistantMessageFeedback: () => ({ratings:{},pending:{},errors:{},loading:false,rate:async()=>{}}) },
       '../../components/EarlySignalCard': {EarlySignalCard:'EarlySignalConversation'},
       '../profile/ProfileHealthcareBackground': { ProfileHealthcareBackground:'HealthcareBackground' },
+      '../../components/Screen': { ChristmasBackdrop: 'ChristmasBackdrop' },
+      '../christmas/ChristmasDecorations': { ChristmasScene: 'ChristmasScene' },
+      '../christmas/ChristmasMascot': { ChristmasMascot: 'ChristmasMascot' },
+      '../christmas/christmas.store': { useChristmasEnabled: () => christmas },
       './useAssistantNativeActions': { useAssistantNativeActions: () => async () => undefined },
       '../checkin-call/useCheckinCallAudio': { useCheckinCallAudio: () => ({ audio: { phase: 'idle' }, stopAudio: async () => {}, play: async () => {} }) },
       '../../stores/notification.store': { useNotificationStore: { getState: () => ({ fetchFromBackend: async () => {} }) } },
@@ -508,6 +512,22 @@ test('device weather preserves fresh call preferences and sends only rounded are
   assert.deepEqual(h.seen, ['dialog-dismissed', 'location', 'fresh-preferences', ['save-weather', {
     use_name: false, use_health: true, address: 'chu', weather_enabled: true, region: 'device', location: { latitude: 21.03, longitude: 105.8 },
   }]]);
+});
+
+test('assistant chat draws edge snow inside the visible modal only when Christmas is enabled', () => {
+  for (const christmas of [true, false]) {
+    const h = assistantHarness({ christmas });
+    try {
+      const content = nodes(h.active().request.content);
+      const snow = content.find(node => node.type === 'ChristmasScene');
+      assert.equal(Boolean(snow), christmas);
+      assert.equal(content.some(node => node.type === 'ChristmasMascot'), christmas);
+      if (snow) assert.equal(snow.props.edgeOnly, true);
+      assert.ok(content.some(node => node.props.testID === 'asinu-assistant-text'));
+    } finally {
+      h.dispose();
+    }
+  }
 });
 
 test('assistant mic waits for modal dismissal, survives native permission and displays live words once', async () => {

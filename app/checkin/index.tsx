@@ -18,7 +18,6 @@ import { FeatureLoadingScreen, useFeatureLoading } from '@/components/state/Feat
 import {
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,

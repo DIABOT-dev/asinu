@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { ScaledText as Text } from '../../components/ScaledText';
 import { ScaledTextInput as TextInput } from '../../components/ScaledTextInput';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
+import { ChristmasBackdrop } from '../../components/Screen';
 import { QueuedModal } from '../../components/QueuedModal';
 import { ModalToastHost } from '../../components/GlobalToastHost';
 import { AiDataConsentModal, hasAiDataConsent } from '../../components/AiDataConsentModal';
@@ -18,6 +19,9 @@ import { ApiError, getApiErrorMessage } from '../../lib/apiClient';
 import { useFontSizeStore } from '../../stores/font-size.store';
 import { useLanguageStore } from '../../stores/language.store';
 import { useAuthStore } from '../auth/auth.store';
+import { ChristmasScene } from '../christmas/ChristmasDecorations';
+import { ChristmasMascot } from '../christmas/ChristmasMascot';
+import { useChristmasEnabled } from '../christmas/christmas.store';
 import { useLogsStore } from '../logs/logs.store';
 import { renderVoiceAnswerButton, useVoiceAnswer } from '../guidance/VoiceAnswerButton';
 import { executeAssistantActions, saveAssistantReading, isAssistantActionEnabled, applyAssistantTool, type AssistantAction } from './app-assistant.api';
@@ -73,6 +77,7 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('settings');
   const { t: tl } = useTranslation('logs');
   const { colors, isDark } = useThemeColors();
+  const christmas = useChristmasEnabled();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const router = useGuardedRouter();
@@ -417,10 +422,12 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
       </Pressable>)}
     </View>}
   </View>;
+  const dialogVisible = focused && !consent && !permissionPending && !navigationClosing;
+  const messageAvatar = christmas ? 'christmas' : 'mascot';
   return <>
     <AiDataConsentModal visible={consent && focused} onDecline={() => { resume.current = false; resumeVoice.current = false; resumePhoto.current = false; setConsent(false); }}
       onAgree={() => { setConsent(false); if (resume.current) { resume.current = false; void submit.current(); } }} />
-    <QueuedModal visible={focused && !consent && !permissionPending && !navigationClosing} transparent animationType="fade" interruptible priority={10} statusBarTranslucent onRequestClose={onClose}
+    <QueuedModal visible={dialogVisible} christmasDecoration={false} transparent animationType="fade" interruptible priority={10} statusBarTranslucent onRequestClose={onClose}
       onDismiss={afterDialogDismiss} onShow={() => {
         presented.current = true;
         if (resumeVoice.current) { resumeVoice.current = false; void voice.press(); }
@@ -428,18 +435,21 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
       }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.root, { backgroundColor: colors.background }]}>
         <View accessibilityViewIsModal testID="asinu-assistant-dialog" style={styles.dialog}>
-          <ProfileHealthcareBackground />
-          <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+          {christmas ? <ChristmasBackdrop /> : <ProfileHealthcareBackground />}
+          <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: christmas ? colors.primaryLight : colors.surface, borderBottomColor: colors.border }]}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('appAssistant.close')} onPress={onClose}
               style={[styles.back, { backgroundColor: "#71817E", borderWidth: 0 }]}>
               <Ionicons name="arrow-back" size={22} color="#F4FFFC" accessible={false} />
             </Pressable>
-            <Image source={mascot} accessible={false} resizeMode="contain" resizeMethod="resize" style={styles.mascot} />
+            {christmas ? <ChristmasMascot height={48} /> : (
+              <Image source={mascot} accessible={false} resizeMode="contain" resizeMethod="resize" style={styles.mascot} />
+            )}
             <View style={styles.headerText}>
               <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{t('appAssistant.title')}</Text>
             </View>
 
           </View>
+          {christmas && dialogVisible && <ChristmasScene edgeOnly />}
           <FlatList
             ref={scroll}
             testID="asinu-assistant-messages"
@@ -464,10 +474,10 @@ export function AsinuAssistantDialog({ onClose }: { onClose: () => void }) {
             </Pressable> : null}
             ListEmptyComponent={<View>
               {history.loading ? <LoadingIndicator style={styles.historyLoading} /> : (
-                <AssistantChatMessage message={{ id: 'welcome', role: 'assistant', text: t('appAssistant.welcome') }} />
+                <AssistantChatMessage avatar={messageAvatar} message={{ id: 'welcome', role: 'assistant', text: t('appAssistant.welcome') }} />
               )}
             </View>}
-            renderItem={({ item: message }) => <AssistantChatMessage message={message}
+            renderItem={({ item: message }) => <AssistantChatMessage message={message} avatar={messageAvatar}
               rating={messageFeedback.ratings[message.id]} ratingBusy={messageFeedback.loading || messageFeedback.pending[message.id]}
               ratingError={messageFeedback.errors[message.id] ? t('appAssistant.feedbackError') : undefined}
               onRate={message.role === 'assistant' ? rating => { void messageFeedback.rate(message, rating); } : undefined} />}

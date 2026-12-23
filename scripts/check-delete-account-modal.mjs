@@ -10,6 +10,9 @@ function evaluate(file, imports) {
   const jsx = (type, props) => ({ type, props });
   new Function('module', 'exports', 'require', output)(module, module.exports, id => {
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+    if (id.endsWith('/AppModal') && !Object.hasOwn(imports, id)) {
+      return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+    }
     assert.ok(id in imports, `Missing deletion adapter ${id}`); return imports[id];
   });
   return module.exports;

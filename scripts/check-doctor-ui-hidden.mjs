@@ -357,6 +357,7 @@ function filteredRoutes(enabled, consultationEnabled = true, ivrCallsEnabled = e
       isDoctorIvrCallEnabled: ivrCallsEnabled,
       isExpertConsultationEnabled: consultationEnabled,
       isDoctorCareEnabled: careEnabled && consultationEnabled,
+      renderScreenLayout: ({ children }) => children,
       screenOptions: {},
       legalScreenOptions: {},
       authScreenOptions: {},

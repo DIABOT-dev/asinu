@@ -19,6 +19,9 @@ const evaluate = (file, dependencies, extra = '') => {
     };
     if (name === '@/lib/display-date') return evaluate('src/lib/display-date.ts', {});
     if (name === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
+    if (name.endsWith('/AppModal') && !Object.hasOwn(dependencies, name)) {
+      return { AppModal: dependencies['react-native']?.Modal ?? 'NativeModal' };
+    }
     assert.ok(Object.hasOwn(dependencies, name), `Missing adapter: ${name}`);
     return dependencies[name];
   });

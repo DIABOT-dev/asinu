@@ -11,12 +11,12 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   Image,
   type LayoutChangeEvent,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { AppModal as Modal } from '../../src/components/AppModal';
 import Svg, { Circle, Defs, G, Path, Rect, Stop, LinearGradient as SvgGradient } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 

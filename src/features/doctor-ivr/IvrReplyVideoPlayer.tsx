@@ -3,13 +3,13 @@ import { createElement, useCallback, useEffect, useMemo, useRef, useState } from
 import { useTranslation } from "react-i18next";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import {
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
   TurboModuleRegistry,
   View,
 } from "react-native";
+import { AppModal as Modal } from "../../components/AppModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type WebView from "react-native-webview";
 import { ScaledText as Text } from "../../components/ScaledText";

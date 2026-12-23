@@ -35,6 +35,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FeatureLoadingScreen, useFeatureLoading } from "@/components/state/FeatureLoadingScreen";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { ChristmasBackdrop } from "@/components/Screen";
 import {
   AppState,
   type AppStateStatus,
@@ -62,6 +63,7 @@ import {
 } from "../../src/components/AppActionSheetModal";
 import { ScreenBackButton } from "../../src/components/ScreenHeaderButton";
 import { useThemeColors } from "../../src/hooks/useThemeColors";
+import { useChristmasEnabled } from "../../src/features/christmas/christmas.store";
 import { useGuardedRouter as useRouter } from "../../src/hooks/useGuardedRouter";
 import { apiClient, getApiErrorMessage } from "../../src/lib/apiClient";
 import { isPatientConsultationCallControlsEnabled } from "../../src/lib/appEnv";
@@ -333,10 +335,6 @@ const formatHeaderDate = (
   return formatDisplayDate(validDate);
 };
 
-function MedicalBackground({ isDark }: { isDark: boolean }) {
-  return null;
-}
-
 export default function DoctorConsultationThreadScreen() {
   const { taskId: rawTaskId, tenantId: rawTenantId, askDoctor } = useLocalSearchParams<{
     taskId: string;
@@ -397,6 +395,7 @@ function DoctorConsultationThread({
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const { colors, isDark } = useThemeColors();
+  const christmas = useChristmasEnabled();
   const { scrollRef, followLatest, scrollToLatest, scrollHandlers } = useConsultationScroll();
   const messageOffsets = useRef(new Map<string, number>());
   const [summary, setSummary] = useState<string | null>(null);
@@ -2191,8 +2190,7 @@ function DoctorConsultationThread({
     >
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Decorative medical background elements */}
-      <MedicalBackground isDark={isDark} />
+      <ChristmasBackdrop />
 
       {/* Standard Top Header Bar matching all app screens */}
       <View
@@ -2200,7 +2198,7 @@ function DoctorConsultationThread({
           styles.headerBar,
           {
             paddingTop: insets.top + 6,
-            backgroundColor: isDark ? colors.surface : "#F5FBFC",
+            backgroundColor: christmas ? colors.primaryLight : isDark ? colors.surface : "#F5FBFC",
             borderBottomColor: isDark ? colors.border : "#E2ECE9",
           },
         ]}

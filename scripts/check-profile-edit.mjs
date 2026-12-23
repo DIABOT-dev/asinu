@@ -3,19 +3,22 @@ import fs from 'node:fs';
 import ts from 'typescript';
 
 const read = file => fs.readFileSync(file, 'utf8');
-function evaluate(source, imports = {}) {
+function evaluate(source, imports = {}, request = globalThis.fetch) {
   const module = { exports: {} };
   const output = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX,
   } }).outputText;
   const jsx = (type, props, key) => ({ type, props: { ...props, key } });
   // eslint-disable-next-line no-new-func
-  new Function('module', 'exports', 'require', '__DEV__', output)(module, module.exports, id => {
+  new Function('module', 'exports', 'require', '__DEV__', 'fetch', output)(module, module.exports, id => {
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
     if (/\.(png|jpg|webp)$/.test(id)) return id;
+    if (id.endsWith('/AppModal') && !Object.hasOwn(imports, id)) {
+      return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+    }
     assert.ok(id in imports, `Missing profile adapter: ${id}`);
     return imports[id];
-  }, false);
+  }, false, request);
   return module.exports;
 }
 function nodes(tree, includeHidden = false) {
@@ -45,6 +48,31 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
   let needsRender = false;
   const calls = { saves: [], uploads: [], toasts: [], profileWrites: [], focus: 0, routes: [], fontSizes: [], languages: [], coinReads: 0, links: [], subscriptionReads: 0 };
   const preferences = { fontScale: 'normal', language };
+  const flags = {};
+  let publicChristmasSetting;
+  const christmas = evaluate(read('src/features/christmas/christmas.store.ts'), {
+    '@react-native-async-storage/async-storage': {},
+    '../app-config/flags.store': { useFlagsStore: select => select(flags) },
+    '../../lib/env': { env: { apiBaseUrl: 'https://fixture.invalid' } },
+    'zustand/middleware': { createJSONStorage: () => ({}), persist: initialize => initialize },
+    zustand: {
+      create: (initialize) => {
+        const createStore = (init) => {
+          const setState = patch => Object.assign(state, patch);
+          const state = init(setState);
+          const read = select => select(state);
+          read.setState = setState;
+          state.finishLoading?.();
+          return read;
+        };
+        return initialize ? createStore(initialize) : createStore;
+      },
+    },
+  }, async (url, { credentials }) => {
+    assert.equal(url, 'https://fixture.invalid/api/mobile/appearance');
+    assert.equal(credentials, 'omit');
+    return { ok: true, json: async () => ({ christmas_theme: { enabled: publicChristmasSetting } }) };
+  });
   const profile = { id: 'profile-fixture', name: 'Demo', phone: '', age: 40, gender: 'Nam',
     heightCm: 170, weightKg: 70, bloodType, chronicDiseases: [], ...profileOverrides };
   const auth = { profile, logout: async () => {} };
@@ -148,6 +176,8 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     } },
     '../../../src/stores/toast.store': { showToast: (...args) => calls.toasts.push(args), setPendingToast() {} },
     '../../../src/features/auth/auth.store': { useAuthStore },
+    '../app-config/flags.store': { useFlagsStore: select => select(flags) },
+    '../christmas/christmas.store': christmas,
     '../../../src/features/checkin-call/AndroidCallAccessCard': { AndroidCallAccessCard: 'AndroidAccessCard' },
     '../../../src/features/logs/logs.store': { useLogsStore: selector => selector({ fetchRecent: async () => {} }) },
     '../../../src/features/missions/missions.store': { useMissionsStore: selector => selector({ fetchMissions: async () => {} }) },
@@ -244,6 +274,11 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     return () => cleanup.forEach(dispose => dispose?.());
   };
   return { render, showPersonalInformation, modal, fontModal, languageModal, open, toggleSection, focus, calls,
+    enableChristmasOnServer: (enabled) => { flags.christmas_theme = { enabled }; },
+    setPublicChristmasAppearance: async (enabled) => {
+      publicChristmasSetting = enabled;
+      await christmas.refreshChristmasAppearance();
+    },
     updateProfile: patch => { auth.profile = { ...auth.profile, ...patch }; },
     t:translate('profile'),tc:translate('common'),ts:translate('settings') };
 
@@ -251,6 +286,29 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
 
 let checks = 0;
 async function test(label, run) { await run(); checks++; console.log(`PASS ${label}`); }
+await test('the profile Christmas preference yields to the backend and resumes the saved preference', async () => {
+  const h = harness({ standalone: true });
+  h.toggleSection(h.t('sectionPreferences'));
+  const control = () => nodes(h.render()).find(node => node.props.testID === 'christmas-theme-switch').props;
+  assert.equal(control().disabled, true);
+  assert.equal(control().value, false);
+  h.enableChristmasOnServer(true);
+  assert.equal(control().value, true);
+  control().onValueChange(false);
+  assert.equal(control().value, false);
+  control().onValueChange(true);
+  h.enableChristmasOnServer(false);
+  assert.equal(control().disabled, true);
+  assert.equal(control().value, false);
+  assert.equal(nodes(h.render()).find(node => node.type === 'Screen').props.christmas, false);
+  h.enableChristmasOnServer(true);
+  assert.equal(control().value, true);
+  await h.setPublicChristmasAppearance(false);
+  assert.equal(control().value, false);
+  assert.equal(control().disabled, true);
+  await h.setPublicChristmasAppearance(true);
+  assert.equal(control().value, true);
+});
 await test('personal settings open as a standalone page with a back button above the avatar', () => {
   const h = harness({ standalone: true });
   const page = h.render(), all = nodes(page);
@@ -488,7 +546,7 @@ for (const language of ['vi', 'en']) {
       assert.ok(!all.some(node => node.props.accessibilityLabel === h.t('sectionData')));
       for (const type of ['TaskReminderPermission', 'SpecialistSharingPermission', 'ReminderSettingsEntry', 'AiDataConsentModal'])
         assert.ok(!all.some(node => node.type === type));
-      assert.ok(!all.some(node => node.type === 'Switch'));
+      assert.ok(!all.some(node => node.type === 'Switch' && node.props.testID !== 'christmas-theme-switch'));
     });
     await test(`${language}/${isDark ? 'dark' : 'light'}: expanding preferences shows both controls and preserves their selections`, () => {
       const h = harness({ language, isDark });

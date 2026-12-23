@@ -20,6 +20,9 @@ function evaluate(file, imports = {}, globals = {}) {
       if (id === "react/jsx-runtime") return { jsx, jsxs: jsx };
       if (id === "@/lib/display-date") return evaluate("src/lib/display-date.ts");
       if (id === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
+      if (id.endsWith('/AppModal') && !Object.hasOwn(imports, id)) {
+        return { AppModal: imports['react-native']?.Modal ?? 'NativeModal' };
+      }
       assert.ok(id in imports, `Unexpected thread dependency ${id}`);
       return imports[id];
     },
@@ -218,6 +221,8 @@ function harness(language = "vi", initialStatus = null, media = {}) {
         DoctorIvrEntry: "IvrEntry",
         DoctorIvrInvitation: "IvrInvitation",
       },
+      "@/components/Screen": { ChristmasBackdrop: "ChristmasBackdrop" },
+      "../../src/features/christmas/christmas.store": { useChristmasEnabled: () => Boolean(media.christmas) },
       "../../src/lib/native-permissions": {
         runNativePermission: (run) => run(),
       },
@@ -1370,6 +1375,7 @@ await test("a read-only encrypted transcript stays at the reader's scroll positi
       },
       "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
       "../../components/LoadingIndicator": { LoadingIndicator: "Spinner" },
+      "../../components/Screen": { ChristmasBackdrop: "ChristmasBackdrop" },
       "../../components/ScaledText": { ScaledText: "Text" },
       "../../components/ScaledTextInput": { ScaledTextInput: "Input" },
       "../../components/ScreenHeaderButton": { ScreenBackButton: "Back" },

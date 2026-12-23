@@ -15,6 +15,9 @@ function evaluate(source, dependencies, clock = Date) {
     if (id.endsWith('.png')) return id;
     if (id === '@/lib/display-date') return evaluate(read('src/lib/display-date.ts'), {});
     if (id === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
+    if (id.endsWith('/AppModal') && !Object.hasOwn(dependencies, id)) {
+      return { AppModal: dependencies['react-native']?.Modal ?? 'NativeModal' };
+    }
     assert.ok(id in dependencies, `Missing adapter ${id}`);
     return dependencies[id];
   }, clock);

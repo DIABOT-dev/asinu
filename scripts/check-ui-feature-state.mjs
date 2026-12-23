@@ -26,6 +26,9 @@ function evaluate(file, adapters, globals = {}, source = fs.readFileSync(file, "
       }
       if (id === "@/lib/display-date") return evaluate("src/lib/display-date.ts", {});
       if (id === '@/components/state/FeatureLoadingScreen') return { FeatureLoadingScreen: 'FeatureLoadingScreen', useFeatureLoading: Boolean };
+      if (id.endsWith('/AppModal') && !Object.hasOwn(adapters, id)) {
+        return { AppModal: adapters['react-native']?.Modal ?? 'NativeModal' };
+      }
       assert.ok(id in adapters, `Missing hook adapter ${id}`);
       return adapters[id];
     },
@@ -156,16 +159,25 @@ await test('shared spinners show visible loading text in Vietnamese and English'
   }
 });
 
-await test('feature loading announces localized indeterminate progress and honors reduced motion', () => {
-  for (const [language, expected, reducedMotion] of [
-    ['vi', 'Đang tải dữ liệu...', false],
-    ['en', 'Loading data...', true],
+const christmasLoadingImports = {
+  '../../features/christmas/ChristmasDecorations': { ChristmasDecorations: 'ChristmasDecorations' },
+  '../../features/christmas/ChristmasMascot': { ChristmasMascot: 'ChristmasMascot' },
+  '../../features/christmas/christmas.store': { useChristmasEnabled: () => false },
+  '../Screen': { Screen: 'Screen' },
+};
+
+await test('feature loading announces localized progress, honors reduced motion, and uses seasonal art only when enabled', () => {
+  for (const [language, expected, reducedMotion, christmas] of [
+    ['vi', 'Đang tải dữ liệu...', false, true],
+    ['en', 'Loading data...', true, false],
   ]) {
     const locale = JSON.parse(fs.readFileSync(`src/i18n/locales/${language}/common.json`, 'utf8'));
     let repeats = 0;
     let cancelled = 0;
     let cleanup;
     const { FeatureLoadingScreen } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
+      ...christmasLoadingImports,
+      '../../features/christmas/christmas.store': { useChristmasEnabled: () => christmas },
       react: { createContext: () => ({}), useContext: () => null, useEffect: effect => { cleanup = effect(); } },
       'expo-router': {},
       'react-native-safe-area-context': {},
@@ -188,12 +200,17 @@ await test('feature loading announces localized indeterminate progress and honor
       '../../../assets/images/profile/asinu-profile-mascot-v1.webp': 1,
     });
     const content = FeatureLoadingScreen({});
-    const { props } = content.type(content.props).props.children[0];
+    const frame = content.type(content.props);
+    const { props } = frame.props.children[0];
     assert.equal(props.accessibilityRole, 'progressbar');
     assert.deepEqual(props.accessibilityState, { busy: true });
     assert.equal(props.accessibilityLabel, expected);
     assert.equal(props.accessibilityValue, undefined);
     assert.equal(props.children.at(-1).props.children, expected);
+    assert.equal(props.children[0].type, christmas ? 'ChristmasMascot' : 'Image');
+    const background = frame.props.children[1];
+    assert.equal(Boolean(background), christmas);
+    if (background) assert.equal(background.props.children.props.children.type, 'ChristmasDecorations');
     assert.equal(repeats, reducedMotion ? 0 : 1);
     cleanup();
     assert.equal(cancelled, 1);
@@ -209,6 +226,7 @@ await test('feature loading covers only the first visit and preserves the active
   const backActions = [];
   let onBack = () => backActions.push('first');
   const { FeatureLoadingScope, FeatureLoadingScreen } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
+    ...christmasLoadingImports,
     react: {
       ...Object.fromEntries(Object.keys(r.hooks).map(name => [name, (...args) => r.hooks[name](...args)])),
       createContext: () => ({ Provider: 'Provider' }),
@@ -292,6 +310,7 @@ await test('feature loading waits for both the 2.3-second minimum and the reques
   let pending = false;
   let showBrand = true;
   const { useFeatureLoading: readLoadingState } = evaluate('src/components/state/FeatureLoadingScreen.tsx', {
+    ...christmasLoadingImports,
     react: { ...r.hooks, createContext: () => ({}), useContext: () => ({ showBrand }) },
     'expo-router': {},
     'react-native-safe-area-context': {},
