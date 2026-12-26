@@ -653,9 +653,8 @@ export function routeFromNotificationData(
     return "/(tabs)/home";
   }
   if (type === "reminder_evening_summary" || type === "reminder_log_evening") {
-    const firstMissing = data?.firstMissing as string;
-    if (firstMissing === "medication") return "/logs/medication";
-    return "/(tabs)/home";
+    if (data?.firstMissing === "medication") return "/logs/medication";
+    return type === "reminder_evening_summary" ? "/(tabs)/operations" : "/(tabs)/home";
   }
   if (type === "reminder_glucose") return "/logs/glucose";
   if (type === "reminder_bp") return "/logs/blood-pressure";

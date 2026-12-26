@@ -279,6 +279,13 @@ test('a family card push opens its own redemption and malformed links stay in co
     assert.equal(routeFromNotificationData({ type: 'coin_card', redemptionId }), '/coins');
   assert.equal(routeFromNotificationData({ type: 'coin_earned' }), '/coins');
 });
+test('evening summaries open health logging shortcuts or the medication log', () => {
+  const type = 'reminder_evening_summary';
+  assert.equal(routeFromNotificationData({ type, firstMissing: 'log' }), '/(tabs)/operations');
+  assert.equal(routeFromNotificationData({ type }), '/(tabs)/operations');
+  assert.equal(routeFromNotificationData({ type, firstMissing: 'medication' }), '/logs/medication');
+  assert.equal(routeFromNotificationData({ type: 'reminder_log_evening' }), '/(tabs)/home');
+});
 test('actual foreground push and notification-tap callbacks cannot duplicate the native call route', () => {
   assert.ok(incomingHandler && routeHandler);
   const h = harness();
