@@ -108,7 +108,7 @@
   "notificationPermRequired": "Bật thông báo nhắc nhở",
   "notificationPermDesc": "Thông báo là tùy chọn. Nếu để sau, bạn vẫn dùng Asinu bình thường và có thể bật lại trong Cài đặt.",
   "pushPermissionTitle": "Bật thông báo sức khỏe",
-  "pushPermissionDesc": "Nhận cảnh báo sức khỏe, lời mời vòng kết nối và nhắc nhở quan trọng từ Asinu.",
+  "pushPermissionDesc": "Nhận cảnh báo sức khỏe, lời mời Kết nối gia đình và nhắc nhở quan trọng từ Asinu.",
   "enableNotifications": "Bật thông báo",
   "pushAndCallsPermissionTitle": "Nhận thông báo và cuộc gọi check-in",
   "pushAndCallsPermissionDesc": "Nhận cảnh báo sức khỏe và lời nhắc từ Asinu. Sau khi bạn cho phép thông báo, Asinu sẽ mở Cài đặt còn thiếu để bạn bật chuông và hiển thị cuộc gọi khi máy khóa.",

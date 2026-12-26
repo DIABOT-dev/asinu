@@ -35,7 +35,7 @@
   "greetingSendConfirm": "Dùng {{count}} xu để gửi thiệp?",
   "greetingNoRecipients": "Chưa có người thân để gửi thiệp.",
   "greetingOpen": "Mở thiệp",
-  "greetingUnavailable": "Chưa mở được thiệp. Bạn thử lại nhé; thiệp chỉ dành cho người trong vòng kết nối hiện tại.",
+  "greetingUnavailable": "Chưa mở được thiệp. Bạn hãy thử lại nhé. Thiệp chỉ dành cho người thân đang kết nối.",
   "greetingPending": "Thiệp đang được gửi. Thông báo sẽ đến người thân trong khung giờ phù hợp.",
   "greetingRefunded": "Lượt gửi thiệp này đã được hoàn xu.",
   "greetingReceived": "Một chút quan tâm từ người thân, dành riêng cho bạn.",
