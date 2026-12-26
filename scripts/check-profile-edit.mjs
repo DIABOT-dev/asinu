@@ -120,6 +120,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     '@/components/LoadingIndicator': { LoadingIndicator: 'ActivityIndicator' },
     './ProfileFieldSheet': { ProfileFieldSheet: 'ProfileFieldSheet' },
     './AppPermissionsModal': { AppPermissionsModal: 'PermissionModal' },
+    './AppearancePickerModal': { AppearancePickerModal: 'AppearancePickerModal' },
     './measurement-ruler': evaluate(read('src/features/profile/measurement-ruler.ts')),
     './profile-fields': evaluate(read('src/features/profile/profile-fields.ts'), { './administrative-units': administrative }),
     react: { __esModule: true, default: hooks, ...hooks },
@@ -233,9 +234,10 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     '../../hooks/useThemeColors': { useThemeColors: () => ({ isDark, colors: isDark ? theme.darkColors : theme.lightColors }) },
   };
   const preference = evaluate(read('src/features/profile/ProfilePreferenceModal.tsx'), preferenceImports);
-  const pickerImports = { ...preferenceImports, './ProfilePreferenceModal': preference };
+  const pickerImports = { ...preferenceImports, './ProfilePreferenceModal': preference, react: imports.react };
   const { FontSizePickerModal } = evaluate(read('src/features/profile/FontSizePickerModal.tsx'), pickerImports);
   const { LanguagePickerModal } = evaluate(read('src/features/profile/LanguagePickerModal.tsx'), pickerImports);
+  const { AppearancePickerModal } = evaluate(read('src/features/profile/AppearancePickerModal.tsx'), pickerImports);
   const render = () => {
     let tree;
     let renders = 0;
@@ -257,6 +259,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
   const modal = () => nodes(render()).find(node => node.type === 'ProfileFieldSheet');
   const fontModal = () => preference.ProfilePreferenceModal(FontSizePickerModal(nodes(render()).find(node => node.type === 'FontSizePickerModal').props).props);
   const languageModal = () => preference.ProfilePreferenceModal(LanguagePickerModal(nodes(render()).find(node => node.type === 'LanguagePickerModal').props).props);
+  const appearanceModal = () => preference.ProfilePreferenceModal(AppearancePickerModal(nodes(render()).find(node => node.type === 'AppearancePickerModal').props).props);
   const showPersonalInformation = () => { personalInformation = true; return render(); };
   const open = () => {
     const page = showPersonalInformation();
@@ -273,7 +276,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
     const cleanup = focusEffects.map(effect => effect());
     return () => cleanup.forEach(dispose => dispose?.());
   };
-  return { render, showPersonalInformation, modal, fontModal, languageModal, open, toggleSection, focus, calls,
+  return { render, showPersonalInformation, modal, fontModal, languageModal, appearanceModal, open, toggleSection, focus, calls,
     enableChristmasOnServer: (enabled) => { flags.christmas_theme = { enabled }; },
     setPublicChristmasAppearance: async (enabled) => {
       publicChristmasSetting = enabled;
@@ -286,28 +289,38 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
 
 let checks = 0;
 async function test(label, run) { await run(); checks++; console.log(`PASS ${label}`); }
-await test('the profile Christmas preference yields to the backend and resumes the saved preference', async () => {
+await test('Appearance has its own Default and Christmas choices and preserves the saved choice when Christmas is paused', async () => {
   const h = harness({ standalone: true });
-  h.toggleSection(h.t('sectionPreferences'));
-  const control = () => nodes(h.render()).find(node => node.props.testID === 'christmas-theme-switch').props;
-  assert.equal(control().disabled, true);
-  assert.equal(control().value, false);
+  const entry = () => nodes(h.render()).find(node => node.props.accessibilityLabel === h.ts('appearance'));
+  const options = () => nodes(h.appearanceModal()).filter(node => node.props.accessibilityRole === 'radio');
+  const selected = () => options().find(node => node.props.accessibilityState.checked).props.accessibilityLabel;
+  const [normal, noel] = ['appearanceDefault', 'christmasTheme'].map(h.ts);
+  const menu = nodes(h.toggleSection(h.t('sectionPreferences'))).find(node => node.props.testID === 'profile-group-preferences');
+  assert.ok(!nodes(menu).some(node => node.props.accessibilityLabel === h.ts('appearance')));
+  entry().props.onPress();
+  assert.equal(h.appearanceModal().props.visible, true);
+  assert.deepEqual(options().map(option => option.props.accessibilityLabel), [normal, noel]);
+  assert.equal(selected(), normal);
+  assert.equal(options()[1].props.disabled, true);
   h.enableChristmasOnServer(true);
-  assert.equal(control().value, true);
-  control().onValueChange(false);
-  assert.equal(control().value, false);
-  control().onValueChange(true);
+  assert.equal(selected(), noel);
+  options()[0].props.onPress();
+  assert.equal(h.appearanceModal().props.visible, false);
+  assert.equal(entry().props.accessibilityValue.text, normal);
+  entry().props.onPress();
+  options()[1].props.onPress();
+  assert.equal(entry().props.accessibilityValue.text, noel);
   h.enableChristmasOnServer(false);
-  assert.equal(control().disabled, true);
-  assert.equal(control().value, false);
+  assert.equal(options()[1].props.disabled, true);
+  assert.equal(selected(), normal);
   assert.equal(nodes(h.render()).find(node => node.type === 'Screen').props.christmas, false);
   h.enableChristmasOnServer(true);
-  assert.equal(control().value, true);
+  assert.equal(selected(), noel);
   await h.setPublicChristmasAppearance(false);
-  assert.equal(control().value, false);
-  assert.equal(control().disabled, true);
+  assert.equal(selected(), normal);
+  assert.equal(options()[1].props.disabled, true);
   await h.setPublicChristmasAppearance(true);
-  assert.equal(control().value, true);
+  assert.equal(selected(), noel);
 });
 await test('personal settings open as a standalone page with a back button above the avatar', () => {
   const h = harness({ standalone: true });
@@ -342,7 +355,7 @@ for (const language of ['vi', 'en']) {
     const menu = nodes(h.render()).find(node => node.type === 'ScrollView');
     const entries = nodes(menu).filter(node => ['button', 'link'].includes(node.props.accessibilityRole));
     assert.deepEqual(entries.map(node => node.props.accessibilityLabel), [
-      h.t('personalInfo'), h.t('sectionPreferences'), h.t('supportHotline'),
+      h.t('personalInfo'), h.t('sectionPreferences'), h.ts('appearance'), h.t('supportHotline'),
       h.t('rateApp'), h.t('sectionPolicies'), h.ts('privacyCenterTitle'), h.ts('deleteAccount'), h.t('logout'),
     ]);
     const hotline = entries.find(node => node.props.accessibilityLabel === h.t('supportHotline'));
@@ -546,7 +559,7 @@ for (const language of ['vi', 'en']) {
       assert.ok(!all.some(node => node.props.accessibilityLabel === h.t('sectionData')));
       for (const type of ['TaskReminderPermission', 'SpecialistSharingPermission', 'ReminderSettingsEntry', 'AiDataConsentModal'])
         assert.ok(!all.some(node => node.type === type));
-      assert.ok(!all.some(node => node.type === 'Switch' && node.props.testID !== 'christmas-theme-switch'));
+      assert.ok(!all.some(node => node.type === 'Switch'));
     });
     await test(`${language}/${isDark ? 'dark' : 'light'}: expanding preferences shows both controls and preserves their selections`, () => {
       const h = harness({ language, isDark });
@@ -555,7 +568,10 @@ for (const language of ['vi', 'en']) {
         && node.props.accessibilityLabel === h.ts(key));
       const groups = () => nodes(nodes(h.render()).find(node => node.type === 'ScrollView'))
         .filter(node => node.props.accessibilityRole === 'radiogroup');
-      const fontOptions = () => nodes(h.fontModal()).filter(node => node.props.accessibilityRole === 'radio');
+      const slider = () => nodes(h.fontModal()).find(node => node.props.accessibilityRole === 'adjustable');
+      const activeStep = () => nodes(slider(), true).find(node => node.type === 'Text' &&
+        Object.assign({}, ...node.props.style).fontWeight === '700').props.children;
+      const touchAt = (locationX) => ({ nativeEvent: { locationX } });
       const languageOptions = () => nodes(h.languageModal()).filter(node => node.props.accessibilityRole === 'radio');
       assert.equal(control('fontSize'), undefined);
       assert.equal(control('language'), undefined);
@@ -566,21 +582,37 @@ for (const language of ['vi', 'en']) {
       assert.equal(groups().length, 0, 'Font choices must not expand inside the profile page');
       assert.equal(h.fontModal().type, 'Modal');
       assert.equal(h.fontModal().props.visible, true);
-      assert.equal(fontOptions().length, 4);
-      const previews = nodes(h.fontModal()).filter(node => node.type === 'NativeText' && node.props.children === h.ts('fontPreview'));
-      assert.deepEqual(previews.map(node => Object.assign({}, ...node.props.style).fontSize), [14, 16, 18, 20]);
-      assert.ok(previews.every(node => node.props.allowFontScaling === false), 'A preview must use its target size rather than multiplying the current scale again');
-      assert.equal(fontOptions().find(node => node.props.accessibilityState.checked).props.accessibilityLabel, h.ts('fontNormal'));
+      assert.ok(!text(h.fontModal()).includes(h.ts('fontPreview')));
+      assert.deepEqual(slider().props.accessibilityValue, { min: 1, max: 4, now: 2, text: h.ts('fontNormal') });
+      assert.equal(slider().props.onStartShouldSetResponder(), false);
+      slider().props.onLayout({ nativeEvent: { layout: { width: 320 } } });
+      assert.equal(slider().props.onStartShouldSetResponder(), true);
+      slider().props.onResponderGrant(touchAt(120));
+      for (const [position, labelKey] of [[40, 'fontSmall'], [120, 'fontNormal'], [200, 'fontLarge'], [280, 'fontXLarge']]) {
+        slider().props.onResponderMove(touchAt(position));
+        assert.equal(activeStep(), h.ts(labelKey));
+      }
+      assert.deepEqual(h.calls.fontSizes, [], 'Dragging only moves the slider until release');
+      slider().props.onResponderTerminate();
+      assert.equal(activeStep(), h.ts('fontNormal'));
       assert.equal(nodes(h.render()).filter(node => node.type === 'Modal' && node.props.visible).length, 0);
-      fontOptions().find(node => node.props.accessibilityLabel === h.ts('fontLarge')).props.onPress();
+      slider().props.onResponderGrant(touchAt(120));
+      slider().props.onResponderRelease(touchAt(205));
       assert.deepEqual(h.calls.fontSizes, ['large']);
-      assert.equal(h.fontModal().props.visible, false);
+      assert.equal(h.fontModal().props.visible, true);
       assert.equal(control('fontSize').props.accessibilityValue.text, h.ts('fontLarge'));
+      assert.equal(slider().props.accessibilityValue.text, h.ts('fontLarge'));
+      const adjust = (actionName) => slider().props.onAccessibilityAction({ nativeEvent: { actionName } });
+      adjust('increment');
+      adjust('increment');
+      adjust('decrement');
+      assert.deepEqual(h.calls.fontSizes, ['large', 'xlarge', 'large']);
+      h.fontModal().props.onRequestClose();
       control('fontSize').props.onPress();
-      assert.equal(fontOptions().find(node => node.props.accessibilityState.checked).props.accessibilityLabel, h.ts('fontLarge'));
+      assert.equal(slider().props.accessibilityValue.text, h.ts('fontLarge'));
       h.fontModal().props.onRequestClose();
       assert.equal(h.fontModal().props.visible, false);
-      assert.deepEqual(h.calls.fontSizes, ['large'], 'Dismissing the modal must not change the preference');
+      assert.deepEqual(h.calls.fontSizes, ['large', 'xlarge', 'large'], 'Dismissing the modal must not change the preference');
       control('language').props.onPress();
       assert.equal(groups().length, 0);
       assert.equal(h.languageModal().props.visible, true);

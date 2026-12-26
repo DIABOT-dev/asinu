@@ -120,10 +120,10 @@ export function ProfileFieldSheet({
       : null);
   const disabled =
     readOnlyPhone || saving || spinning || !changed || Boolean(invalid);
-  const setValue = (next: ProfileFieldDraft) => {
+  const setValue = (next: ProfileFieldDraft, removeSavedIdentifier = false) => {
     if (readOnlyPhone || busy.current || !active.current) return;
     setError(null);
-    setRemovingIdentifier(false);
+    setRemovingIdentifier(removeSavedIdentifier);
     setDraft(next);
   };
   const address = draft as ProfileAddress;
@@ -257,6 +257,10 @@ export function ProfileFieldSheet({
     setError(null);
   };
   const textField = ["name", "phone", "nationalIdentifier"].includes(field);
+  const isNationalIdentifier = field === "nationalIdentifier";
+  const hasSavedIdentifier = isNationalIdentifier && Boolean(profile.nationalIdentifierLast4);
+  const hasDraftText = String(draft).length > 0;
+  const showsSavedIdentifier = hasSavedIdentifier && !removingIdentifier && !hasDraftText;
   const parts = dateParts(String(draft));
   const rowHeight = Math.max(44, Math.round(scaledSize.lg * 1.6));
   const wheel = (part: "day" | "month" | "year", values: number[]) => (
@@ -459,13 +463,17 @@ export function ProfileFieldSheet({
                     onChangeText={setValue}
                     editable={!saving && !readOnlyPhone}
                     autoCapitalize={field === "name" ? "words" : "none"}
-                    autoComplete={field === "nationalIdentifier" ? "off" : undefined}
-                    secureTextEntry={field === "nationalIdentifier"}
-                    placeholder={field === "nationalIdentifier" ? t("nationalIdentifierPlaceholder") : undefined}
+                    autoComplete={isNationalIdentifier ? "off" : undefined}
+                    secureTextEntry={isNationalIdentifier}
+                    placeholder={
+                      showsSavedIdentifier ? "•".repeat(12)
+                        : isNationalIdentifier ? t("nationalIdentifierPlaceholder") : undefined
+                    }
+                    placeholderTextColor={showsSavedIdentifier ? colors.textPrimary : undefined}
                     keyboardType={
                       field === "phone"
                         ? "phone-pad"
-                        : field === "nationalIdentifier"
+                        : isNationalIdentifier
                         ? "number-pad"
                         : field === "name"
                         ? "default"
@@ -476,13 +484,14 @@ export function ProfileFieldSheet({
                       void save();
                     }}
                   />
-                  {!readOnlyPhone && String(draft).length > 0 && (
+                  {!readOnlyPhone && (hasDraftText || showsSavedIdentifier) && (
                     <Pressable
                       style={styles.closeButton}
-                      onPress={() => setValue("")}
+                      onPress={() => setValue("", hasSavedIdentifier)}
                       disabled={saving}
                       accessibilityRole="button"
-                      accessibilityLabel={t("clearField")}
+                      accessibilityLabel={t(hasSavedIdentifier ? "nationalIdentifierRemove" : "clearField")}
+                      accessibilityHint={hasSavedIdentifier ? t("nationalIdentifierRemoveHint") : undefined}
                     >
                       <Ionicons
                         name="close-circle"
@@ -492,28 +501,6 @@ export function ProfileFieldSheet({
                     </Pressable>
                   )}
                 </View>
-              )}
-              {field === "nationalIdentifier" && (
-                <>
-                  <Text style={styles.fieldHint}>
-                    {removingIdentifier
-                      ? t("nationalIdentifierRemoveHint")
-                      : t("nationalIdentifierHint")}
-                  </Text>
-                  {profile.nationalIdentifierLast4 && !removingIdentifier && (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t("nationalIdentifierRemove")}
-                      disabled={saving}
-                      onPress={() => {
-                        setValue("");
-                        setRemovingIdentifier(true);
-                      }}
-                    >
-                      <Text style={styles.identifierRemove}>{t("nationalIdentifierRemove")}</Text>
-                    </Pressable>
-                  )}
-                </>
               )}
               {(field === "heightCm" || field === "weightKg") && (
                 <MeasurementRuler
@@ -964,8 +951,6 @@ function createStyles(
       color: colors.textPrimary,
     },
     streetInput: { minHeight: 56, textAlignVertical: "center" },
-    fieldHint: { color: colors.textSecondary, fontSize: 14 },
-    identifierRemove: { color: colors.danger, fontSize: 14, paddingVertical: 12 },
     error: { color: colors.danger, fontSize: 14 },
     saveButton: {
       minHeight: 52,

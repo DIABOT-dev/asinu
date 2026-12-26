@@ -20,7 +20,7 @@ export function renderChristmasScreenLayout({ children, route }: { children: Rea
     children,
     route,
     decoration: decorate
-      ? <ChristmasDecorations home={route.name === 'home/index'} edgeOnly={edgeOnlyRoutes.has(route.name)} />
+      ? <ChristmasDecorations edgeOnly={edgeOnlyRoutes.has(route.name)} />
       : undefined,
   });
 }

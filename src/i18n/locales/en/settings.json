@@ -1,6 +1,8 @@
 {
   "title": "Settings",
-  "christmasTheme": "Christmas theme",
+  "appearance": "Appearance",
+  "appearanceDefault": "Default",
+  "christmasTheme": "Christmas",
   "christmasThemeUnavailable": "The Christmas theme is paused by Asinu",
   "doctorConsultation": "Consult a specialist",
   "doctorConsultationHistory": "Consultation history",

@@ -37,6 +37,8 @@ import { GuideScrollScope, GuideTarget } from '../../../src/features/guidance/Gu
 import { useAuthStore } from '../../../src/features/auth/auth.store';
 import { useFlagsStore } from '../../../src/features/app-config/flags.store';
 import { useChristmasEnabled } from '../../../src/features/christmas/christmas.store';
+import { ChristmasWalk } from '../../../src/features/christmas/ChristmasWalk';
+import { useChristmasWalk } from '../../../src/features/christmas/useChristmasWalk';
 import { useHomeViewModel } from '../../../src/features/home/home.vm';
 import { LogEntry } from '../../../src/features/logs/logs.store';
 import { useScaledTypography } from '../../../src/hooks/useScaledTypography';
@@ -608,6 +610,9 @@ export default function HomeScreen() {
   const [healthFeedItems, setHealthFeedItems] = useState<any[]>([]);
   const { hiddenIds: hiddenFeedIds } = useHealthFeedDismissals();
   const visibleHealthFeedItems = healthFeedItems.filter(item => !hiddenFeedIds.has(String(item.id)));
+  const isHealthFeedWarning = (item: (typeof healthFeedItems)[number]) =>
+    item.severity_level === 'warning' || item.priority >= 100;
+  const hasHealthFeedWarning = healthFeedVisible && visibleHealthFeedItems.some(isHealthFeedWarning);
 
   const refreshHealthFeed = useCallback(async () => {
     if (!profileId || !sessionToken) return;
@@ -667,6 +672,11 @@ export default function HomeScreen() {
   const showInitialLoading = useFeatureLoading(initialLoadPending);
   const noDataError =
     (logsError === 'no-data' || missionsError === 'no-data') && !hasData;
+  const tabBarHeight = getBottomTabBarHeight(insets.bottom);
+  const { walking: showChristmasWalk, finish: finishChristmasWalk } = useChristmasWalk(
+    'home',
+    christmas && !showInitialLoading && !showAlreadyDoneModal && !showEarlySignal && !isOffline && !hasHealthFeedWarning,
+  );
 
   const renderHealthFeedBlock = () => {
     if (!healthFeedVisible) return null;
@@ -689,7 +699,7 @@ export default function HomeScreen() {
         {visibleHealthFeedItems.length > 0 ? (
           <HomeHealthFeedCarousel items={visibleHealthFeedItems} renderItem={(item) => {
               const isRead = !!item.read_at;
-              const isWarning = item.severity_level === 'warning' || item.priority >= 100;
+              const isWarning = isHealthFeedWarning(item);
 
               const handleHomePress = async (i: any) => {
                 try {
@@ -853,7 +863,7 @@ export default function HomeScreen() {
         onRefresh={handleRefresh}
         contentContainerStyle={[
           styles.container,
-          { paddingTop: padTop, paddingBottom: getBottomTabBarHeight(insets.bottom) + spacing.lg },
+          { paddingTop: padTop, paddingBottom: tabBarHeight + spacing.lg },
           showInitialLoading && { flexGrow: 1 },
         ]}
         showsVerticalScrollIndicator={false}
@@ -1077,6 +1087,7 @@ export default function HomeScreen() {
         )}
       </RippleRefreshScrollView>
       </GuideScrollScope>
+      {showChristmasWalk && <ChristmasWalk bottomInset={tabBarHeight + 2} onFinish={finishChristmasWalk} />}
     </Screen>
   );
 }

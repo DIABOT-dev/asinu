@@ -23,7 +23,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Switch,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -57,6 +56,7 @@ import { useLanguageStore } from "../../../src/stores/language.store";
 import { setPendingToast, showToast } from "../../../src/stores/toast.store";
 import { colors, getBottomTabBarHeight, spacing } from "../../../src/styles";
 import { AppPermissionsModal } from "./AppPermissionsModal";
+import { AppearancePickerModal } from "./AppearancePickerModal";
 import { ProfileFieldSheet } from "./ProfileFieldSheet";
 import {
   formatProfileAddress,
@@ -106,7 +106,7 @@ export default function ProfileScreen({
 
   // Modals & Popups
   const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const [preferencePicker, setPreferencePicker] = useState<"font" | "language" | null>(null);
+  const [preferencePicker, setPreferencePicker] = useState<"font" | "language" | "appearance" | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [permissionDialog, setPermissionDialog] = useState<"unopened" | "open" | "closed">("unopened");
@@ -159,6 +159,7 @@ export default function ProfileScreen({
     expanded,
     role = "button",
     hint,
+    value,
   }: {
     title: string;
     icon: React.ComponentProps<typeof Ionicons>["name"];
@@ -166,6 +167,7 @@ export default function ProfileScreen({
     expanded?: boolean;
     role?: "button" | "link";
     hint?: string;
+    value?: string;
   }) => (
     <TouchableOpacity
       style={[styles.menuSection, styles.sectionHeaderRow]}
@@ -174,6 +176,7 @@ export default function ProfileScreen({
       accessibilityRole={role}
       accessibilityLabel={title}
       accessibilityHint={hint}
+      accessibilityValue={value ? { text: value } : undefined}
       accessibilityState={expanded === undefined ? undefined : { expanded }}
     >
       <View style={styles.sectionHeaderLeft}>
@@ -187,6 +190,7 @@ export default function ProfileScreen({
           {title}
         </Text>
       </View>
+      {value && <Text allowFontScaling style={[styles.rowMeta, styles.menuValue]}>{value}</Text>}
       {expanded !== undefined && (
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-forward"}
@@ -699,7 +703,7 @@ export default function ProfileScreen({
                 })}
                 {renderDropdown(
                   "preferences",
-                  <>{preferences.map(({ picker, label, icon, value }) => (
+                  preferences.map(({ picker, label, icon, value }) => (
                     <TouchableOpacity
                       key={picker}
                       style={styles.actionCard}
@@ -719,30 +723,15 @@ export default function ProfileScreen({
                         <Text allowFontScaling style={styles.rowMeta}>{value}</Text>
                       </View>
                     </TouchableOpacity>
-                  ))}
-                    <View style={styles.actionCard}>
-                      <View style={styles.rowIconWrap}>
-                        <Ionicons name="snow-outline" size={24} color={colors.primaryText} accessible={false} />
-                      </View>
-                      <View style={styles.preferenceRowText}>
-                        <Text allowFontScaling style={[styles.sectionHeading, styles.preferenceLabel]}>
-                          {ts("christmasTheme")}
-                        </Text>
-                        {!christmasAvailable && <Text allowFontScaling style={styles.rowMeta}>{ts("christmasThemeUnavailable")}</Text>}
-                      </View>
-                      <Switch
-                        testID="christmas-theme-switch"
-                        accessibilityLabel={ts("christmasTheme")}
-                        accessibilityHint={christmasAvailable ? undefined : ts("christmasThemeUnavailable")}
-                        value={christmas}
-                        disabled={!christmasLoaded || !christmasAvailable}
-                        onValueChange={setChristmasEnabled}
-                        trackColor={{ false: colors.border, true: colors.primary }}
-                      />
-                    </View>
-                  </>
+                  ))
                 )}
               </View>
+              {renderMenuRow({
+                title: ts("appearance"),
+                icon: "color-palette-outline",
+                value: ts(christmas ? "christmasTheme" : "appearanceDefault"),
+                onPress: () => setPreferencePicker("appearance"),
+              })}
               {renderMenuRow({
                 title: t("supportHotline"),
                 icon: "headset-outline",
@@ -902,10 +891,7 @@ export default function ProfileScreen({
       <FontSizePickerModal
         visible={preferencePicker === "font"}
         value={fontScale}
-        onSelect={(size) => {
-          setFontScale(size);
-          setPreferencePicker(null);
-        }}
+        onSelect={setFontScale}
         onClose={() => setPreferencePicker(null)}
       />
 
@@ -914,6 +900,18 @@ export default function ProfileScreen({
         value={language}
         onSelect={(lang) => {
           setLanguage(lang);
+          setPreferencePicker(null);
+        }}
+        onClose={() => setPreferencePicker(null)}
+      />
+
+      <AppearancePickerModal
+        visible={preferencePicker === "appearance"}
+        christmas={christmas}
+        christmasAvailable={christmasAvailable}
+        loaded={christmasLoaded}
+        onSelect={(enabled) => {
+          setChristmasEnabled(enabled);
           setPreferencePicker(null);
         }}
         onClose={() => setPreferencePicker(null)}
@@ -1291,6 +1289,7 @@ function createStyles(
       fontSize: 13,
       color: textSecondaryCol,
     },
+    menuValue: { textAlign: "right", flexShrink: 1 },
     preferenceRowText: { flex: 1, gap: 2 },
     preferenceLabel: { fontSize: 15 },
     deleteAccountText: { color: colors.danger },

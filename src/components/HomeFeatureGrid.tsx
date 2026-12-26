@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
+import React, { useState, type ReactNode } from 'react';
+import { Image, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { ScaledText as Text } from './ScaledText';
@@ -10,6 +10,8 @@ import { HealthCoinIcon } from '../features/v21/HealthCoinIcon';
 import { isJournalScreenEnabled } from '../features/logs/logging-availability';
 import { QuickActionTile } from './QuickActionTile';
 import { isDoctorCareEnabled, isExpertConsultationEnabled } from '../lib/appEnv';
+import { ChristmasGiftArtwork } from '../features/christmas/ChristmasArtwork';
+import { ChristmasIcon } from '../features/christmas/ChristmasIcon';
 
 const actions = [
   {
@@ -103,9 +105,15 @@ const featureGroups = [
 export function HomeFeatureGrid({
   medicationEnabled,
   coinsEnabled,
+  christmas = false,
+  onRewardsLayout,
+  renderRewardsWalk,
 }: {
   medicationEnabled: boolean;
   coinsEnabled: boolean;
+  christmas?: boolean;
+  onRewardsLayout?: (event: LayoutChangeEvent) => void;
+  renderRewardsWalk?: (giftX: number, giftTileTop: number) => ReactNode;
 }) {
   const { t } = useTranslation('home');
   const router = useGuardedRouter();
@@ -113,6 +121,7 @@ export function HomeFeatureGrid({
   const { width, fontScale } = useWindowDimensions();
   const multiplier = useFontSizeStore((state) => state.multiplier);
   const [measuredWidth, setMeasuredWidth] = useState(0);
+  const [giftTileTop, setGiftTileTop] = useState(0);
   const availableWidth = Math.min(measuredWidth || width - 32, width - 32);
   const textScale = multiplier * fontScale;
   const columns =
@@ -139,12 +148,17 @@ export function HomeFeatureGrid({
         const items = group.actions.flatMap((id) =>
           visible.filter((action) => action.id === id)
         );
-        if (!items.length) return null;
+        if (!items.length) {
+          return null;
+        }
+        const giftIndex = items.findIndex((action) => action.id === 'giftHistory');
+        const giftX = (giftIndex % columns) * (tileWidth + 12) + tileWidth / 2;
         return (
           <View
             key={group.id}
             testID={`operations-group-${group.id}`}
             style={styles.group}
+            onLayout={group.id === 'rewards' ? onRewardsLayout : undefined}
           >
             <Text
               allowFontScaling
@@ -158,36 +172,31 @@ export function HomeFeatureGrid({
               )}
             </Text>
             <View style={styles.grid}>
-              {items.map((action) => (
-                <QuickActionTile
-                  key={action.id}
-                  testID={`home-feature-${action.id}`}
-                  label={t(`quickActions.${action.id}`)}
-                  framed={action.id !== 'expert' && action.id !== 'specialistDirectory'}
-                  onPress={() => router.push(action.route)}
-                  style={{ width: tileWidth }}
-                  icon={
-                    'image' in action ? (
-                      <Image
-                        source={action.image}
-                        accessible={false}
-                        resizeMode="contain"
-                        resizeMethod="resize"
-                        style={styles.image}
-                      />
-                    ) : action.id === 'coins' ? (
-                      <HealthCoinIcon size={44} />
-                    ) : (
-                      <Ionicons
-                        name={'icon' in action ? action.icon : 'call-outline'}
-                        size={36}
-                        color={colors.primaryText}
-                        accessible={false}
-                      />
-                    )
-                  }
-                />
-              ))}
+              {items.map((action) => {
+                const icon = 'image' in action ? (
+                  <Image source={action.image} accessible={false} resizeMode="contain" resizeMethod="resize" style={styles.image} />
+                ) : action.id === 'coins' ? (
+                  <HealthCoinIcon size={44} />
+                ) : (
+                  <Ionicons name={'icon' in action ? action.icon : 'call-outline'} size={36} color={colors.primaryText} accessible={false} />
+                );
+                const seasonalIcon = action.id === 'giftHistory' ? <ChristmasGiftArtwork size={54} /> : (
+                  <ChristmasIcon size={54} name={action.id === 'journal' ? 'healthHistory' : action.id} />
+                );
+                return (
+                  <QuickActionTile
+                    key={action.id}
+                    testID={`home-feature-${action.id}`}
+                    label={t(`quickActions.${action.id}`)}
+                    framed={action.id !== 'expert' && action.id !== 'specialistDirectory'}
+                    onPress={() => router.push(action.route)}
+                    onLayout={action.id === 'giftHistory' ? ({ nativeEvent }) => setGiftTileTop(nativeEvent.layout.y) : undefined}
+                    style={{ width: tileWidth }}
+                    icon={christmas ? seasonalIcon : icon}
+                  />
+                );
+              })}
+              {giftIndex >= 0 && renderRewardsWalk?.(giftX, giftTileTop)}
             </View>
           </View>
         );

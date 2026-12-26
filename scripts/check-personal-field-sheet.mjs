@@ -317,6 +317,10 @@ await test("VNID preserves leading zeroes, masks the value, and removes it only 
   const h = harness("nationalIdentifier", { profile: existing });
   assert.equal(h.input().props.value, "");
   assert.equal(h.input().props.secureTextEntry, true);
+  assert.equal(h.input().props.placeholder, "•".repeat(12));
+  assert.ok(!text(h.render()).includes(h.t("nationalIdentifierRemove")));
+  await h.save();
+  assert.deepEqual(h.calls.updates, []);
   h.change("0000000042378");
   assert.equal(h.saveButton().props.disabled, true);
   h.change("000000004238");
@@ -327,10 +331,18 @@ await test("VNID preserves leading zeroes, masks the value, and removes it only 
 
   const clearing = harness("nationalIdentifier", { profile: existing });
   clearing.button(clearing.t("nationalIdentifierRemove")).props.onPress();
+  assert.equal(clearing.input().props.placeholder, clearing.t("nationalIdentifierPlaceholder"));
+  assert.equal(clearing.button(clearing.t("nationalIdentifierRemove")), undefined);
   assert.deepEqual(clearing.calls.updates, []);
   await clearing.save();
   assert.deepEqual(clearing.calls.updates, [{ nationalIdentifier: null }]);
   assert.equal(clearing.calls.writes[0].nationalIdentifierLast4, null);
+
+  const replacement = harness("nationalIdentifier", { profile: existing });
+  replacement.button(replacement.t("nationalIdentifierRemove")).props.onPress();
+  replacement.change("000000004239");
+  await replacement.save();
+  assert.deepEqual(replacement.calls.updates, [{ nationalIdentifier: "000000004239" }]);
 });
 
 for (const language of ["vi", "en"])

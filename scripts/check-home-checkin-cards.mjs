@@ -45,7 +45,7 @@ const flush = async () => {
 };
 
 function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, fontScale = 1,
-  medicationEnabled = true, coinsEnabled = true, expertEnabled = true, careEnabled = false } = {}) {
+  medicationEnabled = true, coinsEnabled = true, expertEnabled = true, careEnabled = false, christmas = false } = {}) {
   const pushes = [], catalog = JSON.parse(read(`src/i18n/locales/${language}/home.json`)).quickActions;
   let cursor = 0;
   const slots = [];
@@ -82,10 +82,15 @@ function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, font
     '../hooks/useThemeColors': { useThemeColors: () => ({ colors: palette, isDark: false }) },
     '../stores/font-size.store': { useFontSizeStore: select => select({ multiplier }) },
     '../features/v21/HealthCoinIcon': { HealthCoinIcon: 'GoldCoin' },
+    '../features/christmas/ChristmasArtwork': { ChristmasGiftArtwork: 'ChristmasGiftArtwork' },
+    '../features/christmas/ChristmasIcon': { ChristmasIcon: 'ChristmasIcon' },
   });
   const render = () => {
     cursor = 0;
-    return HomeFeatureGrid({ medicationEnabled, coinsEnabled });
+    return HomeFeatureGrid({
+      medicationEnabled, coinsEnabled, christmas,
+      renderRewardsWalk: christmas ? (giftX, giftTileTop) => jsx('ChristmasWalk', { giftX, giftTileTop }) : undefined,
+    });
   };
   const nodes = tree => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(nodes)
     : typeof tree.type === 'function' ? nodes(tree.type(tree.props))
@@ -93,6 +98,50 @@ function featureGridHarness({ language = 'vi', width = 393, multiplier = 1, font
   const tiles = () => nodes(render()).filter(node => node.type === 'Pressable' && node.props.testID && !node.props.testID.startsWith('home-feature-page-'));
   return { render, nodes, tiles, pushes };
 }
+
+await test('Christmas icons preserve utility destinations and the gift lands over its tile column', () => {
+  for (const width of [320, 393]) {
+    const h = featureGridHarness({ width, christmas: true });
+    const buttons = h.tiles();
+    const gift = buttons.find(button => button.props.testID === 'home-feature-giftHistory');
+    assert.ok(h.nodes(gift).some(node => node.type === 'ChristmasGiftArtwork'));
+    for (const button of buttons.filter(button => button !== gift)) {
+      const action = button.props.testID.replace('home-feature-', '');
+      const artwork = h.nodes(button).find(node => node.type === 'ChristmasIcon');
+      assert.equal(artwork?.props.name, action);
+    }
+    gift.props.onPress();
+    assert.equal(h.pushes.at(-1), '/checkin-rewards/history');
+    const tileTop = width === 320 ? 132 : 0;
+    gift.props.onLayout({ nativeEvent: { layout: { y: tileTop } } });
+    const walker = h.nodes(h.render()).find(node => node.type === 'ChristmasWalk');
+    const tileWidth = flatten(gift.props.style({ pressed: false })).width;
+    const giftColumn = width === 320 ? 0 : 3;
+    assert.equal(walker.props.giftX, giftColumn * (tileWidth + 12) + tileWidth / 2);
+    assert.equal(walker.props.giftTileTop, tileTop);
+  }
+  const normal = featureGridHarness();
+  assert.ok(normal.nodes(normal.render()).every(node => !node.type?.startsWith?.('Christmas')));
+});
+
+await test('the walkway takes no layout space and passes touches through on Home and Rewards', () => {
+  const { ChristmasWalk, christmasWalkHeight } = evaluate(read('src/features/christmas/ChristmasWalk.tsx'), {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    react: { useState: () => [0, () => {}] },
+    'react-native': { View: 'View', StyleSheet: { create: value => value, hairlineWidth: 1 } },
+    'react-native-reanimated': {}, 'react-native-worklets': {},
+    '@expo/vector-icons': {}, 'react-i18next': {}, '../../hooks/useThemeColors': {},
+    './ChristmasArtwork': {}, './ChristmasMascot': {},
+  });
+  const home = ChristmasWalk({ bottomInset: 84 });
+  const rewards = ChristmasWalk({ giftX: 150, giftTileTop: 132 });
+  for (const overlay of [home, rewards]) {
+    assert.equal(overlay.props.pointerEvents, 'none');
+    assert.equal(flatten(overlay.props.style).position, 'absolute');
+  }
+  assert.equal(flatten(home.props.style).bottom, 84);
+  assert.equal(flatten(rewards.props.style).top, 132 - christmasWalkHeight + 4);
+});
 
 for (const language of ['vi', 'en']) {
   await test(`${language}: Action groups expose the real destinations with labels and a gold coin`, () => {
@@ -185,6 +234,7 @@ await test('consultation and directory use distinct illustrations', () => {
 
 await test('the old Quick actions permissions link redirects to Profile', () => {
   const { default: OperationsScreen } = evaluate(read('src/features/operations/OperationsScreen.tsx'), {
+    react: {},
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { StyleSheet: { create: value => value } },
     'expo-router': { Redirect: 'Redirect', useLocalSearchParams: () => ({ assistant_permissions: '1' }) },
@@ -198,6 +248,8 @@ await test('the old Quick actions permissions link redirects to Profile', () => 
     '../profile/ProfileHealthcareBackground': { ProfileHealthcareBackground: 'Background' },
     '../v21/V21HomeCard': { V21HomeCard: 'V21HomeCard' },
     '../christmas/christmas.store': { useChristmasEnabled: () => false },
+    '../christmas/ChristmasWalk': { ChristmasWalk: 'ChristmasWalk', christmasWalkHeight: 96 },
+    '../christmas/useChristmasWalk': {},
   });
   const redirect = OperationsScreen();
   assert.equal(redirect.type, 'Redirect');
@@ -230,7 +282,7 @@ await test('Home avatar opens standalone settings and a failed photo falls back 
   const home = read('app/(tabs)/home/index.tsx');
   assert.ok(home.includes('<HomeProfileAvatar profile={profile} />'));
   assert.ok(!home.includes('<HomeFeatureGrid'));
-  assert.ok(read('src/features/operations/OperationsScreen.tsx').includes('<HomeFeatureGrid {...access} />'));
+  assert.match(read('src/features/operations/OperationsScreen.tsx'), /<HomeFeatureGrid\s+\{\.\.\.access\}/);
 });
 await test('legacy profile links, assistant destinations and protected standalone settings remain reachable', () => {
   const routes = evaluate(read('src/features/app-assistant/assistant-navigation.ts'), {
@@ -309,6 +361,8 @@ await test('health history leaves the bottom bar and stays available through its
     '../../src/styles': { bottomTabBar: { horizontalInset: 16, maxWidth: 600, contentHeight: 60, verticalPadding: 8, minimumBottomPadding: 8 } },
     '../../src/features/auth/useOnboardingGate': { useOnboardingGate: () => true },
     '../../src/features/christmas/christmas-screen-layout': { renderChristmasScreenLayout: () => null },
+    '../../src/features/christmas/christmas.store': { useChristmasEnabled: () => false },
+    '../../src/features/christmas/ChristmasIcon': { ChristmasIcon: 'ChristmasIcon' },
   });
   const tabs = TabsLayout();
   assert.equal(tabs.props.screenOptions.tabBarShowLabel, true);
@@ -328,20 +382,17 @@ await test('Christmas decorations extend across routes with edge snow around cha
     './ChristmasDecorations': { ChristmasDecorations: 'ChristmasDecorations' },
   });
   const decoration = (name) => renderChristmasScreenLayout({ children: null, route: { name } }).decoration;
-  assert.equal(decoration('home/index').props.home, true);
   for (const route of [
-    'care-circle/index', 'operations/index', 'wallet/index', 'notifications/index', 'logs/index',
+    'home/index', 'care-circle/index', 'operations/index', 'wallet/index', 'notifications/index', 'logs/index',
     'medication/index', 'doctor-consultation-history', 'subscription/plans',
     'care-circle/notifications/[id]', 'login/email',
   ]) {
-    assert.equal(decoration(route).props.home, false);
     assert.equal(decoration(route).props.edgeOnly, false);
   }
   for (const route of [
     'logs/blood-pressure', 'logs/glucose', 'doctor-consultation/[taskId]', 'doctor-call/[sessionId]',
     'care-circle/scan', 'care-circle/qr', 'medication/call/[doseId]',
   ]) {
-    assert.equal(decoration(route).props.home, false);
     assert.equal(decoration(route).props.edgeOnly, true);
   }
   for (const route of ['index', 'auth/google/callback']) {

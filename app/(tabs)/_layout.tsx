@@ -11,6 +11,8 @@ import { useThemeColors } from '../../src/hooks/useThemeColors';
 import { bottomTabBar } from '../../src/styles';
 import { useOnboardingGate } from '../../src/features/auth/useOnboardingGate';
 import { renderChristmasScreenLayout } from '../../src/features/christmas/christmas-screen-layout';
+import { useChristmasEnabled } from '../../src/features/christmas/christmas.store';
+import { ChristmasIcon, type ChristmasIconName } from '../../src/features/christmas/ChristmasIcon';
 
 const homeIcon = require('../../src/assets/tab-icons/home.png');
 const healthcheckIcon = require('../../src/assets/tab-icons/healthcheck.png');
@@ -34,7 +36,12 @@ function TabIconSkeleton() {
   return <Animated.View style={[styles.iconSkeleton, { backgroundColor: colors.border }, animatedStyle]} />;
 }
 
-function TabIcon({ source, focused, ready }: { source: TabIconSource; focused: boolean; ready: boolean }) {
+function TabIcon({ source, focused, ready, christmasIcon }: {
+  source: TabIconSource;
+  focused: boolean;
+  ready: boolean;
+  christmasIcon?: ChristmasIconName;
+}) {
   const { colors } = useThemeColors();
   const scale = useSharedValue(focused ? 1.05 : 1);
 
@@ -57,11 +64,9 @@ function TabIcon({ source, focused, ready }: { source: TabIconSource; focused: b
     ]}>
       {!ready ? <TabIconSkeleton /> : (
         <Animated.View style={animStyle}>
-          <Image
-            source={source}
-            style={styles.icon}
-            resizeMode="contain"
-          />
+          {christmasIcon
+            ? <ChristmasIcon name={christmasIcon} size={30} />
+            : <Image source={source} style={styles.icon} resizeMode="contain" />}
         </Animated.View>
       )}
     </View>
@@ -70,6 +75,7 @@ function TabIcon({ source, focused, ready }: { source: TabIconSource; focused: b
 
 export default function TabsLayout() {
   const canShowTabs = useOnboardingGate();
+  const christmas = useChristmasEnabled();
   const { t } = useTranslation('common');
   const { colors } = useThemeColors();
   const { bottom } = useSafeAreaInsets();
@@ -148,10 +154,10 @@ export default function TabsLayout() {
   const connectIconSource = tabIconSources[1] ?? healthcheckIcon;
   const operationsIconSource = tabIconSources[2] ?? operationsIcon;
   const missionIconSource = tabIconSources[3] ?? missionIcon;
-  const renderHomeIcon = useCallback(({ focused }: { focused: boolean }) => <TabIcon source={homeIconSource} focused={focused} ready={visibleTabIconsReady} />, [homeIconSource, visibleTabIconsReady]);
-  const renderMissionIcon = useCallback(({ focused }: { focused: boolean }) => <TabIcon source={missionIconSource} focused={focused} ready={Boolean(tabIconSources[3])} />, [missionIconSource, tabIconSources[3]]);
-  const renderOperationsIcon = useCallback(({ focused }: { focused: boolean }) => <TabIcon source={operationsIconSource} focused={focused} ready={visibleTabIconsReady} />, [operationsIconSource, visibleTabIconsReady]);
-  const renderCareCircleIcon = useCallback(({ focused }: { focused: boolean }) => <TabIcon source={connectIconSource} focused={focused} ready={visibleTabIconsReady} />, [connectIconSource, visibleTabIconsReady]);
+  const renderHomeIcon = useCallback(({ focused }: { focused: boolean }) => <TabIcon source={homeIconSource} focused={focused} ready={visibleTabIconsReady} christmasIcon={christmas ? 'home' : undefined} />, [homeIconSource, visibleTabIconsReady, christmas]);
+  const renderMissionIcon = useCallback(({ focused }: { focused: boolean }) => <TabIcon source={missionIconSource} focused={focused} ready={Boolean(tabIconSources[3])} christmasIcon={christmas ? 'missions' : undefined} />, [missionIconSource, tabIconSources[3], christmas]);
+  const renderOperationsIcon = useCallback(({ focused }: { focused: boolean }) => <TabIcon source={operationsIconSource} focused={focused} ready={visibleTabIconsReady} christmasIcon={christmas ? 'utilities' : undefined} />, [operationsIconSource, visibleTabIconsReady, christmas]);
+  const renderCareCircleIcon = useCallback(({ focused }: { focused: boolean }) => <TabIcon source={connectIconSource} focused={focused} ready={visibleTabIconsReady} christmasIcon={christmas ? 'connections' : undefined} />, [connectIconSource, visibleTabIconsReady, christmas]);
 
   if (!canShowTabs) return null;
 

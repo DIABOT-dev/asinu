@@ -15,9 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../../hooks/useThemeColors';
-import { getBottomTabBarHeight } from '../../styles';
 import { useChristmasEnabled } from './christmas.store';
-import { WalkingChristmasMascot } from './ChristmasMascot';
 
 const branch = require('../../../assets/images/christmas/spruce-corner.webp');
 const snowDots = [0.04, 0.13, 0.21, 0.32, 0.41, 0.49, 0.57, 0.66, 0.74, 0.83, 0.91, 0.97];
@@ -107,18 +105,17 @@ function FallingSnow({ height, dotColor, flakeColor, flakes, dots, modal }: {
   );
 }
 
-export function ChristmasDecorations({ home = false, edgeOnly = false }: { home?: boolean; edgeOnly?: boolean }) {
+export function ChristmasDecorations({ edgeOnly = false }: { edgeOnly?: boolean }) {
   const enabled = useChristmasEnabled();
   const focused = useIsFocused();
-  return enabled && focused ? <ChristmasScene home={home} edgeOnly={edgeOnly} /> : null;
+  return enabled && focused ? <ChristmasScene edgeOnly={edgeOnly} /> : null;
 }
 
-export function ChristmasScene({ home = false, edgeOnly = false, modal = false }: {
-  home?: boolean;
+export function ChristmasScene({ edgeOnly = false, modal = false }: {
   edgeOnly?: boolean;
   modal?: boolean;
 }) {
-  const { top, bottom } = useSafeAreaInsets();
+  const { top } = useSafeAreaInsets();
   const { isDark } = useThemeColors();
   const reduceMotion = useReducedMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -149,9 +146,6 @@ export function ChristmasScene({ home = false, edgeOnly = false, modal = false }
       ))}
       {!reduceMotion && size.height > 0 && (
         <FallingSnow height={size.height} dotColor={isDark ? '#D7EBE8' : '#F9FFFE'} flakeColor={snowColor} flakes={flakes} dots={dots} modal={modal} />
-      )}
-      {home && !reduceMotion && size.width > 0 && (
-        <WalkingChristmasMascot width={size.width} bottom={getBottomTabBarHeight(bottom) + 2} />
       )}
     </View>
   );

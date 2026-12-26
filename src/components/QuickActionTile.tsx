@@ -1,13 +1,14 @@
 import React, { type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { ScaledText as Text } from './ScaledText';
 import { useThemeColors } from '../hooks/useThemeColors';
 
-export function QuickActionTile({ label, icon, onPress, style, testID, accessibilityLabel,
+export function QuickActionTile({ label, icon, onPress, onLayout, style, testID, accessibilityLabel,
   expanded, badgeCount, disabled = false, busy = false, hint, framed = true }: {
   label: string;
   icon: ReactNode;
   onPress: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   accessibilityLabel?: string;
@@ -22,7 +23,7 @@ export function QuickActionTile({ label, icon, onPress, style, testID, accessibi
   return <Pressable testID={testID} accessibilityRole="button"
     accessibilityLabel={accessibilityLabel || label} accessibilityHint={hint}
     accessibilityState={{ expanded, disabled, busy }} disabled={disabled}
-    onPress={onPress} style={({ pressed }) => [styles.tile, style, { opacity: disabled && !busy ? 0.55 : pressed ? 0.75 : 1 }]}>
+    onPress={onPress} onLayout={onLayout} style={({ pressed }) => [styles.tile, style, { opacity: disabled && !busy ? 0.55 : pressed ? 0.75 : 1 }]}>
     {({ pressed }) => <>
       <View style={[styles.iconSlot, framed && styles.iconFrame, framed && {
         backgroundColor: pressed || expanded ? colors.primaryLight : colors.surface,
