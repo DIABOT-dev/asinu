@@ -16,6 +16,7 @@ import { QueuedModal } from './QueuedModal';
 import { useCheckinPresentationBlocked } from '../hooks/useCheckinPresentation';
 
 const SafeImage = (Image || View) as any;
+const destructiveFill = '#b43a3a';
 
 export type AlertButton = {
   text: string;
@@ -34,7 +35,7 @@ export type AlertIcon = {
 };
 
 type AlertLayout = 'alert' | 'actions' | 'checklist';
-type AlertAppearance = 'default' | 'access';
+type AlertAppearance = 'default' | 'access' | 'destructive';
 type AlertOptions = {
   layout?: AlertLayout;
   appearance?: AlertAppearance;
@@ -60,6 +61,7 @@ type Props = {
   titleAlign?: 'center' | 'left';
   messageAlign?: 'center' | 'left';
   children?: React.ReactNode;
+  backdrop?: React.ReactNode;
   layout?: AlertLayout;
   primaryButtonColors?: { background: string; foreground: string };
 } & AlertOptions;
@@ -81,6 +83,7 @@ export function AppAlertModal({
   titleAlign = 'center',
   messageAlign = 'center',
   children,
+  backdrop,
   layout = 'alert',
   primaryButtonColors,
   appearance = 'default',
@@ -103,7 +106,8 @@ export function AppAlertModal({
   const checklist = layout === 'checklist';
   const scrollActions = actionList || checklist;
   const accessAppearance = appearance === 'access';
-  const boundedContent = scrollable || scrollActions || accessAppearance;
+  const destructiveAppearance = appearance === 'destructive';
+  const boundedContent = scrollable || scrollActions || accessAppearance || destructiveAppearance;
   const verticalButtons = scrollActions || stackButtons || resolvedButtons.length > 2;
   const titleNode = (
     <Text
@@ -114,6 +118,7 @@ export function AppAlertModal({
         headerImage && styles.titleWithHeader,
         actionList && styles.actionTitle,
         accessAppearance && styles.accessTitle,
+        destructiveAppearance && styles.destructiveTitle,
         checklist && styles.checklistTitle,
       ]}
     >
@@ -126,7 +131,23 @@ export function AppAlertModal({
         <SafeImage source={heroImage} resizeMode="contain" style={styles.accessHero}
           accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
       ) : null}
-      {checklist && icon ? (
+      {destructiveAppearance ? (
+        <View style={styles.destructiveHeader}>
+          {icon ? (
+            <MaterialCommunityIcons name={icon.name} size={28} color={icon.color ?? colors.danger} accessible={false} />
+          ) : null}
+          {titleNode}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('close')}
+            hitSlop={6}
+            style={styles.destructiveClose}
+            onPress={onDismiss}
+          >
+            <MaterialCommunityIcons name="close" size={21} color={colors.textSecondary} accessible={false} />
+          </Pressable>
+        </View>
+      ) : checklist && icon ? (
         <View style={styles.checklistHeader}>
           <MaterialCommunityIcons name={icon.name} size={40} color={icon.color ?? colors.primaryText} accessible={false} />
           {titleNode}
@@ -140,6 +161,7 @@ export function AppAlertModal({
             headerImage && styles.messageWithHeader,
             actionList && styles.actionMessage,
             accessAppearance && styles.accessMessage,
+            destructiveAppearance && styles.destructiveMessage,
             checklist && styles.checklistMessage,
           ]}
         >
@@ -179,7 +201,7 @@ export function AppAlertModal({
       {resolvedButtons.map((btn, i) => {
         const isCancel = btn.style === 'cancel';
         const isDestructive = btn.variant === 'destructive' || (!btn.variant && btn.style === 'destructive');
-        const tint = btn.disabled ? colors.textSecondary : actionList
+        const tint = btn.disabled ? colors.textSecondary : destructiveAppearance && isDestructive ? '#ffffff' : actionList
           ? isDestructive ? colors.danger : isCancel ? colors.textSecondary : colors.primaryText
           : btn.variant === 'primary' ? primaryButtonColors?.foreground ?? '#ffffff'
           : btn.variant === 'outline' ? checklist ? colors.primaryText : '#466d82'
@@ -208,13 +230,18 @@ export function AppAlertModal({
               accessAppearance && isCancel && styles.accessCancel,
               checklist && styles.checklistButton,
               checklist && btn.variant === 'outline' && styles.checklistOutline,
+              destructiveAppearance && styles.destructiveAction,
+              destructiveAppearance && isCancel && styles.destructiveCancel,
+              destructiveAppearance && isDestructive && styles.destructiveConfirm,
               btn.disabled && { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
               pressed && !btn.disabled && { opacity: 0.8 },
             ]}
             onPress={() => handlePress(btn)}
           >
             {accessAppearance && btn.variant === 'primary' ? primaryButtonBackground : null}
-            {scrollActions && btn.icon ? (
+            {destructiveAppearance && btn.icon ? (
+              <MaterialCommunityIcons name={btn.icon} size={20} color={tint} accessible={false} />
+            ) : scrollActions && btn.icon ? (
               <View style={styles.actionIcon} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <MaterialCommunityIcons name={btn.icon} size={25} color={tint} />
               </View>
@@ -233,10 +260,13 @@ export function AppAlertModal({
               checklist && styles.checklistButtonText,
               checklist && btn.variant === 'outline' && styles.checklistOutlineText,
               checklist && btn.variant === 'text' && styles.checklistCancelText,
+              destructiveAppearance && styles.destructiveButtonText,
+              destructiveAppearance && { color: isDestructive ? tint : colors.textPrimary },
               btn.disabled && { color: colors.textSecondary },
             ]}>
-              {!scrollActions && btn.icon ? <MaterialCommunityIcons name={btn.icon} size={18} color={tint} /> : null}
-              {!scrollActions && btn.icon ? '  ' : null}
+              {!scrollActions && !destructiveAppearance && btn.icon ? (
+                <><MaterialCommunityIcons name={btn.icon} size={18} color={tint} />{'  '}</>
+              ) : null}
               {btn.text}
             </Text>
             {actionList && !isCancel && !btn.disabled ? (
@@ -252,7 +282,14 @@ export function AppAlertModal({
     <ModalComponent visible={visible && (!checkinBlocked || allowDuringCheckin)} transparent animationType="fade" onRequestClose={onDismiss} onShow={onShow} onDismiss={handleModalDismiss}>
       <Pressable style={[styles.overlay, boundedContent && {
         paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.xl,
-      }, checklist && styles.checklistOverlay]} onPress={onDismiss}>
+      }, checklist && styles.checklistOverlay, destructiveAppearance && styles.destructiveOverlay,
+      backdrop != null && styles.transparentOverlay]} accessible={destructiveAppearance ? false : undefined} onPress={onDismiss}>
+        {backdrop != null ? (
+          <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            {backdrop}
+            <View style={[StyleSheet.absoluteFill, destructiveAppearance ? styles.destructiveScrim : styles.scrim]} />
+          </View>
+        ) : null}
         <Pressable
           accessibilityViewIsModal
           style={[
@@ -262,6 +299,7 @@ export function AppAlertModal({
             actionList && styles.actionCard,
             accessAppearance && styles.accessCard,
             checklist && styles.checklistCard,
+            destructiveAppearance && styles.destructiveCard,
           ]}
           onPress={(e) => e.stopPropagation()}
         >
@@ -299,7 +337,7 @@ export function AppAlertModal({
             </Pressable>
           ) : null}
 
-          {icon && !checklist && !headerImage && !(accessAppearance && heroImage) ? (
+          {icon && !destructiveAppearance && !checklist && !headerImage && !(accessAppearance && heroImage) ? (
             <View style={icon.background === 'none' ? styles.iconStandalone : styles.iconWrap}>
               <MaterialCommunityIcons name={icon.name} size={30} color={icon.color ?? colors.primary} />
             </View>
@@ -370,6 +408,37 @@ function createStyles(typography: ReturnType<typeof useScaledTypography>, isDark
     accessButton: { minHeight: 56, minWidth: 0, paddingHorizontal: spacing.sm, borderRadius: radius.xl, overflow: 'hidden' },
     accessCancel: { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
     accessButtonText: { fontSize: typography.size.sm + 1, lineHeight: 24, fontWeight: '700', zIndex: 1 },
+    destructiveOverlay: {
+      paddingHorizontal: spacing.lg,
+      backgroundColor: isDark ? colors.overlay : 'rgba(40, 73, 79, 0.36)',
+    },
+    transparentOverlay: { backgroundColor: 'transparent' },
+    scrim: { backgroundColor: colors.overlay },
+    destructiveScrim: { backgroundColor: isDark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(40, 73, 79, 0.32)' },
+    destructiveCard: {
+      maxWidth: 380,
+      borderRadius: radius.xl,
+      borderWidth: 0,
+      padding: spacing.xl,
+      shadowColor: '#182e33',
+      shadowOpacity: 0.2,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 8,
+    },
+    destructiveHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    destructiveTitle: { flex: 1, textAlign: 'left', fontSize: 20, marginBottom: 0 },
+    destructiveClose: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+    destructiveMessage: {
+      textAlign: 'left',
+      fontSize: 16,
+      marginTop: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    destructiveAction: { borderRadius: radius.md, paddingHorizontal: spacing.sm, flexDirection: 'row', gap: spacing.sm },
+    destructiveCancel: { backgroundColor: colors.surface, borderColor: isDark ? colors.border : '#d4d9de' },
+    destructiveConfirm: { backgroundColor: destructiveFill, borderColor: destructiveFill, flex: 1.08 },
+    destructiveButtonText: { fontSize: 16, fontWeight: '700' },
     actionCard: {
       maxWidth: 380,
       borderRadius: radius.xxl,

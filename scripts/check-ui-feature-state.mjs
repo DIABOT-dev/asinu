@@ -2353,6 +2353,7 @@ function inboxHarness() {
             "ActivityIndicator",
           ].map((name) => [name, name]),
         ),
+        Platform: { OS: "android" },
         StyleSheet: {
           create: (styles) => styles,
           absoluteFillObject: {
@@ -2374,6 +2375,8 @@ function inboxHarness() {
         useSafeAreaInsets: () => ({ top: 44, bottom: 24 }),
       },
       "@expo/vector-icons": { Ionicons: "Icon" },
+      "expo-blur": { BlurView: "BlurView" },
+      "expo-modules-core": { requireOptionalNativeModule: () => null },
       "./ScaledText": { ScaledText: "Text" },
       "./NotificationIcon": { NotificationIcon: "NotificationIcon" },
       "./LabeledRefreshControl": { LabeledRefreshControl: "RefreshControl" },
@@ -2445,6 +2448,13 @@ function inboxHarness() {
       journeyNodes(read()).find((node) => node.props.accessibilityViewIsModal),
   };
 }
+const headerMenuButton = (h) =>
+  journeyNodes(h.read()).find(
+    (node) =>
+      node.type === "Pressable" &&
+      node.props.accessibilityLabel === "Thao tác khác",
+  );
+
 await test("the restyled inbox reads once on focus and still opens and marks the chosen notification", async () => {
   const h = inboxHarness();
   await h.settle();
@@ -2485,10 +2495,45 @@ await test("inbox item actions do not open or mark a notification and deletion s
   remove.props.onPress();
   assert.deepEqual(h.calls.removed, []);
   assert.equal(h.calls.alerts.length, 1);
-  const actions = h.calls.alerts[0][2];
-  actions.find((action) => action.style === "destructive").onPress();
+  const [title, message, [cancel, confirm], icon, options] = h.calls.alerts[0];
+  assert.equal(title, "Xóa thông báo?");
+  assert.equal(message, "Bạn có chắc muốn xóa thông báo này?");
+  assert.equal(icon.name, "trash-can-outline");
+  assert.equal(options.appearance, "destructive");
+  assert.equal(cancel.text, "Hủy");
+  assert.equal(cancel.onPress, undefined);
+  assert.equal(confirm.text, "Xóa");
+  assert.equal(confirm.icon, "trash-can-outline");
+  confirm.onPress();
   await flush();
   assert.deepEqual(h.calls.removed, ["checkin"]);
+  assert.equal(h.calls.clear, 0);
+  h.blur();
+});
+await test("the inbox confirms deleting all notifications with its own title and action", async () => {
+  const h = inboxHarness();
+  await h.settle();
+  headerMenuButton(h).props.onPress();
+  const remove = journeyNodes(h.panel()).find(
+    (node) =>
+      node.type === "Pressable" &&
+      journeyNodes(node).some((child) => child.props.children === "Xóa tất cả"),
+  );
+  remove.props.onPress();
+  assert.equal(h.calls.clear, 0);
+  const [title, message, [cancel, confirm], icon, options] = h.calls.alerts[0];
+  assert.equal(title, "Xóa tất cả thông báo?");
+  assert.equal(message, "Bạn có chắc muốn xóa tất cả thông báo?");
+  assert.equal(icon.name, "trash-can-outline");
+  assert.equal(options.appearance, "destructive");
+  assert.equal(cancel.text, "Hủy");
+  assert.equal(cancel.onPress, undefined);
+  assert.equal(confirm.text, "Xóa tất cả");
+  assert.equal(confirm.icon, "trash-can-outline");
+  confirm.onPress();
+  await flush();
+  assert.equal(h.calls.clear, 1);
+  assert.deepEqual(h.calls.removed, []);
   h.blur();
 });
 await test("the inbox omits read-all and unread-count summaries while its overflow action still marks all read", async () => {
@@ -2618,12 +2663,6 @@ await test("the inbox retains filtering, expansion, pagination and honest loadin
 
 const menuStyle = (node) =>
   Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean));
-const headerMenuButton = (h) =>
-  journeyNodes(h.read()).find(
-    (node) =>
-      node.type === "Pressable" &&
-      node.props.accessibilityLabel === "Thao tác khác",
-  );
 await test("notification menus float outside the list and dismiss without reading or navigating", async () => {
   const h = inboxHarness();
   await h.settle();

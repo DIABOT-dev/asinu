@@ -1,5 +1,7 @@
 import { formatDisplayDate } from '@/lib/display-date';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useFocusEffect } from 'expo-router';
 import { useGuardedRouter as useRouter } from '@/hooks/useGuardedRouter';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,6 +10,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import {
   BackHandler,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,6 +30,9 @@ import { showToast } from '../stores/toast.store';
 import { spacing } from '../styles';
 import { useThemeColors } from '../hooks/useThemeColors';
 import type { Notification } from './NotificationBell';
+
+const blurAvailable = Platform.OS === 'web' ||
+  (Platform.OS === 'ios' && !!requireOptionalNativeModule('ExpoBlur'));
 
 type FilterKey = 'all' | 'reminder' | 'health' | 'activity' | 'system';
 
@@ -307,12 +313,14 @@ export function NotificationsPage() {
       [
         { text: t('cancel'), style: 'cancel' },
         {
-          text: t('delete'),
+          text: t('deleteAllNotifAction'),
           style: 'destructive',
+          icon: 'trash-can-outline',
           onPress: () => void runAction(clearAll, 'allNotifsDeleted'),
         },
       ],
-      { name: 'delete-outline', color: colors.danger },
+      { name: 'trash-can-outline', color: colors.danger },
+      { appearance: 'destructive' },
     );
   }, [clearAll, closeMenu, colors.danger, runAction, showAlert, t]);
 
@@ -326,6 +334,7 @@ export function NotificationsPage() {
           {
             text: t('delete'),
             style: 'destructive',
+            icon: 'trash-can-outline',
             onPress: () =>
               void runAction(
                 () => removeNotification(notification.id),
@@ -333,7 +342,8 @@ export function NotificationsPage() {
               ),
           },
         ],
-        { name: 'delete-outline', color: colors.danger },
+        { name: 'trash-can-outline', color: colors.danger },
+        { appearance: 'destructive' },
       );
     },
     [colors.danger, removeNotification, runAction, showAlert, t],
@@ -540,7 +550,7 @@ export function NotificationsPage() {
           },
           {
             key: 'delete-all',
-            label: t('deleteAllNotifTitle'),
+            label: t('deleteAllNotifAction'),
             icon: 'trash-outline' as const,
             disabled: notifications.length === 0,
             destructive: true,
@@ -812,7 +822,13 @@ export function NotificationsPage() {
           )}
         </View>
       </Screen>
-      <AppAlertModal {...alertState} onDismiss={dismissAlert} />
+      <AppAlertModal
+        {...alertState}
+        onDismiss={dismissAlert}
+        backdrop={blurAvailable && alertState.visible ? (
+          <BlurView intensity={30} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+        ) : undefined}
+      />
     </>
   );
 }
