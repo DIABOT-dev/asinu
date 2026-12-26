@@ -1165,17 +1165,34 @@ const journeyNodes = (value) =>
       : [value, ...journeyNodes(value.props?.children)];
 await test('health reminder switches persist independently across visits and exclude fallback copy', async () => {
   const r = runtime();
-  const keys = JSON.parse(fs.readFileSync('src/i18n/locales/vi/settings.json', 'utf8')).notificationReminders.templates;
+  const settingsCopy = JSON.parse(fs.readFileSync('src/i18n/locales/vi/settings.json', 'utf8'));
+  const reminderCopy = settingsCopy.notificationReminders;
+  const keys = reminderCopy.templates;
   const session = { token: 'user' };
   const useAuthStore = Object.assign(select => select(session), { getState: () => session });
-  let templates = { morning_checkin: false };
+  let templates = { morning_checkin: false, evening_default: true };
   const writes = [];
   const toasts = [];
+  const savingTimers = new Map();
   let fail = false;
+  let deferredSave;
+  const linked = ['checkin_followup_completed', 'checkin_followup_urgent_completed'];
+  const preferences = () => ({
+    ok: true,
+    reminders_enabled: false,
+    reminder_templates: templates,
+    reminder_template_groups: [linked],
+  });
   const Route = evaluate('app/notification-settings.tsx', {
+    '@expo/vector-icons': { Ionicons: 'Icon' },
     'expo-router': { ...r.router, Stack: { Screen: 'StackScreen' } },
     react: r.hooks,
-    'react-i18next': { useTranslation: () => ({ t: key => key }) },
+    'react-i18next': {
+      useTranslation: () => ({
+        t: (key, params) => (key.split('.').reduce((value, item) => value?.[item], settingsCopy) ?? key)
+          .replace(/\{\{(\w+)\}\}/g, (_, name) => params?.[name] ?? ''),
+      }),
+    },
     'react-native': {
       ScrollView: 'ScrollView', Switch: 'Switch', View: 'View',
       StyleSheet: { create: styles => styles, hairlineWidth: 1 },
@@ -1189,19 +1206,35 @@ await test('health reminder switches persist independently across visits and exc
     '../src/features/auth/auth.store': { useAuthStore },
     '../src/features/auth/useOnboardingGate': { useOnboardingGate: () => true },
     '../src/features/notifications/notifications.api': {
-      getNotificationPreferences: async () => ({ ok: true, reminder_templates: templates }),
+      getNotificationPreferences: async () => preferences(),
       updateNotificationPreferences: async ({ reminder_templates }) => {
         writes.push(reminder_templates);
+        if (deferredSave) {
+          const delay = deferredSave;
+          deferredSave = undefined;
+          await delay;
+        }
         if (fail) return { ok: false };
         templates = { ...templates, ...reminder_templates };
-        return { ok: true, reminder_templates: templates };
+        const changed = linked.find(key => Object.hasOwn(reminder_templates, key));
+        if (changed) {
+          templates = { ...templates, ...Object.fromEntries(linked.map(key => [key, reminder_templates[changed]])) };
+        }
+        return preferences();
       },
     },
-    '../src/features/profile/TaskReminderPermission': { TaskReminderPermission: 'TaskReminderPermission' },
     '../src/hooks/useGuardedRouter': { useGuardedRouter: () => ({}) },
     '../src/hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
     '../src/stores/toast.store': { showToast: (...args) => toasts.push(args) },
     '../src/styles': { radius: { lg: 16 }, spacing: { sm: 8, md: 16, lg: 24 } },
+  }, {
+    setTimeout: (callback, delay) => {
+      assert.equal(delay, 180);
+      const timer = Symbol();
+      savingTimers.set(timer, callback);
+      return timer;
+    },
+    clearTimeout: timer => savingTimers.delete(timer),
   }).default;
   const render = () => {
     const screen = Route();
@@ -1209,10 +1242,13 @@ await test('health reminder switches persist independently across visits and exc
   };
   const switches = () => journeyNodes(r.render(render)).filter(node => node.type === 'Switch').map(node => node.props);
   const row = key => switches().find(props => props.testID === `reminder-template-${key}`);
+  const savingMarks = () => journeyNodes(r.render(render)).filter(
+    node => node.props.testID?.startsWith('reminder-saving-')
+  ).map(node => node.props.testID);
 
   await r.settle(render);
   const ids = switches().map(props => props.testID.replace('reminder-template-', ''));
-  assert.equal(ids.length, 16);
+  assert.equal(ids.length, 36);
   assert.deepEqual(ids, Object.keys(keys));
   assert.ok(ids.every(id => !id.includes('fallback')));
   assert.equal(row('morning_checkin').value, false);
@@ -1220,22 +1256,66 @@ await test('health reminder switches persist independently across visits and exc
 
   row('evening_default').onValueChange(false);
   assert.equal(row('evening_default').accessibilityState.busy, true);
+  assert.equal(row('evening_default').accessibilityHint, reminderCopy.savingDisabled);
+  assert.equal(row('evening_default').value, false);
+  assert.deepEqual(savingMarks(), []);
   await flush();
   assert.deepEqual(writes, [{ evening_default: false }]);
   assert.equal(row('evening_default').value, false);
+  assert.equal(row('evening_has_condition').value, false);
+
+  row('evening_has_condition').onValueChange(true);
+  await flush();
+  assert.deepEqual(writes, [{ evening_default: false }, { evening_has_condition: true }]);
   assert.equal(row('evening_has_condition').value, true);
+  assert.deepEqual(toasts.at(-1), ['Đã bật', 'success']);
+
+  row('reengage_d2_gentle').onValueChange(true);
+  await flush();
+  assert.deepEqual(writes.at(-1), { reengage_d2_gentle: true });
+  assert.equal(row('reengage_d2_gentle').value, true);
+  assert.equal(row('reengage_d2_gentle_symptom').value, false);
+
+  let finishSave;
+  deferredSave = new Promise(resolve => { finishSave = resolve; });
+  row(linked[0]).onValueChange(true);
+  assert.ok(linked.every(key => row(key).value));
+  await r.settle(render);
+  assert.deepEqual(savingMarks(), []);
+  for (const [timer, show] of savingTimers) {
+    savingTimers.delete(timer);
+    show();
+  }
+  assert.deepEqual(savingMarks(), linked.map(key => `reminder-saving-${key}`));
+  assert.deepEqual(writes.at(-1), { [linked[0]]: true });
+  row(linked[1]).onValueChange(false);
+  assert.ok(linked.every(key => !row(key).value));
+  finishSave();
+  await flush();
+  assert.deepEqual(writes.at(-1), { [linked[1]]: false });
+  assert.ok(linked.every(key => !row(key).value));
+  assert.deepEqual(savingMarks(), []);
+  assert.deepEqual(toasts.at(-1), ['Đã tắt', 'success']);
+
+  row(linked[0]).onValueChange(true);
+  await flush();
+  assert.ok(linked.every(key => row(key).value));
+  assert.deepEqual(toasts.at(-1), ['Đã bật', 'success']);
 
   r.blur();
   r.focus();
   await flush();
   assert.equal(row('evening_default').value, false);
   assert.equal(row('morning_checkin').value, false);
+  assert.equal(row('evening_has_condition').value, true);
 
   fail = true;
   row('evening_default').onValueChange(true);
+  assert.equal(row('evening_default').value, true);
   await flush();
   assert.equal(row('evening_default').value, false);
-  assert.deepEqual(toasts, [['scheduleSaveError', 'error']]);
+  assert.deepEqual(toasts.at(-1), [settingsCopy.scheduleSaveError, 'error']);
+  assert.deepEqual(toasts[0], ['Đã tắt', 'success']);
   r.blur();
 });
 for (const language of ["vi", "en"]) {

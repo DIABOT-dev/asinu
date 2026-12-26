@@ -39,7 +39,7 @@ class ApiError extends Error {
   constructor(statusCode) { super('Fixture API failure'); this.statusCode = statusCode; }
 }
 
-function harness({ personalInformation: initialPersonalInformation = false, canGoBack = true, standalone = false, language = 'vi', bloodType = 'A+', save, uploadAvatar, multiplier = 1, isDark = false, doctorEnabled = false, expertEnabled = true, profile: profileOverrides = {}, coins: coinOverrides = {}, platform = 'ios', linkError = false, readSubscription, assistantPermissions } = {}) {
+function harness({ personalInformation: initialPersonalInformation = false, canGoBack = true, standalone = false, language = 'vi', bloodType = 'A+', save, uploadAvatar, multiplier = 1, isDark = false, doctorEnabled = false, expertEnabled = true, profile: profileOverrides = {}, coins: coinOverrides = {}, platform = 'ios', linkError = false, readSubscription, assistantPermissions, christmasAvailable = false } = {}) {
   const slots = [];
   let cursor = 0;
   let personalInformation = initialPersonalInformation;
@@ -48,7 +48,7 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
   let needsRender = false;
   const calls = { saves: [], uploads: [], toasts: [], profileWrites: [], focus: 0, routes: [], fontSizes: [], languages: [], coinReads: 0, links: [], subscriptionReads: 0 };
   const preferences = { fontScale: 'normal', language };
-  const flags = {};
+  const flags = christmasAvailable === null ? {} : { christmas_theme: { enabled: christmasAvailable } };
   let publicChristmasSetting;
   const christmas = evaluate(read('src/features/christmas/christmas.store.ts'), {
     '@react-native-async-storage/async-storage': {},
@@ -289,8 +289,8 @@ function harness({ personalInformation: initialPersonalInformation = false, canG
 
 let checks = 0;
 async function test(label, run) { await run(); checks++; console.log(`PASS ${label}`); }
-await test('Appearance has its own Default and Christmas choices and preserves the saved choice when Christmas is paused', async () => {
-  const h = harness({ standalone: true });
+await test('Christmas is available by default and pauses when the server explicitly disables it', async () => {
+  const h = harness({ standalone: true, christmasAvailable: null });
   const entry = () => nodes(h.render()).find(node => node.props.accessibilityLabel === h.ts('appearance'));
   const options = () => nodes(h.appearanceModal()).filter(node => node.props.accessibilityRole === 'radio');
   const selected = () => options().find(node => node.props.accessibilityState.checked).props.accessibilityLabel;
@@ -300,9 +300,9 @@ await test('Appearance has its own Default and Christmas choices and preserves t
   entry().props.onPress();
   assert.equal(h.appearanceModal().props.visible, true);
   assert.deepEqual(options().map(option => option.props.accessibilityLabel), [normal, noel]);
-  assert.equal(selected(), normal);
-  assert.equal(options()[1].props.disabled, true);
-  h.enableChristmasOnServer(true);
+  assert.equal(selected(), noel);
+  assert.equal(options()[1].props.disabled, false);
+  await h.setPublicChristmasAppearance(undefined);
   assert.equal(selected(), noel);
   options()[0].props.onPress();
   assert.equal(h.appearanceModal().props.visible, false);
@@ -319,6 +319,8 @@ await test('Appearance has its own Default and Christmas choices and preserves t
   await h.setPublicChristmasAppearance(false);
   assert.equal(selected(), normal);
   assert.equal(options()[1].props.disabled, true);
+  await h.setPublicChristmasAppearance(undefined);
+  assert.equal(selected(), normal);
   await h.setPublicChristmasAppearance(true);
   assert.equal(selected(), noel);
 });

@@ -117,6 +117,7 @@ export interface NotificationPreferences {
   reminders_enabled: boolean;
   health_feed_enabled: boolean;
   reminder_templates?: Record<string, boolean>;
+  reminder_template_groups?: string[][];
   error?: string;
 }
 

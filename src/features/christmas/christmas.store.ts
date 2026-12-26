@@ -42,9 +42,10 @@ export function refreshChristmasAppearance() {
       });
       if (response.ok) {
         const appearance = await response.json();
-        useChristmasAppearance.setState({ enabled: appearance?.christmas_theme?.enabled === true });
-      } else if (response.status === 404) {
-        useChristmasAppearance.setState({ enabled: undefined });
+        const enabled = appearance?.christmas_theme?.enabled;
+        if (typeof enabled === 'boolean') {
+          useChristmasAppearance.setState({ enabled });
+        }
       }
     } catch {
       // A failed appearance check must never delay app startup.
@@ -57,8 +58,8 @@ export function refreshChristmasAppearance() {
 
 export function useChristmasAvailable() {
   const publicAppearance = useChristmasAppearance((state) => state.enabled);
-  const accountAppearance = useFlagsStore((state) => state.christmas_theme?.enabled === true);
-  return publicAppearance ?? accountAppearance;
+  const accountAppearance = useFlagsStore((state) => state.christmas_theme?.enabled);
+  return publicAppearance ?? accountAppearance ?? true;
 }
 
 export function useChristmasEnabled() {
