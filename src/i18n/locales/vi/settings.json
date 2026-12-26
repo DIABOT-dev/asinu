@@ -47,6 +47,34 @@
   "requestDataDeletionDesc": "Yêu cầu xóa tài khoản và dữ liệu liên quan",
   "supportEmailSubject": "Hỗ trợ Asinu",
   "taskReminders": "Nhắc nhiệm vụ",
+  "notificationReminders": {
+    "title": "Thông báo sức khỏe",
+    "deliveryHint": "Các mẫu đã chọn sẽ được dùng khi bật Nhắc nhiệm vụ.",
+    "loadError": "Chưa tải được cài đặt thông báo",
+    "groups": {
+      "morning": "Buổi sáng",
+      "afternoon": "Buổi chiều",
+      "evening": "Buổi tối"
+    },
+    "templates": {
+      "morning_checkin": "Nhắc check-in buổi sáng",
+      "morning_symptom_worsening": "Triệu chứng xuất hiện thường xuyên hơn",
+      "morning_symptom_stable": "Triệu chứng đã ghi nhận",
+      "morning_symptom_improving": "Triệu chứng xuất hiện ít hơn",
+      "morning_has_condition": "Theo dõi bệnh nền",
+      "morning_consecutive_tired": "Mệt mỏi nhiều ngày liên tiếp",
+      "morning_streak_good": "Sức khỏe ổn định nhiều ngày",
+      "morning_high_severity": "Theo dõi sau triệu chứng nghiêm trọng",
+      "morning_default": "Nhắc cập nhật sức khỏe",
+      "afternoon_has_condition": "Theo dõi bệnh nền",
+      "afternoon_has_symptom": "Hỏi thăm triệu chứng",
+      "afternoon_default": "Nhắc nghỉ ngơi và bổ sung nước",
+      "evening_has_condition": "Theo dõi bệnh nền",
+      "evening_has_symptom": "Hỏi thăm triệu chứng",
+      "evening_improving": "Triệu chứng xuất hiện ít hơn",
+      "evening_default": "Nhắc cập nhật sức khỏe"
+    }
+  },
   "enableTaskRemindersFirst": "Bật Nhắc nhiệm vụ trong mục Cấp quyền",
   "taskRemindersStatusUnavailable": "Chưa đọc được trạng thái nhắc nhiệm vụ",
   "taskRemindersDesc": "Bật nếu bạn muốn nhận nhắc nhở sức khỏe",

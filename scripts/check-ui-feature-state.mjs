@@ -1163,6 +1163,81 @@ const journeyNodes = (value) =>
     : Array.isArray(value)
       ? value.flatMap(journeyNodes)
       : [value, ...journeyNodes(value.props?.children)];
+await test('health reminder switches persist independently across visits and exclude fallback copy', async () => {
+  const r = runtime();
+  const keys = JSON.parse(fs.readFileSync('src/i18n/locales/vi/settings.json', 'utf8')).notificationReminders.templates;
+  const session = { token: 'user' };
+  const useAuthStore = Object.assign(select => select(session), { getState: () => session });
+  let templates = { morning_checkin: false };
+  const writes = [];
+  const toasts = [];
+  let fail = false;
+  const Route = evaluate('app/notification-settings.tsx', {
+    'expo-router': { ...r.router, Stack: { Screen: 'StackScreen' } },
+    react: r.hooks,
+    'react-i18next': { useTranslation: () => ({ t: key => key }) },
+    'react-native': {
+      ScrollView: 'ScrollView', Switch: 'Switch', View: 'View',
+      StyleSheet: { create: styles => styles, hairlineWidth: 1 },
+    },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    '../src/components/LoadingIndicator': { LoadingIndicator: 'LoadingIndicator' },
+    '../src/components/ScaledText': { ScaledText: 'Text' },
+    '../src/components/Screen': { Screen: 'Screen' },
+    '../src/components/ScreenHeaderButton': { ScreenBackButton: 'ScreenBackButton' },
+    '../src/components/state/StateError': { StateError: 'StateError' },
+    '../src/features/auth/auth.store': { useAuthStore },
+    '../src/features/auth/useOnboardingGate': { useOnboardingGate: () => true },
+    '../src/features/notifications/notifications.api': {
+      getNotificationPreferences: async () => ({ ok: true, reminder_templates: templates }),
+      updateNotificationPreferences: async ({ reminder_templates }) => {
+        writes.push(reminder_templates);
+        if (fail) return { ok: false };
+        templates = { ...templates, ...reminder_templates };
+        return { ok: true, reminder_templates: templates };
+      },
+    },
+    '../src/features/profile/TaskReminderPermission': { TaskReminderPermission: 'TaskReminderPermission' },
+    '../src/hooks/useGuardedRouter': { useGuardedRouter: () => ({}) },
+    '../src/hooks/useThemeColors': { useThemeColors: () => ({ colors: {} }) },
+    '../src/stores/toast.store': { showToast: (...args) => toasts.push(args) },
+    '../src/styles': { radius: { lg: 16 }, spacing: { sm: 8, md: 16, lg: 24 } },
+  }).default;
+  const render = () => {
+    const screen = Route();
+    return screen.type(screen.props);
+  };
+  const switches = () => journeyNodes(r.render(render)).filter(node => node.type === 'Switch').map(node => node.props);
+  const row = key => switches().find(props => props.testID === `reminder-template-${key}`);
+
+  await r.settle(render);
+  const ids = switches().map(props => props.testID.replace('reminder-template-', ''));
+  assert.equal(ids.length, 16);
+  assert.deepEqual(ids, Object.keys(keys));
+  assert.ok(ids.every(id => !id.includes('fallback')));
+  assert.equal(row('morning_checkin').value, false);
+  assert.equal(row('evening_default').value, true);
+
+  row('evening_default').onValueChange(false);
+  assert.equal(row('evening_default').accessibilityState.busy, true);
+  await flush();
+  assert.deepEqual(writes, [{ evening_default: false }]);
+  assert.equal(row('evening_default').value, false);
+  assert.equal(row('evening_has_condition').value, true);
+
+  r.blur();
+  r.focus();
+  await flush();
+  assert.equal(row('evening_default').value, false);
+  assert.equal(row('morning_checkin').value, false);
+
+  fail = true;
+  row('evening_default').onValueChange(true);
+  await flush();
+  assert.equal(row('evening_default').value, false);
+  assert.deepEqual(toasts, [['scheduleSaveError', 'error']]);
+  r.blur();
+});
 for (const language of ["vi", "en"]) {
   for (const dimensions of [
     { width: 393, fontScale: 1 },

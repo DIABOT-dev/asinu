@@ -116,6 +116,7 @@ export interface NotificationPreferences {
   effective_evening_time:   string;
   reminders_enabled: boolean;
   health_feed_enabled: boolean;
+  reminder_templates?: Record<string, boolean>;
   error?: string;
 }
 
@@ -153,6 +154,7 @@ export async function updateNotificationPreferences(prefs: {
   evening_time?: string | null;
   reminders_enabled?: boolean;
   health_feed_enabled?: boolean;
+  reminder_templates?: Record<string, boolean>;
 }): Promise<NotificationPreferences> {
   // A read started before a save must not satisfy the refresh after that save.
   const token = tokenStore.getToken();
@@ -170,7 +172,7 @@ export async function updateNotificationPreferences(prefs: {
     if (typeof response.reminders_enabled === 'boolean') {
       permissionDisplayCache.remember(token, 'reminders', response.reminders_enabled);
     }
-    notifyTaskReminderPreferenceChanged();
+    if (tokenStore.getToken() === token) notifyTaskReminderPreferenceChanged();
   }
   return response;
 }

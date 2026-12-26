@@ -47,6 +47,34 @@
   "requestDataDeletionDesc": "Request deletion of your account and personal data",
   "supportEmailSubject": "Asinu Support",
   "taskReminders": "Task Reminders",
+  "notificationReminders": {
+    "title": "Health notifications",
+    "deliveryHint": "Selected reminders can be sent when Task Reminders are on.",
+    "loadError": "Could not load notification settings",
+    "groups": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening"
+    },
+    "templates": {
+      "morning_checkin": "Morning check-in",
+      "morning_symptom_worsening": "Symptoms reported more often",
+      "morning_symptom_stable": "Recently reported symptoms",
+      "morning_symptom_improving": "Symptoms reported less often",
+      "morning_has_condition": "Health condition follow-up",
+      "morning_consecutive_tired": "Several days of fatigue",
+      "morning_streak_good": "Several days of stable health",
+      "morning_high_severity": "Follow-up after severe symptoms",
+      "morning_default": "Health update reminder",
+      "afternoon_has_condition": "Health condition follow-up",
+      "afternoon_has_symptom": "Symptom check-in",
+      "afternoon_default": "Rest and hydration reminder",
+      "evening_has_condition": "Health condition follow-up",
+      "evening_has_symptom": "Symptom check-in",
+      "evening_improving": "Symptoms reported less often",
+      "evening_default": "Health update reminder"
+    }
+  },
   "enableTaskRemindersFirst": "Enable Task reminders in Permissions",
   "taskRemindersStatusUnavailable": "Task reminder status unavailable",
   "taskRemindersDesc": "Turn on if you want health reminder notifications",

@@ -733,6 +733,11 @@ export default function ProfileScreen({
                 onPress: () => setPreferencePicker("appearance"),
               })}
               {renderMenuRow({
+                title: ts("notificationReminders.title"),
+                icon: "notifications-outline",
+                onPress: () => router.push("/notification-settings"),
+              })}
+              {renderMenuRow({
                 title: t("supportHotline"),
                 icon: "headset-outline",
                 role: "link",

@@ -355,13 +355,16 @@ for (const language of ['vi', 'en']) {
     const menu = nodes(h.render()).find(node => node.type === 'ScrollView');
     const entries = nodes(menu).filter(node => ['button', 'link'].includes(node.props.accessibilityRole));
     assert.deepEqual(entries.map(node => node.props.accessibilityLabel), [
-      h.t('personalInfo'), h.t('sectionPreferences'), h.ts('appearance'), h.t('supportHotline'),
+      h.t('personalInfo'), h.t('sectionPreferences'), h.ts('appearance'), h.ts('notificationReminders.title'),
+      h.t('supportHotline'),
       h.t('rateApp'), h.t('sectionPolicies'), h.ts('privacyCenterTitle'), h.ts('deleteAccount'), h.t('logout'),
     ]);
     const hotline = entries.find(node => node.props.accessibilityLabel === h.t('supportHotline'));
     assert.equal(hotline.props.accessibilityRole, 'link');
     await hotline.props.onPress();
     assert.deepEqual(h.calls.links, ['https://zalo.me/0898888917']);
+    entries.find(node => node.props.accessibilityLabel === h.ts('notificationReminders.title')).props.onPress();
+    assert.deepEqual(h.calls.routes, ['/notification-settings']);
     h.toggleSection(h.t('sectionPreferences'));
     const expanded = h.toggleSection(h.t('sectionPolicies'));
     for (const hidden of [h.t('sectionAccount'), h.t('subscription'), h.t('shareApp'), h.t('sectionSettings'), h.tc('appUpdate.check')]) {
